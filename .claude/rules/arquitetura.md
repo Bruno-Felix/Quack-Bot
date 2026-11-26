@@ -47,7 +47,7 @@ Os Cogs são obtidos uma única vez com `bot.get_cog("<NomeDaClasse>")` no iníc
 | diariamente `03:00`, `15:00`, `21:00` | `select_idol_guess_for_today()` — novo idol do dia + reset de tentativas | [guess.md](guess.md) |
 | a cada hora, `:00` e `:30` | `QuackBetApostas.fechar_palpites()` | [quack_bet_aposta.md](quack_bet_aposta.md) |
 | a cada hora, `:00` e `:30` | `QuackBetCopa.fechar_palpites_copa()` | [quack_bet_copa.md](quack_bet_copa.md) |
-| *(comentado)* a cada hora `:00` | `QuackBetApostas.postar_jogos()` | [quack_bet_aposta.md](quack_bet_aposta.md) |
+| a cada hora, `:00` | `QuackBetApostas.postar_jogos()` | [quack_bet_aposta.md](quack_bet_aposta.md) |
 
 Outras rotinas periódicas fora do `schedule.py`:
 

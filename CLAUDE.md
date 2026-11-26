@@ -56,6 +56,5 @@ Padrão de acesso: `conn, cursor = get_db_connection()` → SQL cru com parâmet
 - O bot assume um único servidor (`bot.guilds[0]`).
 - Clubes: use `get_clubes_br_por_id` (lê `src/data/times_br.json`). `src/quack_bet/times.py` é uma lista antiga.
 - Há IDs de canais/emojis fixos no código (ex.: canal em `processar_palpites`, emoji `<:brasileirao:...>`).
-- No `schedule.py` a postagem automática (`postar_jogos`) está comentada.
 - Embeds usam `get_sort_triples_color()` para a cor.
 - Comandos de admin (catalogar, registrar resultado, listar) não têm checagem de permissão no código.

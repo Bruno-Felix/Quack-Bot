@@ -156,7 +156,7 @@ async def processar_palpites(bot):
     cursor.execute("""
         SELECT id, partida_id, partida_data, clube_casa, clube_visitante, message_id
         FROM jogos
-        WHERE status = 0
+        WHERE status IN (0, 1)
         AND partida_data <= ?
     """, (agora_str,))
 
@@ -386,21 +386,12 @@ async def get_jogos_postagem():
         SELECT partida_id, partida_data, clube_casa, clube_visitante
         FROM jogos
         WHERE status = 0
+          AND message_id IS NULL
           AND partida_data >= ?
         ORDER BY partida_data ASC
     """, (agora,))
 
     rows = cursor.fetchall()
-
-    if rows:
-        ids = [row[0] for row in rows]
-        cursor.execute(f"""
-            UPDATE jogos
-            SET status = 1
-            WHERE id IN ({','.join(['?']*len(ids))})
-        """, ids)
-        conn.commit()
-
     conn.close()
 
     jogos = [
@@ -416,14 +407,15 @@ async def get_jogos_postagem():
     return jogos
 
 
-def atualizar_message_id(jogo_id, message_id):
+def atualizar_message_id(partida_id, message_id):
     conn, cursor = get_db_connection()
-    
+
     cursor.execute("""
         UPDATE jogos
-        SET message_id = ?
+        SET message_id = ?,
+            status = 1
         WHERE partida_id = ?
-    """, (message_id, jogo_id))
+    """, (str(message_id), partida_id))
     
     conn.commit()
     conn.close()

@@ -63,12 +63,13 @@ palpites (
 ```mermaid
 stateDiagram-v2
     [*] --> 0: /catalogar_jogos
-    0 --> 1: postar_jogos (automático, hoje comentado)
-    0 --> 2: fechar_palpites (lê reações quando partida_data passou)
+    0 --> 1: postar_jogos (automático, a cada hora :00)
+    0 --> 2: fechar_palpites (jogo postado manualmente, com message_id gravado)
+    1 --> 2: fechar_palpites (lê reações quando partida_data passou)
     2 --> 3: /registrar_resultado
 ```
 
-> Na prática o ciclo atual é **0 → 2 → 3**: `processar_palpites` busca jogos com `status = 0`, e a postagem automática (que levaria a 1) está desativada. As mensagens são postadas de outra forma e o `message_id` precisa estar gravado no jogo (ver "Pontos de atenção").
+> O ciclo normal é **0 → 1 → 2 → 3**. `processar_palpites` aceita `status IN (0, 1)` para continuar fechando jogos postados manualmente (status 0 com `message_id` gravado).
 
 ## Origem dos dados — API do Cartola
 
@@ -184,22 +185,22 @@ Está comentado no Cog. A função de banco `atualizar_usuario(user_id, pontos, 
 
 ## Rotinas automáticas
 
-### `postar_jogos()` — desativada no `schedule.py`
+### `postar_jogos()` — a cada hora, em `:00`
 
 1. `get_jogos_postagem()`:
    - Chama `catalogar_novos_jogos()`.
-   - Seleciona jogos `status = 0` com `partida_data >= agora` (Brasília), ordenados por data.
-   - Marca-os como `status = 1`.
+   - Seleciona jogos `status = 0`, `message_id IS NULL` e `partida_data >= agora` (Brasília), ordenados por data. O filtro de `message_id` evita repostar jogos já postados manualmente.
+   - Não altera o banco.
 2. No canal `ESPORTES_CHANNEL_ID`, para cada jogo:
    - Embed: confronto, data e rodapé `ID: {partida_id}`.
    - Reações `1️⃣`, `🇪`, `2️⃣`.
-   - `atualizar_message_id(partida_id, message.id)` grava o `message_id` (filtrando por `partida_id`).
+   - `atualizar_message_id(partida_id, message.id)` grava o `message_id` e muda para **status 1** (filtrando por `partida_id`). Só depois do envio o jogo conta como postado; se o envio falhar, é tentado de novo na hora seguinte.
 
 ### `fechar_palpites()` — a cada hora, em `:00` e `:30`
 
 1. `processar_palpites(bot)`:
    1. Pega o canal **fixo** `1374763664305029212`.
-   2. Seleciona jogos `status = 0` e `partida_data <= agora` (Brasília).
+   2. Seleciona jogos `status IN (0, 1)` e `partida_data <= agora` (Brasília).
    3. Para cada jogo:
       - `fetch_message(message_id)`. Falha (mensagem apagada, `message_id` nulo…) → loga e **pula** o jogo, que continua em status 0 e é tentado de novo no próximo ciclo.
       - Para cada reação mapeada (`1️⃣→1`, `🇪→E`, `2️⃣→2`), itera os usuários, ignora bots, cria o usuário em `usuarios` se não existir, insere uma linha em `palpites` e incrementa o contador.
@@ -217,8 +218,8 @@ Função de uso único em `quack_banco.py`, com um dicionário fixo `partida_id 
 
 ## Pontos de atenção
 
-1. **Status esperado no fechamento:** `processar_palpites` filtra `status = 0`, não `1`. Se a postagem automática for reativada, os jogos postados (status 1) **nunca serão fechados**.
-2. **`get_jogos_postagem` atualiza a linha errada:** faz `UPDATE jogos SET status = 1 WHERE id IN (...)` passando **`partida_id`s** como `id`s internos.
+1. **Postagem com várias horas de antecedência:** `postar_jogos` posta de uma vez todos os jogos futuros ainda não postados assim que são catalogados.
+2. **Jogos sem `message_id` que já começaram** não são postados e continuam em status 0. `fechar_palpites` tenta buscá-los a cada ciclo e loga erro.
 3. **Canais diferentes:** as reações são lidas do canal fixo `1374763664305029212`; o postar e o resumo usam `ESPORTES_CHANNEL_ID`. Os dois precisam ser o mesmo canal (ou a mensagem precisa estar no canal fixo).
 4. **Mais de uma reação por usuário:** quem reage em `1️⃣` e `2️⃣` gera duas linhas em `palpites`, conta duas vezes no total e pode pontuar com qualquer um dos resultados.
 5. **Sem atomicidade:** `registrar_resultado` grava `status = 3` e fecha a conexão antes de pontuar. Se `pontuar_usuarios` falhar, o jogo fica finalizado sem pontos e não pode ser registrado de novo.
