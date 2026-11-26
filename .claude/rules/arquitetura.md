@@ -1,0 +1,140 @@
+---
+paths:
+    - 'main.py'
+    - 'src/schedule.py'
+    - 'src/utils/**'
+    - 'src/mentions.py'
+    - 'requirements.txt'
+    - 'squarecloud.config'
+    - '.env.example'
+---
+
+# Arquitetura
+
+## Inicialização (`main.py`)
+
+1. Carrega o `.env` da raiz do projeto (`python-dotenv`).
+2. Cria `commands.Bot` com:
+   - `command_prefix="!"` — usado pelos comandos de prefixo (`!guess`, `!gs`).
+   - Intents: `default` + `message_content` (ler texto das mensagens — necessário para `message.py`, `social_links.py` e `!gs`) + `members` (cache de membros — usado em `get_user` nos aniversários).
+3. No evento `on_ready`:
+   1. `load_commands()` — percorre `os.listdir('commands')` e chama `bot.load_extension('commands.<arquivo>')` para **todo** `.py`. Cada arquivo precisa expor `async def setup(bot)`.
+   2. `bot.tree.sync()` — sincroniza os slash commands **globalmente** (pode levar alguns minutos para aparecer no Discord).
+   3. `bot.loop.create_task(scheduler_tasks(bot))` — inicia o agendador.
+   4. Qualquer exceção é apenas impressa (`print(error)`).
+
+### Ordem e efeitos colaterais na carga dos Cogs
+
+O `__init__` de vários Cogs executa trabalho na carga:
+
+| Cog | Efeito no `__init__` |
+|---|---|
+| `QuackBet` | `setup_quack_bet_database()` — cria tabelas em `quack_bet.db` |
+| `QuackBetCopa` | cria tabelas em `quack_bet_copa.db`, popula `selecoes` e `jogos` a partir de JSON |
+| `Guess` | cria tabela em `game_guess.db`; sorteia o idol do dia e **zera as tentativas de todos** |
+| `AniversarioAlerta` / `AniversarioBobeira` | cria tabela em `aniversario_bobo.db`; inicia `tasks.loop` diário |
+| `SocialLinks` | inicia loop de limpeza dos vínculos em memória |
+
+## Agendador (`src/schedule.py`)
+
+Usa a biblioteca `schedule` dentro de um loop assíncrono (`schedule.run_pending()` a cada 1 s). Cada job cria uma `asyncio.Task`.
+
+Os Cogs são obtidos uma única vez com `bot.get_cog("<NomeDaClasse>")` no início do scheduler.
+
+| Quando | Job | Documentação |
+|---|---|---|
+| a cada hora, `:00` | `Cartola.call_rodada_cartola()` — alerta de fechamento do mercado | [cartola.md](cartola.md) |
+| diariamente `03:00`, `15:00`, `21:00` | `select_idol_guess_for_today()` — novo idol do dia + reset de tentativas | [guess.md](guess.md) |
+| a cada hora, `:00` e `:30` | `QuackBetApostas.fechar_palpites()` | [quack_bet_aposta.md](quack_bet_aposta.md) |
+| a cada hora, `:00` e `:30` | `QuackBetCopa.fechar_palpites_copa()` | [quack_bet_copa.md](quack_bet_copa.md) |
+| *(comentado)* a cada hora `:00` | `QuackBetApostas.postar_jogos()` | [quack_bet_aposta.md](quack_bet_aposta.md) |
+
+Outras rotinas periódicas fora do `schedule.py`:
+
+| Rotina | Mecanismo | Documentação |
+|---|---|---|
+| Aviso de aniversariantes, 11:00 (UTC-3) | `discord.ext.tasks.loop` | [aniversario_alerta.md](aniversario_alerta.md) |
+| Limpeza de vínculos de links corrigidos (1 h) | `asyncio.create_task` + `while True` | [social_links.md](social_links.md) |
+
+## Bancos de dados
+
+SQLite, um arquivo por feature, criado no **diretório de trabalho** (caminho relativo). Arquivos `*.db` são ignorados pelo git.
+
+| Arquivo | Tabelas | Feature |
+|---|---|---|
+| `quack_bet.db` | `usuarios`, `jogos`, `palpites` | Quack Bet Brasileirão |
+| `quack_bet_copa.db` | `usuarios`, `selecoes`, `jogos`, `palpites`, `apostas_copa` | Quack Bet Copa |
+| `game_guess.db` | `users` | Guess de idol |
+| `aniversario_bobo.db` | `aniversario_bobo` | Aniversários |
+
+Padrão de acesso em todas as features:
+
+```python
+conn, cursor = get_db_connection()
+cursor.execute("... ? ...", (param,))
+conn.commit()
+conn.close()
+```
+
+- SQL cru com parâmetros `?`.
+- Schema criado com `CREATE TABLE IF NOT EXISTS` na carga do Cog.
+- Não há migrations. A única alteração automática de schema é a coluna `apostas_copa.finalizada` (via `PRAGMA table_info` + `ALTER TABLE`).
+- Não há transações entre funções: uma operação que chama duas funções de banco (ex.: registrar resultado e pontuar) pode ficar pela metade se a segunda falhar.
+
+## Utilitários compartilhados
+
+### `src/utils/triples_colors.py`
+`get_sort_triples_color()` devolve uma cor aleatória (int hex) para embeds. Carrega `src/data/triples_colors.json` (caminho **relativo ao diretório de trabalho**); se falhar, usa uma lista fixa de 24 cores.
+
+### `src/utils/paginator.py`
+- `split_text_by_newline(text, max_length)` — quebra um texto em páginas respeitando quebras de linha.
+- `PaginationView` / `send_paginated_embeds` — paginação com botões ⬅️ / ➡️ / ❌, restrita a quem pediu, timeout 180 s.
+- **Atualmente não é usado** (importado em `aniversario_idol.py`, mas não chamado).
+
+### `src/mentions.py`
+`get_users_by_reaction(bot, channel_id, message_id, emoji)` — devolve menções (`<@id>`) dos usuários não-bot que reagiram com um emoji. Importado em `cartola.py` e `message.py`, **não é chamado**.
+
+### `src/quack_bet/quack_banco.get_clubes_br_por_id`
+Busca clube em `src/data/times_br.json` (campos `nome`, `abreviacao`, `id`, `emoji`). Comparação por `str(id)`. `src/quack_bet/times.py` é uma lista antiga (formato da API do Cartola) e não é usada.
+
+## Variáveis de ambiente
+
+| Variável | Uso | Obrigatória |
+|---|---|---|
+| `DISCORD_TOKEN` | Token do bot | Sim |
+| `ESPORTES_CHANNEL_ID` | Canal de postagem/fechamento do Quack Bet, Copa e alertas do Cartola | Sim (Quack Bet/Cartola) |
+| `QUACK_BOT_BIRTHDAY_CHANNEL_ID` | Canal do aviso diário de aniversários | Para o alerta |
+| `QUACK_BOT_CHANNEL_ID` | Canal de `Music.hoje_diario` (rotina não agendada) | Não |
+| `SOCIAL_LINK_VIEW_TIMEOUT_SECONDS` | Tempo dos botões do link corrigido (padrão 300) | Não |
+| `SOCIAL_LINK_BINDING_TTL_SECONDS` | Tempo de vida dos vínculos original→corrigido (padrão 86400) | Não |
+| `SOCIAL_LINK_CLEANUP_INTERVAL_SECONDS` | Intervalo da limpeza dos vínculos (padrão 3600) | Não |
+| `CARTOLA_REACTIONS_MESSAGE_ID`, `JOGOS_CHANNEL_ID`, `JOGOS_REACTIONS_MESSAGE_ID` | Lidas, mas não usadas | Não |
+| `NOTION_TOKEN`, `DATABASE_NOTION_ID`, `YOUTUBE_API` | Presentes no `.env.example`, sem uso no código | Não |
+
+As variáveis `SOCIAL_LINK_*` não estão no `.env.example`.
+
+## IDs fixos no código
+
+| ID | Onde | O quê |
+|---|---|---|
+| `1374763664305029212` | `quack_banco.processar_palpites` | Canal onde as mensagens de palpite do Brasileirão são lidas |
+| `<:brasileirao:1417954810803523795>` | `quack_bet.py`, `quack_bet_aposta.py` | Emoji nos títulos |
+| `<:copa:1512217994414260235>` | `quack_bet_copa.py` | Emoji do `/jogos_copa` |
+| Emojis de clubes | `src/data/times_br.json` | `emoji` de cada clube |
+| Emojis de reação | `commands/message.py` | Reações automáticas |
+
+O bot assume **um único servidor**: `bot.guilds[0]`.
+
+## Dependências (`requirements.txt`)
+
+Em uso: `discord.py`, `requests`, `python-dotenv`, `Pillow`, `numpy`, `opencv-python`, `bs4`, `schedule`. `aiohttp` vem junto com o discord.py.
+
+Sem uso no código atual: `pyshorteners`, `pandas`, `notion_client`, `google-api-python-client`.
+
+## Pontos de atenção gerais
+
+- **Fuso do `schedule`**: a lib usa o horário local da máquina. Se o servidor da Square Cloud estiver em UTC, `03:00/15:00/21:00` não são horários de Brasília.
+- **Chamadas HTTP síncronas** (`requests`) dentro de funções `async` (Cartola, Quack Bet, calendário, imagens) bloqueiam o event loop enquanto respondem.
+- **`on_ready` pode disparar de novo** em reconexões. Nesse caso `load_extension` lança `ExtensionAlreadyLoaded`, cai no `except` e o scheduler não é recriado (comportamento seguro, mas silencioso).
+- **Se um Cog falhar ao carregar**, `get_cog` devolve `None` e o job correspondente quebra com `AttributeError` toda vez que roda.
+- **Comandos de admin sem checagem de permissão**: qualquer membro pode catalogar jogos, registrar resultados, postar rodadas e ajustar pontos.
