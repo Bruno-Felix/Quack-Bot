@@ -1,4 +1,4 @@
-# Quack Bot
+# Quack Bot - Bobeira
 
 Bot de Discord (discord.py) usado no servidor Bobeira. A principal funcionalidade é o **Quack Bet**: palpites de vitória/empate/derrota nos jogos do Brasileirão. Há também Quack Bet da Copa, Cartola, aniversários, guess de idols de K-pop, lançamentos de música e correção de links sociais.
 
