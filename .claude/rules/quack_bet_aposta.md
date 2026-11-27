@@ -120,7 +120,7 @@ Fecha o jogo e distribui os pontos.
    - `UPDATE jogos SET status = 3, resultado = ?`.
    - Chama `pontuar_usuarios(jogo.id, resultado)`.
 3. Erros `ValueError` voltam como `❌ Erro: {mensagem}`.
-4. Embed (cor `0x1abc9c`): confronto, resultado e `"{acertadores} usuários ganharam **{pontos} pontos**"` (pontos **por acertador**).
+4. Embed (cor `0x1abc9c`): confronto, resultado, `"{acertadores} usuários ganharam **{pontos} pontos**"` (pontos **por acertador**) e rodapé `ID: {partida_id}`, igual ao da postagem e do fechamento, para rastrear as mensagens do mesmo jogo.
 
 #### Pontuação
 

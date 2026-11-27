@@ -66,6 +66,7 @@ class QuackBetApostas(commands.Cog):
             value=f"{res['acertadores']} usuários ganharam **{res['pontos_distribuidos']:.2f} pontos**",
             inline=False
         )
+        embed.set_footer(text=f"ID: {res['partida_id']}")
 
         await interaction.followup.send(embed=embed)
 
