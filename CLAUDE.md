@@ -4,6 +4,10 @@ Bot de Discord (discord.py) usado no servidor Bobeira. A principal funcionalidad
 
 Código, mensagens, comandos e commits são em **português**.
 
+## Commits
+
+**Nunca adicione o Claude como `Co-Authored-By` no commit**, nem outra assinatura do Claude em commits ou pull requests.
+
 ## Regra de trabalho
 
 **Sempre crie um plano antes de implementar.** Antes de alterar qualquer código, apresente um plano (arquivos afetados, mudanças propostas, impacto no banco/comandos) e aguarde aprovação. Só implemente depois do OK.
