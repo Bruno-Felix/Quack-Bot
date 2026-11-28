@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{% block titulo %}Quack Bet{% endblock %}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --bg: #f6f7f9;
+      --card: #ffffff;
+      --borda: #e3e6eb;
+      --texto: #16191f;
+      --suave: #5d6573;
+      --destaque: #e8a400;
+      --destaque-fundo: #fff4d6;
+      --acerto: #1f8a4c;
+      --acerto-fundo: #e3f5ea;
+      --erro: #c23b3b;
+      --erro-fundo: #fbe7e7;
+      --casa: #2f6fdb;
+      --empate: #8a8f99;
+      --visitante: #d9662b;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #111317;
+        --card: #1a1d23;
+        --borda: #2b3039;
+        --texto: #eceef2;
+        --suave: #9aa2b1;
+        --destaque: #f5b81c;
+        --destaque-fundo: #3a2f10;
+        --acerto: #4cc27c;
+        --acerto-fundo: #173323;
+        --erro: #ef6b6b;
+        --erro-fundo: #3a1b1b;
+        --casa: #5b8ff0;
+        --empate: #a3a9b4;
+        --visitante: #f08a52;
+      }
+    }
+
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: var(--bg);
+      color: var(--texto);
+      font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+      font-size: 15px;
+      line-height: 1.45;
+    }
+    a { color: inherit; text-decoration: none; }
+    a:hover { text-decoration: underline; }
+
+    header {
+      background: var(--card);
+      border-bottom: 1px solid var(--borda);
+    }
+    .topo {
+      max-width: 1080px;
+      margin: 0 auto;
+      padding: 14px 16px;
+      display: flex;
+      align-items: center;
+      gap: 24px;
+      flex-wrap: wrap;
+    }
+    .marca { font-weight: 700; font-size: 18px; }
+    .marca span { color: var(--destaque); }
+    nav { display: flex; gap: 4px; }
+    nav a {
+      padding: 6px 12px;
+      border-radius: 8px;
+      color: var(--suave);
+      font-weight: 500;
+    }
+    nav a:hover { text-decoration: none; background: var(--bg); }
+    nav a.ativo { color: var(--texto); background: var(--destaque-fundo); }
+
+    main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 48px; }
+    h1 { font-size: 24px; margin: 0 0 4px; }
+    h2 { font-size: 17px; margin: 0 0 12px; }
+    .sub { color: var(--suave); margin: 0 0 20px; }
+
+    .card {
+      background: var(--card);
+      border: 1px solid var(--borda);
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 20px;
+    }
+    .tabela-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; }
+    th, td { padding: 10px 8px; text-align: left; border-bottom: 1px solid var(--borda); white-space: nowrap; }
+    th { color: var(--suave); font-weight: 500; font-size: 13px; }
+    tr:last-child td { border-bottom: none; }
+    td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+
+    .avatar { width: 28px; height: 28px; border-radius: 50%; vertical-align: middle; background: var(--borda); }
+    .avatar.grande { width: 64px; height: 64px; }
+    .pessoa { display: inline-flex; align-items: center; gap: 10px; }
+    .escudo { width: 22px; height: 22px; vertical-align: middle; object-fit: contain; }
+    .confronto { display: inline-flex; align-items: center; gap: 8px; }
+
+    .selo {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: var(--bg);
+      color: var(--suave);
+    }
+    .selo.acerto { background: var(--acerto-fundo); color: var(--acerto); }
+    .selo.erro { background: var(--erro-fundo); color: var(--erro); }
+    .selo.destaque { background: var(--destaque-fundo); color: var(--destaque); }
+
+    .metricas { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; margin-bottom: 20px; }
+    .metrica { background: var(--card); border: 1px solid var(--borda); border-radius: 12px; padding: 14px; }
+    .metrica .rotulo { color: var(--suave); font-size: 13px; }
+    .metrica .valor { font-size: 22px; font-weight: 700; font-variant-numeric: tabular-nums; }
+    .metrica .detalhe { color: var(--suave); font-size: 13px; }
+
+    .barra { display: flex; height: 26px; border-radius: 8px; overflow: hidden; background: var(--bg); }
+    .barra div { display: flex; align-items: center; justify-content: center; color: #fff; font-size: 12px; font-weight: 600; min-width: 0; }
+    .b1 { background: var(--casa); }
+    .bE { background: var(--empate); }
+    .b2 { background: var(--visitante); }
+    .legenda { display: flex; gap: 16px; flex-wrap: wrap; margin-top: 8px; color: var(--suave); font-size: 13px; }
+    .legenda i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 6px; }
+
+    .filtros { display: flex; gap: 10px; flex-wrap: wrap; align-items: end; }
+    .filtros label { display: flex; flex-direction: column; gap: 4px; color: var(--suave); font-size: 13px; }
+    select, button {
+      font: inherit;
+      padding: 7px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--borda);
+      background: var(--card);
+      color: var(--texto);
+    }
+    button { background: var(--destaque); border-color: var(--destaque); color: #1b1400; font-weight: 600; cursor: pointer; }
+
+    .seletor { display: inline-flex; background: var(--card); border: 1px solid var(--borda); border-radius: 10px; padding: 3px; margin-bottom: 20px; }
+    .seletor a { padding: 6px 16px; border-radius: 8px; color: var(--suave); font-weight: 500; }
+    .seletor a:hover { text-decoration: none; color: var(--texto); }
+    .seletor a.ativo { background: var(--destaque-fundo); color: var(--texto); }
+    th.ordem { color: var(--texto); }
+
+    .vazio { color: var(--suave); text-align: center; padding: 24px; }
+    .grafico { position: relative; height: 340px; }
+    footer { text-align: center; color: var(--suave); font-size: 13px; padding-bottom: 32px; }
+  </style>
+  {% block cabecalho %}{% endblock %}
+</head>
+<body>
+  <header>
+    <div class="topo">
+      <a class="marca" href="/">🦆 Quack <span>Bet</span></a>
+      <nav>
+        <a href="/" class="{{ 'ativo' if pagina == 'ranking' }}">Ranking</a>
+        <a href="/jogos" class="{{ 'ativo' if pagina == 'jogos' }}">Jogos</a>
+      </nav>
+    </div>
+  </header>
+  <main>
+    {% block conteudo %}{% endblock %}
+  </main>
+  <footer>Quack Bot · Bobeira</footer>
+  {% block scripts %}{% endblock %}
+</body>
+</html>

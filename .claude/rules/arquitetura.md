@@ -105,6 +105,9 @@ Busca clube em `src/data/times_br.json` (campos `nome`, `abreviacao`, `id`, `emo
 | `ESPORTES_CHANNEL_ID` | Canal de postagem/fechamento do Quack Bet, Copa e alertas do Cartola | Sim (Quack Bet/Cartola) |
 | `QUACK_BOT_BIRTHDAY_CHANNEL_ID` | Canal do aviso diário de aniversários | Para o alerta |
 | `QUACK_BOT_CHANNEL_ID` | Canal de `Music.hoje_diario` (rotina não agendada) | Não |
+| `SITE_PORT` | Porta do site do Quack Bet (padrão 80, exigida pela Square Cloud). Ver [site.md](site.md) | Não |
+| `SITE_CACHE_SECONDS` | Validade do cache das páginas do site (padrão 60; `0` desliga) | Não |
+| `SITE_LIMITE_POR_MINUTO` | Acessos por IP por minuto no site (padrão 60; `0` desliga) | Não |
 | `SOCIAL_LINK_VIEW_TIMEOUT_SECONDS` | Tempo dos botões do link corrigido (padrão 300) | Não |
 | `SOCIAL_LINK_BINDING_TTL_SECONDS` | Tempo de vida dos vínculos original→corrigido (padrão 86400) | Não |
 | `SOCIAL_LINK_CLEANUP_INTERVAL_SECONDS` | Intervalo da limpeza dos vínculos (padrão 3600) | Não |
@@ -127,7 +130,7 @@ O bot assume **um único servidor**: `bot.guilds[0]`.
 
 ## Dependências (`requirements.txt`)
 
-Em uso: `discord.py`, `requests`, `python-dotenv`, `Pillow`, `numpy`, `opencv-python`, `bs4`, `schedule`. `aiohttp` vem junto com o discord.py.
+Em uso: `discord.py`, `requests`, `python-dotenv`, `Pillow`, `numpy`, `opencv-python`, `bs4`, `schedule`, `aiohttp-jinja2` (templates do [site](site.md)). `aiohttp` vem junto com o discord.py e serve o site.
 
 Sem uso no código atual: `pyshorteners`, `pandas`, `notion_client`, `google-api-python-client`.
 

@@ -32,6 +32,7 @@ Os arquivos estão em `.claude/rules/`. Cada um tem um frontmatter `paths:` com 
 | [images.md](images.md) | Montagem de imagem em templates de idols | `/idols` |
 | [message.md](message.md) | Reações automáticas por palavra-chave | listener `on_message` |
 | [social_links.md](social_links.md) | Correção de links de redes sociais | listener `on_message` + botões |
+| [site.md](site.md) | Site de visualização do Quack Bet (Brasileirão) | servidor web `aiohttp` no processo do bot |
 
 ## Visão rápida
 
@@ -53,4 +54,4 @@ pip install -r requirements.txt
 python main.py
 ```
 
-Configuração em `.env` (ver [arquitetura.md](arquitetura.md#variáveis-de-ambiente)). Deploy na Square Cloud (`squarecloud.config`, `MAIN=main.py`, 1792 MB). Não há testes automatizados.
+Configuração em `.env` (ver [arquitetura.md](arquitetura.md#variáveis-de-ambiente)). Deploy na Square Cloud (`squarecloud.config`, `MAIN=main.py`, 1792 MB, `SUBDOMAIN` do site). Não há testes automatizados.

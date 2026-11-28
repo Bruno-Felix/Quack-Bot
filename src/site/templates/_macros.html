@@ -1,0 +1,49 @@
+{% macro avatar(membro, classe='') -%}
+  {%- if membro.avatar -%}
+    <img class="avatar {{ classe }}" src="{{ membro.avatar }}" alt="" loading="lazy">
+  {%- else -%}
+    <span class="avatar {{ classe }}" style="display:inline-block"></span>
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro pessoa(user_id, membro) -%}
+  <a class="pessoa" href="/jogador/{{ user_id }}">{{ avatar(membro) }}<span>{{ membro.nome }}</span></a>
+{%- endmacro %}
+
+{% macro escudo(clube) -%}
+  {%- if clube.escudo -%}<img class="escudo" src="{{ clube.escudo }}" alt="" loading="lazy">{%- endif -%}
+{%- endmacro %}
+
+{% macro confronto(jogo) -%}
+  <a class="confronto" href="/jogo/{{ jogo.partida_id }}">
+    {{ escudo(jogo.casa) }}<span>{{ jogo.casa.nome }} x {{ jogo.visitante.nome }}</span>{{ escudo(jogo.visitante) }}
+  </a>
+{%- endmacro %}
+
+{% macro resultado(jogo) -%}
+  {%- if jogo.resultado -%}
+    <span class="selo destaque">{{ jogo.resultado }} · {{ rotulos[jogo.resultado] }}</span>
+  {%- else -%}
+    <span class="selo">{{ jogo.status_nome }}</span>
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro barra_palpites(contagem) -%}
+  {%- set total = contagem['1'] + contagem['E'] + contagem['2'] -%}
+  {%- if total -%}
+    <div class="barra">
+      {%- for chave in ['1', 'E', '2'] -%}
+        {%- if contagem[chave] -%}
+          <div class="b{{ chave }}" style="width: {{ contagem[chave] / total * 100 }}%">{{ contagem[chave] }}</div>
+        {%- endif -%}
+      {%- endfor -%}
+    </div>
+    <div class="legenda">
+      <span><i class="b1"></i>1 · Casa</span>
+      <span><i class="bE"></i>E · Empate</span>
+      <span><i class="b2"></i>2 · Visitante</span>
+    </div>
+  {%- else -%}
+    <p class="vazio">Sem palpites registrados.</p>
+  {%- endif -%}
+{%- endmacro %}

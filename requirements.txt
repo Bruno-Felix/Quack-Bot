@@ -10,3 +10,4 @@ opencv-python
 google-api-python-client
 bs4
 schedule
+aiohttp-jinja2

@@ -1,0 +1,97 @@
+---
+paths:
+    - 'commands/site.py'
+    - 'src/site/**'
+    - 'squarecloud.config'
+---
+
+# Site do Quack Bet
+
+**Arquivo:** `commands/site.py` — Cog `Site`
+**Lógica/dados:** `src/site/rotas.py`, `src/site/consultas.py`, `src/site/protecao.py`, `src/site/templates/*.html` · banco `quack_bet.db` (somente leitura)
+**Variáveis:** `SITE_PORT` (padrão `80`), `SITE_CACHE_SECONDS` (padrão `60`), `SITE_LIMITE_POR_MINUTO` (padrão `60`)
+
+Site de visualização dos dados do Quack Bet (Brasileirão), servido **dentro do processo do bot** com `aiohttp.web`. Não tem login: o link é aberto, mas não é divulgado.
+
+## Inicialização
+
+1. `main.py` carrega `commands/site.py` como qualquer outro Cog.
+2. `Site.cog_load` monta o app (`rotas.criar_app(bot)`) e sobe um `web.TCPSite` em `0.0.0.0:SITE_PORT`. O limite de tamanho de cabeçalho é 32 KB (`max_field_size`/`max_line_size`), acima do padrão de 8190 bytes, porque navegadores com muitos cookies em `localhost` eram recusados com "Got more than 8190 bytes when reading".
+3. Se a porta estiver ocupada ou sem permissão (`OSError`), o erro é impresso e **o bot continua sem o site**.
+4. `cog_unload` encerra o servidor.
+
+Na Square Cloud, o app precisa de `SUBDOMAIN` no `squarecloud.config` e de escutar na porta 80. Para rodar localmente no Windows, use `SITE_PORT=8080` no `.env` e acesse `http://localhost:8080`.
+
+## Acesso aos dados
+
+- `consultas.get_db_connection()` abre `file:quack_bet.db?mode=ro` (URI SQLite **somente leitura**) com `row_factory = sqlite3.Row`. O site não consegue escrever no banco.
+- Nenhum schema novo: tudo é derivado de `usuarios`, `jogos` e `palpites`.
+- Clubes vêm de `get_clubes_br_por_id` (`src/data/times_br.json`). O escudo é a imagem do emoji customizado do Discord (`https://cdn.discordapp.com/emojis/{id}.png`). Clube ausente no JSON aparece como `Clube {id}`, sem escudo, e não quebra a página.
+- Nome e avatar dos jogadores vêm de `bot.guilds[0].get_member(id)` (cache, intent `members`). Quem saiu do servidor, ou se o bot ainda não estiver pronto, aparece como "Usuário desconhecido".
+
+### Pontos por jogo (recalculados)
+
+`consultas.pontos_por_acertador(jogo)` replica a fórmula de `quack_banco.pontuar_usuarios`: `round(total / palpites_no_resultado, 2)` para jogos com status 3, e `0` se ninguém acertou. É usada nos pontos pagos por jogo, no histórico do jogador e no gráfico de evolução.
+
+## Proteções
+
+O site roda no mesmo processo do bot, então acessos em excesso não podem travar o bot nem bloquear as escritas dele no banco.
+
+| Proteção | Onde | Como funciona |
+|---|---|---|
+| Banco só para leitura | `consultas.get_db_connection` | `mode=ro`: o SQLite recusa qualquer escrita. Só existem rotas `GET` |
+| Consultas fora do loop | `rotas.dados_*` | Cada consulta roda em `asyncio.to_thread` (uma conexão por chamada), e o bot continua respondendo durante consultas lentas |
+| Cache | `protecao.Cache` | Resultado de cada página guardado por `SITE_CACHE_SECONDS`. Um lock por chave faz com que acessos simultâneos à mesma página gerem **uma** consulta. Jogo/jogador inexistente não é guardado. Até 1000 entradas (acima disso, expiradas são descartadas e, se preciso, o cache é limpo) |
+| Filtros validados | `rotas.dados_jogos`, `rotas.dados_jogador` | Status fora de 0–3 e clube que não existe nos jogos viram "todos"; `user_id` não numérico → 404 sem consulta. Assim, valores aleatórios não geram consultas nem entradas novas no cache |
+| Limite por IP | `protecao.criar_limitador` (middleware) | Janela fixa de 60 s com até `SITE_LIMITE_POR_MINUTO` acessos por IP. Acima disso → `429` com `Retry-After`. O IP é o **último** valor de `X-Forwarded-For` (adicionado pelo proxy), ou `request.remote` sem o cabeçalho |
+| Escape de HTML | `rotas.criar_app` | `autoescape` nos templates; nomes do Discord com HTML viram texto |
+| Sem arquivos do disco | — | O site não serve arquivos estáticos, então `quack_bet.db`, `.env` e o código não são acessíveis pela URL |
+
+Com cache, um resultado registrado ou um palpite fechado pode demorar até `SITE_CACHE_SECONDS` para aparecer.
+
+## Páginas
+
+| Rota | Conteúdo |
+|---|---|
+| `/?tipo=pontos\|acertos` | Ranking + gráfico de evolução do top 10 (Chart.js 4.4.1 via cdnjs). Seletor Pontos/Acertos no topo; `tipo` ausente ou inválido → `pontos` |
+| `/jogador/{user_id}` | Pontos, acertos, taxa de acerto, melhor sequência, maior zebra, perfil 1/E/2, 3 times em que mais aposta na vitória, aviso de palpite duplo e histórico completo |
+| `/jogos?status=&clube=` | Lista de todos os jogos (mais recentes primeiro), com filtros por status (0–3) e clube. Filtro inválido é ignorado |
+| `/jogo/{partida_id}` | Resultado, total de palpites, pontos por acertador, barra 1/E/2 e lista de quem palpitou o quê |
+
+Jogo ou jogador inexistente → página `erro.html` com status 404.
+
+### API (JSON)
+
+`/api/ranking?tipo=`, `/api/jogador/{user_id}`, `/api/jogos?status=&clube=`, `/api/jogo/{partida_id}`: os mesmos dados das páginas. Inexistente → `{"erro": ...}` com 404.
+
+### Métricas do ranking
+
+| Métrica | Cálculo |
+|---|---|
+| Pontos / Acertos | `usuarios.pontos` / `usuarios.acertos` (totais oficiais) |
+| Palpites | linhas de `palpites` do usuário em jogos com status 3 |
+| Taxa de acerto | acertos ÷ palpites |
+| Pontos/palpite | pontos ÷ palpites |
+| Participação | jogos distintos com palpite do usuário ÷ jogos com status 2 ou 3 |
+
+O gráfico de evolução acumula, por dia (`substr(partida_data, 1, 10)`), os pontos recalculados de cada jogo acertado (`tipo=pontos`) ou a quantidade de palpites certos (`tipo=acertos`). O top 10 do gráfico segue o critério escolhido.
+
+## Regras de negócio
+
+- Ordenação do ranking (`consultas.TIPOS_RANKING`): `tipo=pontos` → `pontos DESC, acertos DESC` (igual a `/listar_usuarios`); `tipo=acertos` → `acertos DESC, pontos DESC`. O `/ranking_quack_bet` do bot não tem desempate, então empates podem aparecer em ordem diferente.
+- No jogador, "melhor sequência" conta jogos finalizados seguidos em ordem cronológica; um jogo conta como acertado se **algum** palpite do usuário nele estiver certo.
+- "Times favoritos" contam palpite `1` como aposta no mandante e `2` no visitante; empate não conta.
+- Templates usam `autoescape`, então nomes do Discord com HTML são escapados.
+
+---
+
+## Pontos de atenção
+
+1. **Gráfico x total oficial:** o gráfico é recalculado a partir de `palpites`; a tabela usa `usuarios.pontos`/`usuarios.acertos`. Ajustes manuais (ex.: `atualizar_usuario`) aparecem só no total, então o fim da linha pode não bater com o ranking. Caso já visto: a diferença do usuário `1488551814600196276` vinha dos pontos da conta antiga `791801985857749025`, somados à mão. Em 28/11/2026 os palpites da conta antiga foram movidos para a nova e a conta antiga foi removida de `usuarios`, e os valores passaram a bater.
+2. **Bot e site no mesmo processo:** reiniciar o bot derruba o site. Um erro numa página não derruba o bot (o aiohttp trata a exceção por requisição).
+3. **Cache por processo:** fica em memória e é perdido ao reiniciar o bot. Não há invalidação quando o bot grava; os dados ficam desatualizados até `SITE_CACHE_SECONDS`.
+4. **`/jogos` sem paginação:** lista todos os jogos (~370 hoje).
+5. **Sem login:** qualquer pessoa com o link vê nomes, avatares e palpites.
+6. **`on_ready` repetido:** numa reconexão, `load_commands` tenta recarregar as extensões e falha no primeiro Cog já carregado (erro impresso). O servidor não sobe duas vezes.
+7. **IP atrás do proxy:** o limite assume que o proxy da Square Cloud adiciona o IP do cliente ao `X-Forwarded-For`. Se ele não enviar o cabeçalho, todos os visitantes compartilham o IP do proxy e o limite passa a valer para o site inteiro (60 acessos/min no total). Sem proxy, um cliente pode forjar o cabeçalho e escapar do limite. Conferir depois do deploy; `SITE_LIMITE_POR_MINUTO=0` desliga o limite.
+8. Só cobre o Quack Bet do Brasileirão; a Copa (`quack_bet_copa.db`) não está no site.

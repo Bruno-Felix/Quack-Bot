@@ -1,0 +1,266 @@
+import asyncio
+from datetime import datetime
+from pathlib import Path
+
+import aiohttp_jinja2
+import jinja2
+from aiohttp import web
+
+from src.site import consultas
+from src.site.protecao import Cache, criar_limitador
+
+TEMPLATES_PATH = Path(__file__).parent / "templates"
+TOP_EVOLUCAO = 10
+
+ROTULOS_PALPITE = {"1": "Casa", "E": "Empate", "2": "Visitante"}
+
+
+def formatar_data(valor):
+    try:
+        return datetime.strptime(valor, "%Y-%m-%d %H:%M:%S").strftime("%d/%m/%Y %H:%M")
+    except (TypeError, ValueError):
+        return valor or "-"
+
+
+def formatar_dia(valor):
+    try:
+        return datetime.strptime(valor, "%Y-%m-%d").strftime("%d/%m")
+    except (TypeError, ValueError):
+        return valor
+
+
+def formatar_numero(valor, casas=2):
+    return f"{valor:,.{casas}f}".replace(",", "X").replace(".", ",").replace("X", ".")
+
+
+def formatar_porcentagem(valor):
+    return f"{valor * 100:.0f}%"
+
+
+def criar_app(bot):
+    app = web.Application(middlewares=[criar_limitador()])
+    app["bot"] = bot
+    app["cache"] = Cache()
+
+    env = aiohttp_jinja2.setup(
+        app,
+        loader=jinja2.FileSystemLoader(TEMPLATES_PATH),
+        autoescape=jinja2.select_autoescape(["html"]),
+    )
+    env.filters["data"] = formatar_data
+    env.filters["numero"] = formatar_numero
+    env.filters["porcentagem"] = formatar_porcentagem
+    env.globals["rotulos"] = ROTULOS_PALPITE
+
+    app.add_routes([
+        web.get("/", pagina_ranking),
+        web.get("/jogador/{user_id}", pagina_jogador),
+        web.get("/jogos", pagina_jogos),
+        web.get("/jogo/{partida_id}", pagina_jogo),
+        web.get("/api/ranking", api_ranking),
+        web.get("/api/jogador/{user_id}", api_jogador),
+        web.get("/api/jogos", api_jogos),
+        web.get("/api/jogo/{partida_id}", api_jogo),
+    ])
+
+    return app
+
+
+# ----------------------------------------------------------------------------------
+# Membros do Discord
+
+def get_membro(bot, user_id):
+    guild = bot.guilds[0] if bot.guilds else None
+    membro = None
+
+    try:
+        membro = guild.get_member(int(user_id)) if guild else None
+    except (TypeError, ValueError):
+        pass
+
+    if membro:
+        return {"nome": membro.display_name, "avatar": membro.display_avatar.url}
+
+    return {"nome": "Usuário desconhecido", "avatar": None}
+
+
+def com_membros(bot, itens, campo="user_id"):
+    for item in itens:
+        item["membro"] = get_membro(bot, item[campo])
+    return itens
+
+
+def parse_int(valor):
+    try:
+        return int(valor)
+    except (TypeError, ValueError):
+        return None
+
+
+def nao_encontrado(request, mensagem):
+    return aiohttp_jinja2.render_template(
+        "erro.html", request, {"mensagem": mensagem}, status=404
+    )
+
+
+# ----------------------------------------------------------------------------------
+# Dados
+#
+# As consultas ao SQLite rodam em outra thread (asyncio.to_thread) para não travar
+# o bot, e o resultado de cada página fica em cache (protecao.CACHE_SEGUNDOS).
+
+def get_tipo_ranking(request):
+    tipo = request.query.get("tipo")
+    return tipo if tipo in consultas.TIPOS_RANKING else "pontos"
+
+
+async def dados_ranking(request, tipo):
+    async def produzir():
+        bot = request.app["bot"]
+        ranking = com_membros(bot, await asyncio.to_thread(consultas.get_ranking, tipo))
+
+        top = [linha["user_id"] for linha in ranking[:TOP_EVOLUCAO]]
+        evolucao = await asyncio.to_thread(consultas.get_evolucao, top, tipo)
+
+        grafico = {
+            "dias": [formatar_dia(dia) for dia in evolucao["dias"]],
+            "series": [
+                {"nome": linha["membro"]["nome"], "pontos": evolucao["series"][linha["user_id"]]}
+                for linha in ranking[:TOP_EVOLUCAO]
+            ],
+        }
+
+        return {"tipo": tipo, "ranking": ranking, "grafico": grafico}
+
+    return await request.app["cache"].obter(("ranking", tipo), produzir)
+
+
+async def dados_clubes(request):
+    return await request.app["cache"].obter(
+        ("clubes",), lambda: asyncio.to_thread(consultas.listar_clubes)
+    )
+
+
+async def dados_jogos(request):
+    status = parse_int(request.query.get("status"))
+    if status not in consultas.STATUS_NOMES:
+        status = None
+
+    clubes = await dados_clubes(request)
+
+    # Só aceita clubes que existem, para que valores aleatórios não gerem
+    # consultas e entradas de cache novas.
+    clube = request.query.get("clube") or None
+    if clube not in {c["id"] for c in clubes}:
+        clube = None
+
+    jogos = await request.app["cache"].obter(
+        ("jogos", status, clube),
+        lambda: asyncio.to_thread(consultas.listar_jogos, status, clube),
+    )
+
+    return {
+        "jogos": jogos,
+        "clubes": clubes,
+        "status_nomes": consultas.STATUS_NOMES,
+        "filtro_status": status,
+        "filtro_clube": clube,
+    }
+
+
+async def dados_jogo(request):
+    partida_id = parse_int(request.match_info["partida_id"])
+    if partida_id is None:
+        return None
+
+    async def produzir():
+        jogo = await asyncio.to_thread(consultas.get_jogo, partida_id)
+        if jogo:
+            com_membros(request.app["bot"], jogo["lista_palpites"])
+        return jogo
+
+    return await request.app["cache"].obter(("jogo", partida_id), produzir)
+
+
+async def dados_jogador(request):
+    user_id = request.match_info["user_id"]
+    if not user_id.isdigit():
+        return None
+
+    async def produzir():
+        jogador = await asyncio.to_thread(consultas.get_jogador, user_id)
+        if jogador:
+            jogador["membro"] = get_membro(request.app["bot"], user_id)
+        return jogador
+
+    return await request.app["cache"].obter(("jogador", user_id), produzir)
+
+
+# ----------------------------------------------------------------------------------
+# Páginas
+# Os dados vêm do cache: as páginas criam um contexto novo em vez de alterá-los.
+
+async def pagina_ranking(request):
+    dados = await dados_ranking(request, get_tipo_ranking(request))
+    return aiohttp_jinja2.render_template(
+        "ranking.html", request, {**dados, "pagina": "ranking"}
+    )
+
+
+async def pagina_jogos(request):
+    dados = await dados_jogos(request)
+    return aiohttp_jinja2.render_template(
+        "jogos.html", request, {**dados, "pagina": "jogos"}
+    )
+
+
+async def pagina_jogo(request):
+    jogo = await dados_jogo(request)
+
+    if not jogo:
+        return nao_encontrado(request, "Jogo não encontrado.")
+
+    return aiohttp_jinja2.render_template(
+        "jogo.html", request, {"jogo": jogo, "pagina": "jogos"}
+    )
+
+
+async def pagina_jogador(request):
+    jogador = await dados_jogador(request)
+
+    if not jogador:
+        return nao_encontrado(request, "Jogador não encontrado.")
+
+    return aiohttp_jinja2.render_template(
+        "jogador.html", request, {"jogador": jogador, "pagina": "ranking"}
+    )
+
+
+# ----------------------------------------------------------------------------------
+# API (JSON)
+
+async def api_ranking(request):
+    return web.json_response(await dados_ranking(request, get_tipo_ranking(request)))
+
+
+async def api_jogos(request):
+    dados = await dados_jogos(request)
+    return web.json_response({"jogos": dados["jogos"]})
+
+
+async def api_jogo(request):
+    jogo = await dados_jogo(request)
+
+    if not jogo:
+        return web.json_response({"erro": "Jogo não encontrado."}, status=404)
+
+    return web.json_response(jogo)
+
+
+async def api_jogador(request):
+    jogador = await dados_jogador(request)
+
+    if not jogador:
+        return web.json_response({"erro": "Jogador não encontrado."}, status=404)
+
+    return web.json_response(jogador)

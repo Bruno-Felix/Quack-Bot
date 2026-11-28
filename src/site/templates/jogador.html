@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+{% from "_macros.html" import avatar, confronto, resultado, barra_palpites, escudo %}
+{% block titulo %}{{ jogador.membro.nome }} · Quack Bet{% endblock %}
+
+{% block conteudo %}
+  <div class="pessoa" style="margin-bottom: 20px">
+    {{ avatar(jogador.membro, 'grande') }}
+    <div>
+      <h1>{{ jogador.membro.nome }}</h1>
+      <p class="sub" style="margin: 0">{{ jogador.palpites }} palpites em jogos finalizados</p>
+    </div>
+  </div>
+
+  <div class="metricas">
+    <div class="metrica">
+      <div class="rotulo">Pontos</div>
+      <div class="valor">{{ jogador.pontos | numero }}</div>
+    </div>
+    <div class="metrica">
+      <div class="rotulo">Acertos</div>
+      <div class="valor">{{ jogador.acertos }}</div>
+      <div class="detalhe">{{ jogador.taxa_acerto | porcentagem }} de acerto</div>
+    </div>
+    <div class="metrica">
+      <div class="rotulo">Melhor sequência</div>
+      <div class="valor">{{ jogador.melhor_sequencia }}</div>
+      <div class="detalhe">jogos seguidos acertando</div>
+    </div>
+    <div class="metrica">
+      <div class="rotulo">Maior zebra</div>
+      {% if jogador.maior_zebra %}
+        <div class="valor">+{{ jogador.maior_zebra.pontos_ganhos | numero }}</div>
+        <div class="detalhe">{{ confronto(jogador.maior_zebra.jogo) }}</div>
+      {% else %}
+        <div class="valor">-</div>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Perfil de palpites</h2>
+    {{ barra_palpites(jogador.perfil) }}
+    {% if jogador.times_favoritos %}
+      <p class="sub" style="margin: 14px 0 0">
+        Mais aposta na vitória de:
+        {% for item in jogador.times_favoritos %}
+          {{ escudo(item.clube) }} {{ item.clube.nome }} ({{ item.vezes }}){{ ',' if not loop.last }}
+        {% endfor %}
+      </p>
+    {% endif %}
+    {% if jogador.jogos_com_palpite_duplo %}
+      <p class="sub" style="margin: 8px 0 0">⚠️ Reagiu em mais de uma opção em {{ jogador.jogos_com_palpite_duplo }} jogo(s).</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Histórico</h2>
+    <div class="tabela-wrap">
+      <table>
+        <thead>
+          <tr><th>Data</th><th>Jogo</th><th>Palpite</th><th>Resultado</th><th class="num">Pontos</th></tr>
+        </thead>
+        <tbody>
+          {% for h in jogador.historico %}
+          <tr>
+            <td>{{ h.jogo.partida_data | data }}</td>
+            <td>{{ confronto(h.jogo) }}</td>
+            <td>{{ h.palpite }} · {{ rotulos[h.palpite] }}</td>
+            <td>{{ resultado(h.jogo) }}</td>
+            <td class="num">
+              {% if h.acertou %}<span class="selo acerto">+{{ h.pontos_ganhos | numero }}</span>
+              {% elif h.finalizado %}<span class="selo erro">0</span>
+              {% else %}-{% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endblock %}

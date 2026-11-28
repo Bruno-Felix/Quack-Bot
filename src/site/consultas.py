@@ -1,0 +1,293 @@
+import re
+import sqlite3
+from collections import Counter, defaultdict
+
+from src.quack_bet.quack_banco import get_clubes_br_por_id
+
+# Somente leitura: o site nunca escreve no banco do bot.
+DB_URI = "file:quack_bet.db?mode=ro"
+
+STATUS_NOMES = {
+    0: "Cadastrado",
+    1: "Postado",
+    2: "Palpites encerrados",
+    3: "Finalizado",
+}
+
+TIPOS_RANKING = {
+    "pontos": "u.pontos DESC, u.acertos DESC",
+    "acertos": "u.acertos DESC, u.pontos DESC",
+}
+
+EMOJI_ID = re.compile(r"<a?:\w+:(\d+)>")
+
+
+def get_db_connection():
+    conn = sqlite3.connect(DB_URI, uri=True)
+    conn.row_factory = sqlite3.Row
+    return conn, conn.cursor()
+
+
+def montar_clube(clube_id):
+    clube = get_clubes_br_por_id(clube_id) or {}
+    match = EMOJI_ID.match(clube.get("emoji", ""))
+
+    return {
+        "id": str(clube_id),
+        "nome": clube.get("nome", f"Clube {clube_id}"),
+        "abreviacao": clube.get("abreviacao", ""),
+        "escudo": f"https://cdn.discordapp.com/emojis/{match.group(1)}.png" if match else None,
+    }
+
+
+def pontos_por_acertador(jogo):
+    """Mesma fórmula de quack_banco.pontuar_usuarios."""
+    if jogo["status"] != 3:
+        return 0
+
+    contagem = {
+        "1": jogo["palpites_clube_casa"],
+        "E": jogo["palpites_empate"],
+        "2": jogo["palpites_clube_visitante"],
+    }
+    total = sum(contagem.values())
+    certos = contagem.get(jogo["resultado"], 0)
+
+    return round(total / certos, 2) if certos else 0
+
+
+def montar_jogo(row):
+    palpites = {
+        "1": row["palpites_clube_casa"],
+        "E": row["palpites_empate"],
+        "2": row["palpites_clube_visitante"],
+    }
+
+    return {
+        "id": row["id"],
+        "partida_id": row["partida_id"],
+        "partida_data": row["partida_data"],
+        "status": row["status"],
+        "status_nome": STATUS_NOMES.get(row["status"], str(row["status"])),
+        "casa": montar_clube(row["clube_casa"]),
+        "visitante": montar_clube(row["clube_visitante"]),
+        "palpites": palpites,
+        "total_palpites": sum(palpites.values()),
+        "resultado": row["resultado"],
+        "pontos": pontos_por_acertador(row),
+    }
+
+
+# ----------------------------------------------------------------------------------
+
+def listar_jogos(status=None, clube_id=None):
+    conn, cursor = get_db_connection()
+
+    filtros, parametros = [], []
+    if status is not None:
+        filtros.append("status = ?")
+        parametros.append(status)
+    if clube_id:
+        filtros.append("(clube_casa = ? OR clube_visitante = ?)")
+        parametros += [str(clube_id), str(clube_id)]
+
+    where = f"WHERE {' AND '.join(filtros)}" if filtros else ""
+
+    cursor.execute(f"""
+        SELECT * FROM jogos
+        {where}
+        ORDER BY partida_data DESC, id DESC
+    """, parametros)
+
+    jogos = [montar_jogo(row) for row in cursor.fetchall()]
+    conn.close()
+    return jogos
+
+
+def listar_clubes():
+    conn, cursor = get_db_connection()
+    cursor.execute("SELECT clube_casa FROM jogos UNION SELECT clube_visitante FROM jogos")
+    clubes = [montar_clube(row[0]) for row in cursor.fetchall()]
+    conn.close()
+    return sorted(clubes, key=lambda c: c["nome"])
+
+
+def get_jogo(partida_id):
+    conn, cursor = get_db_connection()
+
+    cursor.execute("SELECT * FROM jogos WHERE partida_id = ?", (partida_id,))
+    row = cursor.fetchone()
+
+    if not row:
+        conn.close()
+        return None
+
+    jogo = montar_jogo(row)
+
+    cursor.execute("""
+        SELECT user_id, palpite FROM palpites
+        WHERE jogo_id = ?
+        ORDER BY palpite, user_id
+    """, (row["id"],))
+    jogo["lista_palpites"] = [
+        {
+            "user_id": p["user_id"],
+            "palpite": p["palpite"],
+            "acertou": jogo["status"] == 3 and p["palpite"] == jogo["resultado"],
+        }
+        for p in cursor.fetchall()
+    ]
+
+    conn.close()
+    return jogo
+
+
+def get_ranking(tipo="pontos"):
+    ordem = TIPOS_RANKING.get(tipo, TIPOS_RANKING["pontos"])
+
+    conn, cursor = get_db_connection()
+
+    cursor.execute("SELECT COUNT(*) FROM jogos WHERE status IN (2, 3)")
+    jogos_encerrados = cursor.fetchone()[0]
+
+    cursor.execute(f"""
+        SELECT u.id, u.pontos, u.acertos,
+               (SELECT COUNT(*)
+                  FROM palpites p JOIN jogos j ON j.id = p.jogo_id
+                 WHERE p.user_id = u.id AND j.status = 3) AS palpites_finalizados,
+               (SELECT COUNT(DISTINCT p.jogo_id)
+                  FROM palpites p
+                 WHERE p.user_id = u.id) AS jogos_palpitados
+        FROM usuarios u
+        ORDER BY {ordem}
+    """)
+
+    ranking = []
+    for posicao, row in enumerate(cursor.fetchall(), start=1):
+        finalizados = row["palpites_finalizados"]
+        ranking.append({
+            "posicao": posicao,
+            "user_id": row["id"],
+            "pontos": round(row["pontos"], 2),
+            "acertos": row["acertos"],
+            "palpites": finalizados,
+            "taxa_acerto": row["acertos"] / finalizados if finalizados else 0,
+            "pontos_por_palpite": row["pontos"] / finalizados if finalizados else 0,
+            "participacao": row["jogos_palpitados"] / jogos_encerrados if jogos_encerrados else 0,
+        })
+
+    conn.close()
+    return ranking
+
+
+def get_evolucao(user_ids, tipo="pontos"):
+    """Pontos (ou acertos) acumulados por dia, recalculados a partir de jogos + palpites."""
+    conn, cursor = get_db_connection()
+
+    cursor.execute("SELECT * FROM jogos WHERE status = 3")
+    pontos_jogo = {row["id"]: pontos_por_acertador(row) for row in cursor.fetchall()}
+
+    cursor.execute("""
+        SELECT j.id, substr(j.partida_data, 1, 10) AS dia, p.user_id
+        FROM palpites p JOIN jogos j ON j.id = p.jogo_id
+        WHERE j.status = 3 AND p.palpite = j.resultado
+    """)
+    ganhos = defaultdict(lambda: defaultdict(float))
+    for row in cursor.fetchall():
+        if row["user_id"] in user_ids:
+            ganho = 1 if tipo == "acertos" else pontos_jogo.get(row["id"], 0)
+            ganhos[row["dia"]][row["user_id"]] += ganho
+
+    cursor.execute("""
+        SELECT DISTINCT substr(partida_data, 1, 10) FROM jogos
+        WHERE status = 3 ORDER BY 1
+    """)
+    dias = [row[0] for row in cursor.fetchall()]
+    conn.close()
+
+    acumulado = {user_id: 0.0 for user_id in user_ids}
+    series = {user_id: [] for user_id in user_ids}
+    for dia in dias:
+        for user_id in user_ids:
+            acumulado[user_id] += ganhos[dia].get(user_id, 0)
+            series[user_id].append(round(acumulado[user_id], 2))
+
+    return {"dias": dias, "series": series}
+
+
+def get_jogador(user_id):
+    conn, cursor = get_db_connection()
+
+    cursor.execute("SELECT id, pontos, acertos FROM usuarios WHERE id = ?", (user_id,))
+    usuario = cursor.fetchone()
+    if not usuario:
+        conn.close()
+        return None
+
+    cursor.execute("""
+        SELECT j.*, p.palpite
+        FROM palpites p JOIN jogos j ON j.id = p.jogo_id
+        WHERE p.user_id = ?
+        ORDER BY j.partida_data DESC, j.id DESC
+    """, (user_id,))
+    rows = cursor.fetchall()
+    conn.close()
+
+    historico = []
+    perfil = Counter()
+    times_apostados = Counter()
+    palpites_por_jogo = Counter()
+
+    for row in rows:
+        jogo = montar_jogo(row)
+        palpite = row["palpite"]
+        finalizado = jogo["status"] == 3
+        acertou = finalizado and palpite == jogo["resultado"]
+
+        perfil[palpite] += 1
+        palpites_por_jogo[jogo["id"]] += 1
+        if palpite == "1":
+            times_apostados[jogo["casa"]["id"]] += 1
+        elif palpite == "2":
+            times_apostados[jogo["visitante"]["id"]] += 1
+
+        historico.append({
+            "jogo": jogo,
+            "palpite": palpite,
+            "finalizado": finalizado,
+            "acertou": acertou,
+            "pontos_ganhos": jogo["pontos"] if acertou else 0,
+        })
+
+    finalizados = [h for h in historico if h["finalizado"]]
+    acertos = [h for h in finalizados if h["acertou"]]
+    maior_zebra = max(acertos, key=lambda h: h["pontos_ganhos"], default=None)
+
+    # Sequência de jogos acertados, em ordem cronológica.
+    # Um jogo conta como acertado se algum palpite do usuário nele estiver certo.
+    acerto_por_jogo = {}
+    for h in reversed(finalizados):
+        jogo_id = h["jogo"]["id"]
+        acerto_por_jogo[jogo_id] = acerto_por_jogo.get(jogo_id, False) or h["acertou"]
+
+    melhor_sequencia = sequencia = 0
+    for acertou in acerto_por_jogo.values():
+        sequencia = sequencia + 1 if acertou else 0
+        melhor_sequencia = max(melhor_sequencia, sequencia)
+
+    return {
+        "user_id": usuario["id"],
+        "pontos": round(usuario["pontos"], 2),
+        "acertos": usuario["acertos"],
+        "palpites": len(finalizados),
+        "taxa_acerto": usuario["acertos"] / len(finalizados) if finalizados else 0,
+        "perfil": {chave: perfil.get(chave, 0) for chave in ("1", "E", "2")},
+        "times_favoritos": [
+            {"clube": montar_clube(clube_id), "vezes": vezes}
+            for clube_id, vezes in times_apostados.most_common(3)
+        ],
+        "maior_zebra": maior_zebra,
+        "melhor_sequencia": melhor_sequencia,
+        "jogos_com_palpite_duplo": sum(1 for n in palpites_por_jogo.values() if n > 1),
+        "historico": historico,
+    }

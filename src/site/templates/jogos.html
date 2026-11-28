@@ -1,0 +1,61 @@
+{% extends "base.html" %}
+{% from "_macros.html" import confronto, resultado %}
+{% block titulo %}Jogos · Quack Bet{% endblock %}
+
+{% block conteudo %}
+  <h1>Jogos</h1>
+  <p class="sub">{{ jogos | length }} jogos</p>
+
+  <form class="card filtros" method="get" action="/jogos">
+    <label>Status
+      <select name="status">
+        <option value="">Todos</option>
+        {% for valor, nome in status_nomes.items() %}
+          <option value="{{ valor }}" {{ 'selected' if filtro_status == valor }}>{{ nome }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Clube
+      <select name="clube">
+        <option value="">Todos</option>
+        {% for clube in clubes %}
+          <option value="{{ clube.id }}" {{ 'selected' if filtro_clube == clube.id }}>{{ clube.nome }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">Filtrar</button>
+  </form>
+
+  <div class="card">
+    <div class="tabela-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Data</th>
+            <th>Jogo</th>
+            <th>Resultado</th>
+            <th class="num">1</th>
+            <th class="num">E</th>
+            <th class="num">2</th>
+            <th class="num">Pontos pagos</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for jogo in jogos %}
+          <tr>
+            <td>{{ jogo.partida_data | data }}</td>
+            <td>{{ confronto(jogo) }}</td>
+            <td>{{ resultado(jogo) }}</td>
+            <td class="num">{{ jogo.palpites['1'] }}</td>
+            <td class="num">{{ jogo.palpites['E'] }}</td>
+            <td class="num">{{ jogo.palpites['2'] }}</td>
+            <td class="num">{{ jogo.pontos | numero if jogo.status == 3 else '-' }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" class="vazio">📭 Nenhum jogo encontrado com esse filtro.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+{% endblock %}

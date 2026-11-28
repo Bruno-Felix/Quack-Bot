@@ -1,0 +1,56 @@
+{% extends "base.html" %}
+{% from "_macros.html" import escudo, resultado, barra_palpites, pessoa %}
+{% block titulo %}{{ jogo.casa.nome }} x {{ jogo.visitante.nome }} · Quack Bet{% endblock %}
+
+{% block conteudo %}
+  <h1 class="confronto">{{ escudo(jogo.casa) }} {{ jogo.casa.nome }} x {{ jogo.visitante.nome }} {{ escudo(jogo.visitante) }}</h1>
+  <p class="sub">{{ jogo.partida_data | data }} · ID {{ jogo.partida_id }}</p>
+
+  <div class="metricas">
+    <div class="metrica">
+      <div class="rotulo">Resultado</div>
+      <div class="valor">{{ resultado(jogo) }}</div>
+    </div>
+    <div class="metrica">
+      <div class="rotulo">Palpites</div>
+      <div class="valor">{{ jogo.total_palpites }}</div>
+    </div>
+    {% if jogo.status == 3 %}
+    <div class="metrica">
+      <div class="rotulo">Pontos por acertador</div>
+      <div class="valor">{{ jogo.pontos | numero }}</div>
+      <div class="detalhe">{{ jogo.lista_palpites | selectattr('acertou') | list | length }} acertaram</div>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2>Distribuição dos palpites</h2>
+    {{ barra_palpites(jogo.palpites) }}
+  </div>
+
+  {% if jogo.lista_palpites %}
+  <div class="card">
+    <h2>Palpites</h2>
+    <div class="tabela-wrap">
+      <table>
+        <thead><tr><th>Jogador</th><th>Palpite</th><th></th></tr></thead>
+        <tbody>
+          {% for p in jogo.lista_palpites | sort(attribute='acertou', reverse=true) %}
+          <tr>
+            <td>{{ pessoa(p.user_id, p.membro) }}</td>
+            <td>{{ p.palpite }} · {{ rotulos[p.palpite] }}</td>
+            <td>
+              {% if jogo.status == 3 %}
+                {% if p.acertou %}<span class="selo acerto">+{{ jogo.pontos | numero }}</span>
+                {% else %}<span class="selo erro">errou</span>{% endif %}
+              {% endif %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% endif %}
+{% endblock %}
