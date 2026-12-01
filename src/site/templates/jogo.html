@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import escudo, resultado, barra_palpites, pessoa %}
+{% from "_macros.html" import escudo, resultado, barra_palpites, pessoa, avatar %}
 {% block titulo %}{{ jogo.casa.nome }} x {{ jogo.visitante.nome }} · Quack Bet{% endblock %}
 
 {% block conteudo %}
@@ -39,23 +39,31 @@
   <div class="card">
     <h2>Palpites</h2>
     <div class="colunas-palpites">
+      {% set total = jogo.lista_palpites | length %}
       {% for chave in ['1', 'E', '2'] %}
       {% set lista = jogo.lista_palpites | selectattr('palpite', 'equalto', chave) | sort(attribute='membro.nome') | list %}
+      {% set fracao = (lista | length) / total * 100 if total else 0 %}
       {% set finalizado = jogo.status == 3 %}
       {% set certo = finalizado and jogo.resultado == chave %}
       <div class="coluna-palpite {{ 'certo' if certo }} {{ 'errado' if finalizado and not certo }}">
-        <div class="faixa b{{ chave }}"></div>
-        <h3>
-          {{ chave }} · {{ rotulos[chave] }} <span class="qtd">{{ lista | length }}</span>
-          {% if certo %}<span class="selo acerto">+{{ jogo.pontos | numero }}</span>{% endif %}
-        </h3>
-        <ul>
+        <div class="cabeca">
+          <div class="linha">
+            <span class="rotulo">{{ chave }} · {{ rotulos[chave] }}</span>
+            {% if certo %}<span class="selo acerto">Acertou · +{{ jogo.pontos | numero }} cada</span>{% endif %}
+          </div>
+          <div class="linha-qtd">
+            <span class="qtd">{{ lista | length }}</span>
+            <span class="pct">{{ fracao | round | int }}% dos palpites</span>
+          </div>
+          <div class="trilho"><div class="b{{ chave }}" style="width: {{ fracao }}%"></div></div>
+        </div>
+        <div class="pessoas">
           {% for p in lista %}
-          <li>{{ pessoa(p.user_id, p.membro) }}</li>
+          <a class="pessoa-av" href="/jogador/{{ p.user_id }}">{{ avatar(p.membro, 'av-palpite') }}<span>{{ p.membro.nome }}</span></a>
           {% else %}
-          <li class="ninguem">Ninguém</li>
+          <p class="ninguem">Ninguém</p>
           {% endfor %}
-        </ul>
+        </div>
       </div>
       {% endfor %}
     </div>
