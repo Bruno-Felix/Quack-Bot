@@ -125,6 +125,8 @@ def get_jogo(partida_id):
         return None
 
     jogo = montar_jogo(row)
+    # Uso interno (leitura das reações); rotas.dados_jogo remove antes de exibir.
+    jogo["message_id"] = row["message_id"]
 
     cursor.execute("""
         SELECT user_id, palpite FROM palpites

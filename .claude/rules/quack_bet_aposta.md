@@ -210,6 +210,10 @@ Está comentado no Cog. A função de banco `atualizar_usuario(user_id, pontos, 
 
 O palpite vale até o **horário de início** do jogo, com resolução de até 30 min (o fechamento só roda em `:00` e `:30`). Reações feitas entre o início do jogo e o próximo ciclo ainda contam.
 
+### `ler_palpites_mensagem(bot, message_id)` — leitura sem gravar
+
+Usada pelo site ([site.md](site.md)) para mostrar os palpites de jogos ainda abertos. Busca a mensagem no canal `ESPORTES_CHANNEL_ID`, lê as reações `1️⃣/🇪/2️⃣` (ignora bots e outros emojis) e devolve `[(user_id, palpite)]`. Não grava no banco nem muda status; lança exceção se o canal ou a mensagem não puderem ser lidos.
+
 ### `corrigir_message_ids()` — utilitário manual
 
 Função de uso único em `quack_banco.py`, com um dicionário fixo `partida_id → message_id`. Não é chamada por nenhum comando.

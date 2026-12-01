@@ -26,6 +26,12 @@
 
   <div class="card">
     <h2>Distribuição dos palpites</h2>
+    {% if jogo.palpites_abertos %}
+    <p class="sub">
+      {% if jogo.erro_leitura %}⚠️ Não foi possível ler os palpites do Discord agora. Tente de novo em instantes.
+      {% else %}Palpites abertos · lidos das reações no Discord, podem levar até 1 min para atualizar.{% endif %}
+    </p>
+    {% endif %}
     {{ barra_palpites(jogo.palpites) }}
   </div>
 

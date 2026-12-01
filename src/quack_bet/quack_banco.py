@@ -73,6 +73,31 @@ emoji_para_palpite = {
 }
 
 
+async def ler_palpites_mensagem(bot, message_id):
+    """Lê os palpites atuais das reações de um jogo postado, sem gravar nada.
+
+    Retorna [(user_id, palpite)]. Lança exceção se a mensagem não puder ser lida.
+    """
+    channel_id = os.getenv('ESPORTES_CHANNEL_ID')
+    channel = bot.get_channel(int(channel_id)) if channel_id else None
+    if channel is None:
+        raise RuntimeError("Canal de esportes não encontrado.")
+
+    mensagem = await channel.fetch_message(int(message_id))
+
+    palpites = []
+    for reaction in mensagem.reactions:
+        palpite_valor = emoji_para_palpite.get(str(reaction.emoji))
+        if palpite_valor is None:
+            continue
+
+        async for user in reaction.users():
+            if not user.bot:
+                palpites.append((str(user.id), palpite_valor))
+
+    return palpites
+
+
 def corrigir_message_ids():
     correcoes = {
         346589: "1484961038754517062",

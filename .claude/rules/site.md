@@ -2,6 +2,7 @@
 paths:
     - 'commands/site.py'
     - 'src/site/**'
+    - 'src/quack_bet/quack_banco.py'
     - 'squarecloud.config'
 ---
 
@@ -26,6 +27,7 @@ Na Square Cloud, o app precisa de `SUBDOMAIN` no `squarecloud.config` e de escut
 
 - `consultas.get_db_connection()` abre `file:quack_bet.db?mode=ro` (URI SQLite **somente leitura**) com `row_factory = sqlite3.Row`. O site não consegue escrever no banco.
 - Nenhum schema novo: tudo é derivado de `usuarios`, `jogos` e `palpites`.
+- **Exceção: jogos com palpites abertos** (status 0 ou 1 com `message_id`). Os palpites ainda não estão em `palpites` (só entram no fechamento), então `rotas.preencher_palpites_abertos` os lê das reações da mensagem no Discord com `quack_banco.ler_palpites_mensagem(bot, message_id)`: canal `ESPORTES_CHANNEL_ID`, emojis `1️⃣/🇪/2️⃣`, bots ignorados, **sem gravar nada**. O `message_id` é buscado por `consultas.get_jogo` só para isso e removido antes de exibir. Se a leitura falhar, a página mostra um aviso (`erro_leitura`) e o erro é impresso no log.
 - Clubes vêm de `get_clubes_br_por_id` (`src/data/times_br.json`). O escudo é a imagem do emoji customizado do Discord (`https://cdn.discordapp.com/emojis/{id}.png`). Clube ausente no JSON aparece como `Clube {id}`, sem escudo, e não quebra a página.
 - Nome e avatar dos jogadores vêm de `bot.guilds[0].get_member(id)` (cache, intent `members`). Quem saiu do servidor, ou se o bot ainda não estiver pronto, aparece como "Usuário desconhecido".
 
@@ -56,7 +58,7 @@ Com cache, um resultado registrado ou um palpite fechado pode demorar até `SITE
 | `/?tipo=acertos\|pontos` | Ranking + gráfico de evolução do top 10 (Chart.js 4.4.1 via cdnjs). Seletor Acertos/Pontos à direita do título do gráfico (sem gráfico, fica acima da tabela); `tipo` ausente ou inválido → `acertos`. Subtítulo com nº de jogadores e de jogos finalizados (status 3). Todas as colunas da tabela são ordenáveis com clique no cabeçalho (JavaScript no navegador, sem nova requisição): números começam do maior, Jogador por nome (A–Z), `#` pela posição; clicar de novo inverte; empate mantém a ordem oficial. A posição (👑/🥈/🥉) é sempre a do ranking oficial |
 | `/jogador/{user_id}` | Pontos, acertos, taxa de acerto, melhor sequência, maior zebra, perfil 1/E/2, 3 times em que mais aposta na vitória, aviso de palpite duplo e histórico completo |
 | `/jogos?status=&clube=` | Lista de todos os jogos (mais recentes primeiro), com filtros por status (0–3) e clube. Filtro inválido é ignorado |
-| `/jogo/{partida_id}` | Resultado, total de palpites, pontos por acertador, barra 1/E/2 e lista de quem palpitou o quê |
+| `/jogo/{partida_id}` | Resultado, total de palpites, pontos por acertador, barra 1/E/2 e lista de quem palpitou o quê. Em jogo com palpites abertos, os palpites vêm das reações no Discord (sem acerto/erro nem pontos) e a API traz `palpites_abertos: true` |
 
 Jogo ou jogador inexistente → página `erro.html` com status 404.
 
@@ -95,3 +97,5 @@ O gráfico de evolução acumula, por dia (`substr(partida_data, 1, 10)`), os po
 6. **`on_ready` repetido:** numa reconexão, `load_commands` tenta recarregar as extensões e falha no primeiro Cog já carregado (erro impresso). O servidor não sobe duas vezes.
 7. **IP atrás do proxy:** o limite assume que o proxy da Square Cloud adiciona o IP do cliente ao `X-Forwarded-For`. Se ele não enviar o cabeçalho, todos os visitantes compartilham o IP do proxy e o limite passa a valer para o site inteiro (60 acessos/min no total). Sem proxy, um cliente pode forjar o cabeçalho e escapar do limite. Conferir depois do deploy; `SITE_LIMITE_POR_MINUTO=0` desliga o limite.
 8. Só cobre o Quack Bet do Brasileirão; a Copa (`quack_bet_copa.db`) não está no site.
+9. **Palpites abertos e o Discord:** a leitura das reações fica no cache da página, então cada jogo aberto gera no máximo uma leitura no Discord por `SITE_CACHE_SECONDS`. Com `SITE_CACHE_SECONDS=0`, cada acesso consulta o Discord. Uma falha de leitura também fica no cache até expirar. Na lista `/jogos`, as colunas 1/E/2 dos jogos abertos continuam 0 (não consultam o Discord).
+10. **Canal da leitura:** usa `ESPORTES_CHANNEL_ID`, enquanto o fechamento (`processar_palpites`) usa o canal fixo `1374763664305029212`. Os dois precisam ser o mesmo canal.

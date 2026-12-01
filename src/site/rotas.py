@@ -6,6 +6,7 @@ import aiohttp_jinja2
 import jinja2
 from aiohttp import web
 
+from src.quack_bet import quack_banco
 from src.site import consultas
 from src.site.protecao import Cache, criar_limitador
 
@@ -176,11 +177,45 @@ async def dados_jogo(request):
 
     async def produzir():
         jogo = await asyncio.to_thread(consultas.get_jogo, partida_id)
-        if jogo:
-            com_membros(request.app["bot"], jogo["lista_palpites"])
+        if not jogo:
+            return None
+
+        message_id = jogo.pop("message_id")
+        jogo["palpites_abertos"] = jogo["status"] in (0, 1) and bool(message_id)
+        jogo["erro_leitura"] = False
+
+        if jogo["palpites_abertos"]:
+            await preencher_palpites_abertos(request.app["bot"], jogo, message_id)
+
+        com_membros(request.app["bot"], jogo["lista_palpites"])
         return jogo
 
     return await request.app["cache"].obter(("jogo", partida_id), produzir)
+
+
+async def preencher_palpites_abertos(bot, jogo, message_id):
+    """Palpites de jogo ainda aberto: lidos das reações no Discord (não estão no banco).
+
+    Fica no cache junto com a página, então são no máximo uma leitura por jogo
+    a cada SITE_CACHE_SECONDS.
+    """
+    try:
+        lidos = await quack_banco.ler_palpites_mensagem(bot, message_id)
+    except Exception as error:
+        print(f"Site: erro ao ler palpites do jogo {jogo['partida_id']} no Discord: {error}")
+        jogo["erro_leitura"] = True
+        return
+
+    contagem = {"1": 0, "E": 0, "2": 0}
+    for _, palpite in lidos:
+        contagem[palpite] += 1
+
+    jogo["palpites"] = contagem
+    jogo["total_palpites"] = len(lidos)
+    jogo["lista_palpites"] = [
+        {"user_id": user_id, "palpite": palpite, "acertou": False}
+        for user_id, palpite in sorted(lidos, key=lambda p: (p[1], p[0]))
+    ]
 
 
 async def dados_jogador(request):
