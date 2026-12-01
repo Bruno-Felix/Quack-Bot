@@ -34,8 +34,8 @@ def formatar_numero(valor, casas=2):
     return f"{valor:,.{casas}f}".replace(",", "X").replace(".", ",").replace("X", ".")
 
 
-def formatar_porcentagem(valor):
-    return f"{valor * 100:.0f}%"
+def formatar_porcentagem(valor, casas=0):
+    return f"{valor * 100:.{casas}f}%".replace(".", ",")
 
 
 def criar_app(bot):

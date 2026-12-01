@@ -58,7 +58,7 @@
             <td class="num" data-valor="{{ linha.palpites }}">{{ linha.palpites }}</td>
             <td class="num" data-valor="{{ linha.taxa_acerto }}">{{ linha.taxa_acerto | porcentagem }}</td>
             <td class="num" data-valor="{{ linha.acertos_por_rodada }}">{{ linha.acertos_por_rodada | numero }}</td>
-            <td class="num" data-valor="{{ linha.participacao }}">{{ linha.participacao | porcentagem }}</td>
+            <td class="num" data-valor="{{ linha.participacao }}">{{ linha.participacao | porcentagem(1) }}</td>
           </tr>
           {% else %}
           <tr><td colspan="8" class="vazio">🦆 Ainda não há jogadores.</td></tr>
