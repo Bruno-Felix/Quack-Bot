@@ -83,8 +83,10 @@
           {% for j in L.jogadores %}
           <tr>
             <td>
-              <a class="pessoa anel" style="--cor: {{ j.cor }}" href="/jogador/{{ j.user_id }}">{{ avatar(j.membro) }}<span>{{ j.membro.nome }}</span></a>
-              {% if j.user_id in L.atual.user_ids %}<span class="selo destaque">Líder atual</span>{% endif %}
+              <div class="jogador-lider">
+                <a class="pessoa anel" style="--cor: {{ j.cor }}" href="/jogador/{{ j.user_id }}">{{ avatar(j.membro) }}<span>{{ j.membro.nome }}</span></a>
+                {% if j.user_id in L.atual.user_ids %}<span class="selo destaque">Líder atual</span>{% endif %}
+              </div>
             </td>
             <td>
               <div class="dias-lideranca">
