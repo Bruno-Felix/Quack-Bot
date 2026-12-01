@@ -152,6 +152,18 @@
     .card-topo h2, .card-topo .seletor { margin: 0; }
     table.ordenavel th { cursor: pointer; user-select: none; }
     table.ordenavel th:hover { color: var(--texto); }
+    .colunas-palpites { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+    @media (max-width: 640px) { .colunas-palpites { grid-template-columns: 1fr; } }
+    .coluna-palpite { border: 1px solid var(--borda); border-radius: 10px; overflow: hidden; }
+    .coluna-palpite .faixa { height: 4px; }
+    .coluna-palpite h3 { display: flex; align-items: center; gap: 8px; margin: 0; padding: 10px 12px; font-size: 14px; border-bottom: 1px solid var(--borda); }
+    .coluna-palpite h3 .qtd { color: var(--suave); font-weight: 500; }
+    .coluna-palpite h3 .selo { margin-left: auto; }
+    .coluna-palpite ul { list-style: none; margin: 0; padding: 6px 12px 10px; }
+    .coluna-palpite li { padding: 5px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .coluna-palpite li.ninguem { color: var(--suave); }
+    .coluna-palpite.certo { border: 2px solid var(--acerto); }
+    .coluna-palpite.errado { opacity: 0.55; }
     table.ordenavel th .seta { color: var(--suave); }
     table.ordenavel th.ordem .seta { color: var(--texto); }
 

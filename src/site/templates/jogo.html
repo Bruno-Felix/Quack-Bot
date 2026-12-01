@@ -38,24 +38,26 @@
   {% if jogo.lista_palpites %}
   <div class="card">
     <h2>Palpites</h2>
-    <div class="tabela-wrap">
-      <table>
-        <thead><tr><th>Jogador</th><th>Palpite</th><th></th></tr></thead>
-        <tbody>
-          {% for p in jogo.lista_palpites | sort(attribute='acertou', reverse=true) %}
-          <tr>
-            <td>{{ pessoa(p.user_id, p.membro) }}</td>
-            <td>{{ p.palpite }} · {{ rotulos[p.palpite] }}</td>
-            <td>
-              {% if jogo.status == 3 %}
-                {% if p.acertou %}<span class="selo acerto">+{{ jogo.pontos | numero }}</span>
-                {% else %}<span class="selo erro">errou</span>{% endif %}
-              {% endif %}
-            </td>
-          </tr>
+    <div class="colunas-palpites">
+      {% for chave in ['1', 'E', '2'] %}
+      {% set lista = jogo.lista_palpites | selectattr('palpite', 'equalto', chave) | sort(attribute='membro.nome') | list %}
+      {% set finalizado = jogo.status == 3 %}
+      {% set certo = finalizado and jogo.resultado == chave %}
+      <div class="coluna-palpite {{ 'certo' if certo }} {{ 'errado' if finalizado and not certo }}">
+        <div class="faixa b{{ chave }}"></div>
+        <h3>
+          {{ chave }} · {{ rotulos[chave] }} <span class="qtd">{{ lista | length }}</span>
+          {% if certo %}<span class="selo acerto">+{{ jogo.pontos | numero }}</span>{% endif %}
+        </h3>
+        <ul>
+          {% for p in lista %}
+          <li>{{ pessoa(p.user_id, p.membro) }}</li>
+          {% else %}
+          <li class="ninguem">Ninguém</li>
           {% endfor %}
-        </tbody>
-      </table>
+        </ul>
+      </div>
+      {% endfor %}
     </div>
   </div>
   {% endif %}
