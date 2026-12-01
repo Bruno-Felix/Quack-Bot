@@ -28,15 +28,15 @@
 
   <div class="card">
     <div class="tabela-wrap">
-      {% set coluna_inicial = 3 if por_acertos else 2 %}
+      {% set coluna_inicial = 2 if por_acertos else 3 %}
       {% set colunas = [
         ('#', 'posicao', ''),
         ('Jogador', 'texto', ''),
-        ('Pontos', 'num', 'num'),
         ('Acertos', 'num', 'num'),
+        ('Pontos', 'num', 'num'),
         ('Palpites', 'num', 'num'),
-        ('Taxa de acerto', 'num', 'num'),
         ('Acertos por rodada', 'num', 'num'),
+        ('Taxa de acerto', 'num', 'num'),
         ('Participação', 'num', 'num'),
       ] %}
       <table class="ordenavel">
@@ -44,7 +44,7 @@
           <tr>
             {% for rotulo, tipo_coluna, classe in colunas %}
             <th class="{{ classe }} {{ 'ordem' if loop.index0 == coluna_inicial }}" data-tipo="{{ tipo_coluna }}"
-                tabindex="0" aria-sort="{{ 'descending' if loop.index0 == coluna_inicial else 'none' }}">{{ rotulo }}<span class="seta">{{ ' ↓' if loop.index0 == coluna_inicial }}</span></th>
+                tabindex="0" aria-sort="{{ 'descending' if loop.index0 == coluna_inicial else 'none' }}">{{ rotulo }}<span class="seta">{{ ' ↓' if loop.index0 == coluna_inicial else ' ↕' }}</span></th>
             {% endfor %}
           </tr>
         </thead>
@@ -53,11 +53,11 @@
           <tr>
             <td data-valor="{{ linha.posicao }}">{{ {1: '👑', 2: '🥈', 3: '🥉'}.get(linha.posicao, linha.posicao) }}</td>
             <td data-valor="{{ linha.membro.nome }}">{{ pessoa(linha.user_id, linha.membro) }}</td>
-            <td class="num" data-valor="{{ linha.pontos }}">{% if not por_acertos %}<strong>{{ linha.pontos | numero }}</strong>{% else %}{{ linha.pontos | numero }}{% endif %}</td>
             <td class="num" data-valor="{{ linha.acertos }}">{% if por_acertos %}<strong>{{ linha.acertos }}</strong>{% else %}{{ linha.acertos }}{% endif %}</td>
+            <td class="num" data-valor="{{ linha.pontos }}">{% if not por_acertos %}<strong>{{ linha.pontos | numero }}</strong>{% else %}{{ linha.pontos | numero }}{% endif %}</td>
             <td class="num" data-valor="{{ linha.palpites }}">{{ linha.palpites }}</td>
-            <td class="num" data-valor="{{ linha.taxa_acerto }}">{{ linha.taxa_acerto | porcentagem }}</td>
             <td class="num" data-valor="{{ linha.acertos_por_rodada }}">{{ linha.acertos_por_rodada | numero }}</td>
+            <td class="num" data-valor="{{ linha.taxa_acerto }}">{{ linha.taxa_acerto | porcentagem(1) }}</td>
             <td class="num" data-valor="{{ linha.participacao }}">{{ linha.participacao | porcentagem(1) }}</td>
           </tr>
           {% else %}
@@ -99,7 +99,7 @@
         const ativo = i === coluna;
         th.classList.toggle("ordem", ativo);
         th.setAttribute("aria-sort", ativo ? (desc ? "descending" : "ascending") : "none");
-        th.querySelector(".seta").textContent = ativo ? (desc ? " ↓" : " ↑") : "";
+        th.querySelector(".seta").textContent = ativo ? (desc ? " ↓" : " ↑") : " ↕";
       });
       atual = { coluna, desc };
     }
