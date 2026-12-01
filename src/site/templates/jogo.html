@@ -45,10 +45,12 @@
       {% set finalizado = jogo.status == 3 %}
       {% set certo = finalizado and jogo.resultado == chave %}
       <div class="coluna-palpite {{ 'certo' if certo }} {{ 'errado' if finalizado and not certo }}">
+        {% if jogo.palpites_abertos %}<div class="faixa b{{ chave }}"></div>{% endif %}
         <div class="cabeca">
           <div class="linha">
             <span class="rotulo">{{ chave }} · {{ rotulos[chave] }}</span>
-            {% if certo %}<span class="selo acerto">Acertou · +{{ jogo.pontos | numero }} cada</span>{% endif %}
+            {% if certo %}<span class="selo acerto">Acertou · +{{ jogo.pontos | numero }} cada</span>
+            {% elif finalizado %}<span class="selo erro">Errou</span>{% endif %}
           </div>
           <div class="linha-qtd">
             <span class="qtd">{{ lista | length }}</span>
