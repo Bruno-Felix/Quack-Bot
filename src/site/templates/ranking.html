@@ -5,58 +5,118 @@
 {% block conteudo %}
   {% set por_acertos = tipo == 'acertos' %}
   <h1>Ranking por {{ 'Acertos' if por_acertos else 'Pontos' }}</h1>
-  <p class="sub">Brasileirão · {{ ranking | length }} patos no lago</p>
+  <p class="sub">Brasileirão · {{ ranking | length }} jogadores · {{ total_jogos }} jogos finalizados</p>
 
+  {% set seletor %}
   <div class="seletor" role="group" aria-label="Ordenar ranking">
-    <a href="/" class="{{ 'ativo' if not por_acertos }}" {{ 'aria-current="page"' | safe if not por_acertos }}>Pontos</a>
-    <a href="/?tipo=acertos" class="{{ 'ativo' if por_acertos }}" {{ 'aria-current="page"' | safe if por_acertos }}>Acertos</a>
+    <a href="/" class="{{ 'ativo' if por_acertos }}" {{ 'aria-current="page"' | safe if por_acertos }}>Acertos</a>
+    <a href="/?tipo=pontos" class="{{ 'ativo' if not por_acertos }}" {{ 'aria-current="page"' | safe if not por_acertos }}>Pontos</a>
   </div>
+  {% endset %}
 
   {% if grafico.dias %}
   <div class="card">
-    <h2>Evolução {{ 'dos acertos' if por_acertos else 'dos pontos' }} · top {{ grafico.series | length }}</h2>
+    <div class="card-topo">
+      <h2>Evolução {{ 'dos acertos' if por_acertos else 'dos pontos' }} · top {{ grafico.series | length }}</h2>
+      {{ seletor }}
+    </div>
     <div class="grafico"><canvas id="evolucao"></canvas></div>
   </div>
+  {% else %}
+  {{ seletor }}
   {% endif %}
 
   <div class="card">
     <div class="tabela-wrap">
-      <table>
+      {% set coluna_inicial = 3 if por_acertos else 2 %}
+      {% set colunas = [
+        ('#', 'posicao', ''),
+        ('Jogador', 'texto', ''),
+        ('Pontos', 'num', 'num'),
+        ('Acertos', 'num', 'num'),
+        ('Palpites', 'num', 'num'),
+        ('Taxa de acerto', 'num', 'num'),
+        ('Acertos por rodada', 'num', 'num'),
+        ('Participação', 'num', 'num'),
+      ] %}
+      <table class="ordenavel">
         <thead>
           <tr>
-            <th>#</th>
-            <th>Jogador</th>
-            <th class="num {{ 'ordem' if not por_acertos }}">Pontos{{ ' ↓' if not por_acertos }}</th>
-            <th class="num {{ 'ordem' if por_acertos }}">Acertos{{ ' ↓' if por_acertos }}</th>
-            <th class="num">Palpites</th>
-            <th class="num">Taxa de acerto</th>
-            <th class="num">Pontos/palpite</th>
-            <th class="num">Participação</th>
+            {% for rotulo, tipo_coluna, classe in colunas %}
+            <th class="{{ classe }} {{ 'ordem' if loop.index0 == coluna_inicial }}" data-tipo="{{ tipo_coluna }}"
+                tabindex="0" aria-sort="{{ 'descending' if loop.index0 == coluna_inicial else 'none' }}">{{ rotulo }}<span class="seta">{{ ' ↓' if loop.index0 == coluna_inicial }}</span></th>
+            {% endfor %}
           </tr>
         </thead>
         <tbody>
           {% for linha in ranking %}
           <tr>
-            <td>{{ {1: '👑', 2: '🥈', 3: '🥉'}.get(linha.posicao, linha.posicao) }}</td>
-            <td>{{ pessoa(linha.user_id, linha.membro) }}</td>
-            <td class="num">{% if not por_acertos %}<strong>{{ linha.pontos | numero }}</strong>{% else %}{{ linha.pontos | numero }}{% endif %}</td>
-            <td class="num">{% if por_acertos %}<strong>{{ linha.acertos }}</strong>{% else %}{{ linha.acertos }}{% endif %}</td>
-            <td class="num">{{ linha.palpites }}</td>
-            <td class="num">{{ linha.taxa_acerto | porcentagem }}</td>
-            <td class="num">{{ linha.pontos_por_palpite | numero }}</td>
-            <td class="num">{{ linha.participacao | porcentagem }}</td>
+            <td data-valor="{{ linha.posicao }}">{{ {1: '👑', 2: '🥈', 3: '🥉'}.get(linha.posicao, linha.posicao) }}</td>
+            <td data-valor="{{ linha.membro.nome }}">{{ pessoa(linha.user_id, linha.membro) }}</td>
+            <td class="num" data-valor="{{ linha.pontos }}">{% if not por_acertos %}<strong>{{ linha.pontos | numero }}</strong>{% else %}{{ linha.pontos | numero }}{% endif %}</td>
+            <td class="num" data-valor="{{ linha.acertos }}">{% if por_acertos %}<strong>{{ linha.acertos }}</strong>{% else %}{{ linha.acertos }}{% endif %}</td>
+            <td class="num" data-valor="{{ linha.palpites }}">{{ linha.palpites }}</td>
+            <td class="num" data-valor="{{ linha.taxa_acerto }}">{{ linha.taxa_acerto | porcentagem }}</td>
+            <td class="num" data-valor="{{ linha.acertos_por_rodada }}">{{ linha.acertos_por_rodada | numero }}</td>
+            <td class="num" data-valor="{{ linha.participacao }}">{{ linha.participacao | porcentagem }}</td>
           </tr>
           {% else %}
-          <tr><td colspan="8" class="vazio">🦆 Ainda não há patos no lago.</td></tr>
+          <tr><td colspan="8" class="vazio">🦆 Ainda não há jogadores.</td></tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
   </div>
-  <p class="sub">Taxa de acerto e pontos por palpite consideram só jogos finalizados. Participação é a fração dos jogos com palpites encerrados em que o jogador palpitou.</p>
+  <p class="sub">Clique no nome de uma coluna para ordenar. Taxa de acerto considera só jogos finalizados. Acertos por rodada é acertos ÷ (jogos finalizados ÷ 10). Participação é a fração dos jogos com palpites encerrados em que o jogador palpitou.</p>
 {% endblock %}
 
 {% block scripts %}
+<script>
+  (() => {
+    const tabela = document.querySelector("table.ordenavel");
+    const corpo = tabela.tBodies[0];
+    const cabecalhos = [...tabela.tHead.rows[0].cells];
+    let atual = { coluna: cabecalhos.findIndex((th) => th.classList.contains("ordem")), desc: true };
+
+    function ordenar(coluna, desc) {
+      const texto = cabecalhos[coluna].dataset.tipo === "texto";
+      const linhas = [...corpo.rows].filter((tr) => tr.cells.length === cabecalhos.length);
+      const posicao = (tr) => Number(tr.cells[0].dataset.valor);
+
+      linhas.sort((a, b) => {
+        const va = a.cells[coluna].dataset.valor;
+        const vb = b.cells[coluna].dataset.valor;
+        let comparacao = texto
+          ? va.localeCompare(vb, "pt-BR", { sensitivity: "base" })
+          : Number(va) - Number(vb);
+        if (desc) comparacao = -comparacao;
+        // Empate: mantém a ordem do ranking oficial.
+        return comparacao || posicao(a) - posicao(b);
+      });
+      linhas.forEach((tr) => corpo.appendChild(tr));
+
+      cabecalhos.forEach((th, i) => {
+        const ativo = i === coluna;
+        th.classList.toggle("ordem", ativo);
+        th.setAttribute("aria-sort", ativo ? (desc ? "descending" : "ascending") : "none");
+        th.querySelector(".seta").textContent = ativo ? (desc ? " ↓" : " ↑") : "";
+      });
+      atual = { coluna, desc };
+    }
+
+    cabecalhos.forEach((th, coluna) => {
+      const clicar = () => {
+        // Números começam do maior; nome e posição, do começo.
+        const desc = atual.coluna === coluna ? !atual.desc : th.dataset.tipo === "num";
+        ordenar(coluna, desc);
+      };
+      th.addEventListener("click", clicar);
+      th.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); clicar(); }
+      });
+    });
+  })();
+</script>
 {% if grafico.dias %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>

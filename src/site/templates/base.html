@@ -148,6 +148,10 @@
     .seletor a:hover { text-decoration: none; color: var(--texto); }
     .seletor a.ativo { background: var(--destaque-fundo); color: var(--texto); }
     th.ordem { color: var(--texto); }
+    .card-topo { display: flex; justify-content: space-between; align-items: center; gap: 8px 16px; flex-wrap: wrap; margin-bottom: 12px; }
+    .card-topo h2, .card-topo .seletor { margin: 0; }
+    table.ordenavel th { cursor: pointer; user-select: none; }
+    table.ordenavel th:hover { color: var(--texto); }
 
     .vazio { color: var(--suave); text-align: center; padding: 24px; }
     .grafico { position: relative; height: 340px; }

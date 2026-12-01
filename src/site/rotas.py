@@ -111,13 +111,14 @@ def nao_encontrado(request, mensagem):
 
 def get_tipo_ranking(request):
     tipo = request.query.get("tipo")
-    return tipo if tipo in consultas.TIPOS_RANKING else "pontos"
+    return tipo if tipo in consultas.TIPOS_RANKING else "acertos"
 
 
 async def dados_ranking(request, tipo):
     async def produzir():
         bot = request.app["bot"]
-        ranking = com_membros(bot, await asyncio.to_thread(consultas.get_ranking, tipo))
+        ranking, total_jogos = await asyncio.to_thread(consultas.get_ranking, tipo)
+        ranking = com_membros(bot, ranking)
 
         top = [linha["user_id"] for linha in ranking[:TOP_EVOLUCAO]]
         evolucao = await asyncio.to_thread(consultas.get_evolucao, top, tipo)
@@ -130,7 +131,7 @@ async def dados_ranking(request, tipo):
             ],
         }
 
-        return {"tipo": tipo, "ranking": ranking, "grafico": grafico}
+        return {"tipo": tipo, "ranking": ranking, "total_jogos": total_jogos, "grafico": grafico}
 
     return await request.app["cache"].obter(("ranking", tipo), produzir)
 

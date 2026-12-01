@@ -19,7 +19,9 @@ TIPOS_RANKING = {
     "acertos": "u.acertos DESC, u.pontos DESC",
 }
 
-EMOJI_ID = re.compile(r"<a?:\w+:(\d+)>")
+JOGOS_POR_RODADA = 10
+
+EMOJI_ID =re.compile(r"<a?:\w+:(\d+)>")
 
 
 def get_db_connection():
@@ -142,13 +144,18 @@ def get_jogo(partida_id):
     return jogo
 
 
-def get_ranking(tipo="pontos"):
-    ordem = TIPOS_RANKING.get(tipo, TIPOS_RANKING["pontos"])
+def get_ranking(tipo="acertos"):
+    """Retorna (ranking, total de jogos finalizados)."""
+    ordem = TIPOS_RANKING.get(tipo, TIPOS_RANKING["acertos"])
 
     conn, cursor = get_db_connection()
 
     cursor.execute("SELECT COUNT(*) FROM jogos WHERE status IN (2, 3)")
     jogos_encerrados = cursor.fetchone()[0]
+
+    cursor.execute("SELECT COUNT(*) FROM jogos WHERE status = 3")
+    jogos_finalizados = cursor.fetchone()[0]
+    rodadas = jogos_finalizados / JOGOS_POR_RODADA
 
     cursor.execute(f"""
         SELECT u.id, u.pontos, u.acertos,
@@ -172,12 +179,12 @@ def get_ranking(tipo="pontos"):
             "acertos": row["acertos"],
             "palpites": finalizados,
             "taxa_acerto": row["acertos"] / finalizados if finalizados else 0,
-            "pontos_por_palpite": row["pontos"] / finalizados if finalizados else 0,
+            "acertos_por_rodada": row["acertos"] / rodadas if rodadas else 0,
             "participacao": row["jogos_palpitados"] / jogos_encerrados if jogos_encerrados else 0,
         })
 
     conn.close()
-    return ranking
+    return ranking, jogos_finalizados
 
 
 def get_evolucao(user_ids, tipo="pontos"):

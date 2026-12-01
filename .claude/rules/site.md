@@ -53,7 +53,7 @@ Com cache, um resultado registrado ou um palpite fechado pode demorar até `SITE
 
 | Rota | Conteúdo |
 |---|---|
-| `/?tipo=pontos\|acertos` | Ranking + gráfico de evolução do top 10 (Chart.js 4.4.1 via cdnjs). Seletor Pontos/Acertos no topo; `tipo` ausente ou inválido → `pontos` |
+| `/?tipo=acertos\|pontos` | Ranking + gráfico de evolução do top 10 (Chart.js 4.4.1 via cdnjs). Seletor Acertos/Pontos à direita do título do gráfico (sem gráfico, fica acima da tabela); `tipo` ausente ou inválido → `acertos`. Subtítulo com nº de jogadores e de jogos finalizados (status 3). Todas as colunas da tabela são ordenáveis com clique no cabeçalho (JavaScript no navegador, sem nova requisição): números começam do maior, Jogador por nome (A–Z), `#` pela posição; clicar de novo inverte; empate mantém a ordem oficial. A posição (👑/🥈/🥉) é sempre a do ranking oficial |
 | `/jogador/{user_id}` | Pontos, acertos, taxa de acerto, melhor sequência, maior zebra, perfil 1/E/2, 3 times em que mais aposta na vitória, aviso de palpite duplo e histórico completo |
 | `/jogos?status=&clube=` | Lista de todos os jogos (mais recentes primeiro), com filtros por status (0–3) e clube. Filtro inválido é ignorado |
 | `/jogo/{partida_id}` | Resultado, total de palpites, pontos por acertador, barra 1/E/2 e lista de quem palpitou o quê |
@@ -62,7 +62,7 @@ Jogo ou jogador inexistente → página `erro.html` com status 404.
 
 ### API (JSON)
 
-`/api/ranking?tipo=`, `/api/jogador/{user_id}`, `/api/jogos?status=&clube=`, `/api/jogo/{partida_id}`: os mesmos dados das páginas. Inexistente → `{"erro": ...}` com 404.
+`/api/ranking?tipo=` (padrão `acertos`; inclui `total_jogos`), `/api/jogador/{user_id}`, `/api/jogos?status=&clube=`, `/api/jogo/{partida_id}`: os mesmos dados das páginas. Inexistente → `{"erro": ...}` com 404.
 
 ### Métricas do ranking
 
@@ -71,7 +71,7 @@ Jogo ou jogador inexistente → página `erro.html` com status 404.
 | Pontos / Acertos | `usuarios.pontos` / `usuarios.acertos` (totais oficiais) |
 | Palpites | linhas de `palpites` do usuário em jogos com status 3 |
 | Taxa de acerto | acertos ÷ palpites |
-| Pontos/palpite | pontos ÷ palpites |
+| Acertos por rodada | acertos ÷ (jogos finalizados ÷ `JOGOS_POR_RODADA` = 10). O divisor é o mesmo para todos, então ordena igual a Acertos |
 | Participação | jogos distintos com palpite do usuário ÷ jogos com status 2 ou 3 |
 
 O gráfico de evolução acumula, por dia (`substr(partida_data, 1, 10)`), os pontos recalculados de cada jogo acertado (`tipo=pontos`) ou a quantidade de palpites certos (`tipo=acertos`). O top 10 do gráfico segue o critério escolhido.
