@@ -64,7 +64,7 @@ Jogo ou jogador inexistente → página `erro.html` com status 404.
 
 ### API (JSON)
 
-`/api/ranking?tipo=` (padrão `acertos`; inclui `total_jogos`), `/api/jogador/{user_id}`, `/api/jogos?status=&clube=`, `/api/jogo/{partida_id}`: os mesmos dados das páginas. Inexistente → `{"erro": ...}` com 404.
+`/api/ranking?tipo=` (padrão `acertos`; inclui `total_jogos` e `lideranca`), `/api/jogador/{user_id}`, `/api/jogos?status=&clube=`, `/api/jogo/{partida_id}`: os mesmos dados das páginas. Inexistente → `{"erro": ...}` com 404.
 
 ### Métricas do ranking
 
@@ -77,6 +77,17 @@ Jogo ou jogador inexistente → página `erro.html` com status 404.
 | Participação | jogos distintos com palpite do usuário ÷ jogos com status 2 ou 3 |
 
 O gráfico de evolução acumula, por dia (`substr(partida_data, 1, 10)`), os pontos recalculados de cada jogo acertado (`tipo=pontos`) ou a quantidade de palpites certos (`tipo=acertos`). O top 10 do gráfico segue o critério escolhido.
+
+### Dias na liderança
+
+Card abaixo do gráfico no ranking, seguindo o seletor Acertos/Pontos. `consultas.get_liderancas(tipo, hoje)` usa a mesma base do gráfico (placar acumulado por dia de jogo, recalculado a partir de `palpites`); `hoje` é a data de Brasília, passada por `rotas.dados_ranking`.
+
+- **Trecho:** cada dia de jogo em que o conjunto de líderes muda abre um trecho, que vai até a véspera do próximo trecho; o último vai até hoje (inclusive). Dias antes de alguém pontuar não contam.
+- **Empate:** o dia conta para todos os empatados; na linha do tempo, trechos empatados aparecem listrados.
+- **Período:** trecho seguido em que o jogador está entre os líderes, sozinho ou empatado. "Vezes" = número de períodos. O maior período de cada um fica destacado na tabela.
+- **Cards:** líder atual (há quantos dias e desde quando), maior período na frente e trocas de líder (`trechos - 1`).
+- **Tabela:** só quem já liderou sozinho, ordenada por dias; cada um ganha uma cor (`CORES_LIDERES`), usada na linha do tempo e no anel do avatar. Quem só liderou empatado entra na contagem do rodapé.
+- `rotas.com_nomes_lideranca` acrescenta nomes e converte datas para `YYYY-MM-DD` (template e JSON).
 
 ## Regras de negócio
 

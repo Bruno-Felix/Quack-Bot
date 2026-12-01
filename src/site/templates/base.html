@@ -158,6 +158,20 @@
     @media (max-width: 640px) { .colunas-palpites { grid-template-columns: 1fr; } }
     .coluna-palpite { --fundo-coluna: var(--card); background: var(--fundo-coluna); border: 1px solid var(--borda); border-radius: 12px; overflow: hidden; }
     .coluna-palpite.certo { --fundo-coluna: var(--acerto-coluna); border: 2px solid var(--acerto); }
+    .card-topo .nota { font-size: 13px; color: var(--suave); }
+    .linha-tempo { display: flex; height: 28px; border-radius: 8px; overflow: hidden; background: var(--borda); margin-top: 4px; }
+    .linha-tempo div { height: 100%; }
+    .empate { background: repeating-linear-gradient(135deg, var(--empate) 0 3px, var(--borda) 3px 6px); }
+    .meses { position: relative; height: 16px; margin-top: 6px; }
+    .meses span { position: absolute; top: 0; transform: translateX(-50%); font-size: 11px; color: var(--suave); }
+    .anel .avatar { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--cor, transparent); }
+    .dias-lideranca { display: flex; align-items: center; gap: 10px; min-width: 160px; }
+    .dias-lideranca strong { width: 34px; text-align: right; font-variant-numeric: tabular-nums; }
+    .barra-dias { flex: 1; height: 8px; border-radius: 4px; background: var(--borda); overflow: hidden; }
+    .barra-dias div { height: 100%; border-radius: 4px; }
+    td.periodos { white-space: normal; }
+    .chip-periodo { display: inline-flex; gap: 4px; align-items: baseline; margin: 2px 0; padding: 3px 8px; border-radius: 999px; font-size: 12px; white-space: nowrap; font-variant-numeric: tabular-nums; color: var(--suave); background: var(--bg); border: 1px solid var(--borda); }
+    .chip-periodo.maior { color: var(--texto); }
     .coluna-palpite .faixa { height: 4px; }
     .coluna-palpite .cabeca { display: flex; flex-direction: column; gap: 8px; padding: 14px 14px 12px; border-bottom: 1px solid var(--borda); }
     .coluna-palpite .linha { display: flex; align-items: center; justify-content: space-between; gap: 8px; }

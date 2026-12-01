@@ -1,5 +1,5 @@
 {% extends "base.html" %}
-{% from "_macros.html" import pessoa %}
+{% from "_macros.html" import pessoa, avatar %}
 {% block titulo %}Ranking · Quack Bet{% endblock %}
 
 {% block conteudo %}
@@ -24,6 +24,88 @@
   </div>
   {% else %}
   {{ seletor }}
+  {% endif %}
+
+  {% if lideranca %}
+  {% set L = lideranca %}
+  {% set nomes_meses = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez'] %}
+  {% macro periodo(p) -%}
+    {{ p.inicio | dia }}{% if p.fim != p.inicio %} – {{ 'hoje' if p.fim == L.fim else p.fim | dia }}{% endif %}
+  {%- endmacro %}
+  {% macro dias(n) %}{{ n }} {{ 'dia' if n == 1 else 'dias' }}{% endmacro %}
+  <div class="card">
+    <div class="card-topo">
+      <h2>Dias na liderança · {{ 'acertos' if por_acertos else 'pontos' }}</h2>
+      <span class="nota">{{ L.inicio | dia }} a hoje · {{ dias(L.total_dias) }}</span>
+    </div>
+
+    <div class="metricas">
+      <div class="metrica">
+        <div class="rotulo">Líder atual</div>
+        <div class="valor">{{ L.atual.nomes }}</div>
+        <div class="detalhe">{{ 'empatados' if L.atual.user_ids | length > 1 else 'na frente' }} há {{ dias(L.atual.periodo.dias) }}, desde {{ L.atual.periodo.inicio | dia }}</div>
+      </div>
+      <div class="metrica">
+        <div class="rotulo">Maior período na frente</div>
+        <div class="valor">{{ dias(L.maior_periodo.dias) }} · {{ L.maior_periodo.nome }}</div>
+        <div class="detalhe">{{ periodo(L.maior_periodo) }}, sem perder a liderança</div>
+      </div>
+      <div class="metrica">
+        <div class="rotulo">Trocas de líder</div>
+        <div class="valor">{{ L.trocas }}</div>
+        <div class="detalhe">{{ L.jogadores | length }} {{ 'jogador já liderou' if L.jogadores | length == 1 else 'jogadores já lideraram' }} sozinhos</div>
+      </div>
+    </div>
+
+    <div class="linha-tempo" role="img" aria-label="Linha do tempo da liderança">
+      {%- for t in L.trechos -%}
+      <div class="{{ 'empate' if not t.cor }}" style="width: {{ t.fracao * 100 }}%{% if t.cor %}; background: {{ t.cor }}{% endif %}" title="{{ t.nomes }} · {{ periodo(t) }}"></div>
+      {%- endfor -%}
+    </div>
+    <div class="meses" aria-hidden="true">
+      {% for m in L.meses %}<span style="left: {{ m.posicao * 100 }}%">{{ nomes_meses[m.data[5:7] | int - 1] }}</span>{% endfor %}
+    </div>
+    <div class="legenda"><span><i class="empate"></i>empate na liderança</span></div>
+
+    <div class="tabela-wrap" style="margin-top: 16px">
+      <table>
+        <thead>
+          <tr>
+            <th>Jogador</th>
+            <th class="ordem">Dias na liderança ↓</th>
+            <th class="num">% do campeonato</th>
+            <th class="num">Vezes</th>
+            <th>Períodos na frente</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% set max_dias = L.jogadores[0].dias if L.jogadores else 1 %}
+          {% for j in L.jogadores %}
+          <tr>
+            <td>
+              <a class="pessoa anel" style="--cor: {{ j.cor }}" href="/jogador/{{ j.user_id }}">{{ avatar(j.membro) }}<span>{{ j.membro.nome }}</span></a>
+              {% if j.user_id in L.atual.user_ids %}<span class="selo destaque">Líder atual</span>{% endif %}
+            </td>
+            <td>
+              <div class="dias-lideranca">
+                <strong>{{ j.dias }}</strong>
+                <div class="barra-dias"><div style="width: {{ j.dias / max_dias * 100 }}%; background: {{ j.cor }}"></div></div>
+              </div>
+            </td>
+            <td class="num">{{ j.fracao | porcentagem(1) }}</td>
+            <td class="num">{{ j.vezes }}</td>
+            <td class="periodos">
+              {% for p in j.periodos %}
+              <span class="chip-periodo {{ 'maior' if p.maior }}" {% if p.maior %}style="border-color: {{ j.cor }}"{% endif %} title="{{ j.membro.nome }} na frente: {{ periodo(p) }} ({{ dias(p.dias) }})">{{ periodo(p) }} <b>{{ p.dias }}d</b></span>
+              {% endfor %}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="sub">Cada período é um trecho seguido na frente, sozinho ou empatado; o mais longo de cada jogador fica destacado. Em empates, o dia conta para todos os empatados. Mesma base do gráfico: considera a data dos jogos e os pontos recalculados a partir dos palpites.{% if L.so_empatados %} Mais {{ L.so_empatados }} {{ 'jogador dividiu' if L.so_empatados == 1 else 'jogadores dividiram' }} a liderança sem nunca liderar sozinho.{% endif %}</p>
+  </div>
   {% endif %}
 
   <div class="card">

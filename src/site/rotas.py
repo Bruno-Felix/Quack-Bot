@@ -1,6 +1,7 @@
 import asyncio
-from datetime import datetime
+from datetime import date, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 import aiohttp_jinja2
 import jinja2
@@ -50,6 +51,7 @@ def criar_app(bot):
     )
     env.filters["data"] = formatar_data
     env.filters["numero"] = formatar_numero
+    env.filters["dia"] = formatar_dia
     env.filters["porcentagem"] = formatar_porcentagem
     env.globals["rotulos"] = ROTULOS_PALPITE
 
@@ -132,9 +134,46 @@ async def dados_ranking(request, tipo):
             ],
         }
 
-        return {"tipo": tipo, "ranking": ranking, "total_jogos": total_jogos, "grafico": grafico}
+        hoje = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
+        lideranca = await asyncio.to_thread(consultas.get_liderancas, tipo, hoje)
+        if lideranca:
+            lideranca = com_nomes_lideranca(bot, lideranca)
+
+        return {
+            "tipo": tipo,
+            "ranking": ranking,
+            "total_jogos": total_jogos,
+            "grafico": grafico,
+            "lideranca": lideranca,
+        }
 
     return await request.app["cache"].obter(("ranking", tipo), produzir)
+
+
+def com_nomes_lideranca(bot, lideranca):
+    """Acrescenta nomes/avatares e troca datas por texto (para o template e o JSON)."""
+    com_membros(bot, lideranca["todos"])
+    nomes = {j["user_id"]: j["membro"]["nome"] for j in lideranca["todos"]}
+
+    def juntar(user_ids):
+        return " e ".join(nomes.get(u, "Usuário desconhecido") for u in user_ids)
+
+    for trecho in lideranca["trechos"]:
+        trecho["nomes"] = juntar(trecho["user_ids"])
+    lideranca["atual"]["nomes"] = juntar(lideranca["atual"]["user_ids"])
+    lideranca["maior_periodo"]["nome"] = nomes.get(lideranca["maior_periodo"]["user_id"])
+
+    return datas_em_texto(lideranca)
+
+
+def datas_em_texto(valor):
+    if isinstance(valor, date):
+        return valor.isoformat()
+    if isinstance(valor, dict):
+        return {k: datas_em_texto(v) for k, v in valor.items()}
+    if isinstance(valor, list):
+        return [datas_em_texto(v) for v in valor]
+    return valor
 
 
 async def dados_clubes(request):

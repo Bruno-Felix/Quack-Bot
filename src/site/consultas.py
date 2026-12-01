@@ -1,6 +1,7 @@
 import re
 import sqlite3
 from collections import Counter, defaultdict
+from datetime import date, timedelta
 
 from src.quack_bet.quack_banco import get_clubes_br_por_id
 
@@ -299,4 +300,147 @@ def get_jogador(user_id):
         "melhor_sequencia": melhor_sequencia,
         "jogos_com_palpite_duplo": sum(1 for n in palpites_por_jogo.values() if n > 1),
         "historico": historico,
+    }
+
+
+# ----------------------------------------------------------------------------------
+# Liderança
+
+CORES_LIDERES = ["#5b8ff0", "#f08a52", "#e8a400", "#9b6be0", "#1aa3a3", "#d6408f", "#6b8e23", "#c23b3b"]
+
+
+def get_liderancas(tipo="acertos", hoje=None):
+    """Quem esteve na liderança e por quantos dias, a partir do placar acumulado
+    por dia de jogo (mesma base do gráfico de evolução).
+
+    Um dia de jogo define o(s) líder(es) até a véspera do próximo dia de jogo; o
+    último trecho vai até `hoje`. Em empate, o dia conta para todos os empatados.
+    Um período é um trecho seguido na frente, sozinho ou empatado.
+    """
+    hoje = hoje or date.today()
+    conn, cursor = get_db_connection()
+
+    cursor.execute("SELECT * FROM jogos WHERE status = 3")
+    jogos = {row["id"]: row for row in cursor.fetchall()}
+
+    cursor.execute("""
+        SELECT p.user_id, j.id
+        FROM palpites p JOIN jogos j ON j.id = p.jogo_id
+        WHERE j.status = 3 AND p.palpite = j.resultado
+    """)
+    acertos = cursor.fetchall()
+    conn.close()
+
+    if not jogos:
+        return None
+
+    ganhos = defaultdict(lambda: defaultdict(float))
+    for row in acertos:
+        jogo = jogos[row["id"]]
+        ganho = 1 if tipo == "acertos" else pontos_por_acertador(jogo)
+        ganhos[jogo["partida_data"][:10]][row["user_id"]] += ganho
+
+    # Trechos: cada mudança no conjunto de líderes abre um trecho novo.
+    acumulado = defaultdict(float)
+    trechos = []
+    for dia in sorted({j["partida_data"][:10] for j in jogos.values()}):
+        for user_id, ganho in ganhos[dia].items():
+            acumulado[user_id] += ganho
+
+        maior = max(acumulado.values(), default=0)
+        if maior <= 0:
+            continue
+
+        lideres = frozenset(u for u, v in acumulado.items() if abs(v - maior) < 1e-6)
+        if trechos and trechos[-1]["lideres"] == lideres:
+            continue
+        trechos.append({"inicio": date.fromisoformat(dia), "lideres": lideres})
+
+    if not trechos:
+        return None
+
+    for i, trecho in enumerate(trechos):
+        proximo = trechos[i + 1]["inicio"] if i + 1 < len(trechos) else hoje + timedelta(days=1)
+        trecho["fim"] = max(proximo - timedelta(days=1), trecho["inicio"])
+        trecho["dias"] = (trecho["fim"] - trecho["inicio"]).days + 1
+
+    inicio, fim = trechos[0]["inicio"], trechos[-1]["fim"]
+    total_dias = (fim - inicio).days + 1
+
+    # Períodos por jogador: trechos seguidos em que ele está entre os líderes.
+    periodos = defaultdict(list)
+    sozinho = set()
+    for i, trecho in enumerate(trechos):
+        for user_id in trecho["lideres"]:
+            continua = i > 0 and user_id in trechos[i - 1]["lideres"]
+            if continua:
+                periodos[user_id][-1]["fim"] = trecho["fim"]
+                periodos[user_id][-1]["dias"] += trecho["dias"]
+            else:
+                periodos[user_id].append({"inicio": trecho["inicio"], "fim": trecho["fim"], "dias": trecho["dias"]})
+        if len(trecho["lideres"]) == 1:
+            sozinho |= trecho["lideres"]
+
+    jogadores = []
+    for user_id, lista in periodos.items():
+        maior_periodo = max(p["dias"] for p in lista)
+        jogadores.append({
+            "user_id": user_id,
+            "dias": sum(p["dias"] for p in lista),
+            "fracao": sum(p["dias"] for p in lista) / total_dias,
+            "vezes": len(lista),
+            "liderou_sozinho": user_id in sozinho,
+            "periodos": [
+                {**p, "maior": p["dias"] == maior_periodo, "atual": p["fim"] == fim}
+                for p in lista
+            ],
+        })
+    jogadores.sort(key=lambda j: (-j["dias"], -j["vezes"]))
+
+    cores = {}
+    for jogador in jogadores:
+        if jogador["liderou_sozinho"]:
+            cores[jogador["user_id"]] = CORES_LIDERES[len(cores) % len(CORES_LIDERES)]
+        jogador["cor"] = cores.get(jogador["user_id"])
+
+    atuais = trechos[-1]["lideres"]
+    maior = max(
+        ((j["user_id"], p) for j in jogadores for p in j["periodos"]),
+        key=lambda item: (item[1]["dias"], item[1]["fim"]),
+    )
+
+    # Marcas do início de cada mês na linha do tempo.
+    meses = []
+    marca = date(inicio.year, inicio.month, 1)
+    while True:
+        marca = date(marca.year + marca.month // 12, marca.month % 12 + 1, 1)
+        if marca > fim:
+            break
+        meses.append({"data": marca, "posicao": (marca - inicio).days / total_dias})
+
+    return {
+        "inicio": inicio,
+        "fim": fim,
+        "total_dias": total_dias,
+        "trocas": len(trechos) - 1,
+        "jogadores": [j for j in jogadores if j["liderou_sozinho"]],
+        "so_empatados": sum(1 for j in jogadores if not j["liderou_sozinho"]),
+        "todos": jogadores,
+        "atual": {
+            "user_ids": sorted(atuais),
+            "periodo": next(
+                p for j in jogadores if j["user_id"] in atuais for p in j["periodos"] if p["atual"]
+            ) if len(atuais) == 1 else {"inicio": trechos[-1]["inicio"], "fim": fim, "dias": trechos[-1]["dias"]},
+        },
+        "maior_periodo": {"user_id": maior[0], **maior[1]},
+        "trechos": [
+            {
+                "inicio": t["inicio"], "fim": t["fim"], "dias": t["dias"],
+                "user_ids": sorted(t["lideres"]),
+                "cor": cores.get(next(iter(t["lideres"]))) if len(t["lideres"]) == 1 else None,
+                "fracao": t["dias"] / total_dias,
+            }
+            for t in trechos
+        ],
+        "meses": meses,
     }
