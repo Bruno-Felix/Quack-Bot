@@ -17,7 +17,7 @@ paths:
 
 Site de visualização dos dados do Quack Bet (Brasileirão e Copa do Mundo 2026), servido **dentro do processo do bot** com `aiohttp.web`. Não tem login: o link é aberto, mas não é divulgado.
 
-**Seletor de campeonato:** um `<select>` no header, ao lado da marca, leva para `/` (Brasileirão) ou `/copa` (Copa do Mundo 2026). O menu muda com o campeonato: Brasileirão tem Ranking · Jogos · Projeção; Copa tem Ranking · Jogos. As páginas da Copa passam `campeonato = "copa"` e `prefixo = "/copa"` para o template; sem isso, o `base.html` assume Brasileirão.
+**Seletor de campeonato:** um `<select>` no canto direito do header, depois do menu, leva para `/` (Brasileirão) ou `/copa` (Copa do Mundo 2026). O menu muda com o campeonato: Brasileirão tem Ranking · Jogos · Projeção; Copa tem Ranking · Jogos. As páginas da Copa passam `campeonato = "copa"` e `prefixo = "/copa"` para o template; sem isso, o `base.html` assume Brasileirão.
 
 ## Inicialização
 
@@ -74,7 +74,7 @@ Jogo, jogador ou time inexistente → página `erro.html` com status 404 (o link
 
 | Rota | Conteúdo |
 |---|---|
-| `/copa?aba=palpites\|grupos` | Duas abas (padrão `palpites`; valor inválido → `palpites`). **Palpites por jogo:** gráfico de evolução dos pontos do top 10 e tabela ordenável (#, jogador, pontos, acertos, palpites, taxa de acerto, participação), ordenada por pontos e depois acertos. **Aposta dos grupos:** ranking das apostas finalizadas (total, líderes x/4, classificados x/8, lanternas x/4) e tabela com as escolhas de cada jogador, com os acertos em verde. Quem acertou as 16 escolhas (`cravou`) aparece num card dourado "🎯 Cravaram tudo" acima da tabela (só aparece se alguém cravou) e tem a linha com fundo dourado e selo "🎯 Cravou". Categoria com todas as escolhas certas (`completa`) tem o número em verde. Os dois campos também vêm na API. Sem `classificacao_grupos_copa.json` → aviso |
+| `/copa?aba=palpites\|grupos` | Duas abas (padrão `palpites`; valor inválido → `palpites`). **Palpites por jogo:** gráfico de evolução dos pontos do top 10 e tabela ordenável (#, jogador, pontos, acertos, palpites, taxa de acerto, participação), ordenada por pontos e depois acertos. **Aposta dos grupos:** ranking das apostas finalizadas (total, líderes x/4, classificados x/8, lanternas x/4) e tabela com as escolhas de cada jogador, com os acertos em verde. Quem acertou as 16 escolhas (`cravou`) tem a linha com fundo dourado e selo "🎯 Cravou". Essa tabela não tem a coluna `#`: a posição oficial fica em `data-posicao` na linha. Categoria com todas as escolhas certas (`completa`) tem o número em verde. Os dois campos também vêm na API. Sem `classificacao_grupos_copa.json` → aviso |
 | `/copa/jogos?fase=&selecao=&status=` | Jogos (mais recentes primeiro) com data, fase, confronto com bandeira, resultado, contagem 1/E/2 e pontos pagos. Filtros por fase (Grupo A–L, 16 avos, oitavas, quartas, semi, final), seleção e status; valor inválido é ignorado |
 | `/copa/jogo/{partida_id}` | Mesmo template do Brasileirão (`jogo.html`), com a fase no subtítulo e pontos inteiros. Palpites abertos são lidos das reações no Discord, como no Brasileirão |
 | `/copa/jogador/{user_id}` | Mesmo template do Brasileirão (`jogador.html`), sem o card "Maior zebra" (pontos fixos por fase) e com as seleções em que mais aposta |
@@ -91,7 +91,7 @@ Jogo, jogador ou time inexistente → página `erro.html` com status 404 (o link
 
 O gráfico da projeção (Chart.js) tem no eixo os jogos disputados por data e depois os que faltam, rotulados `Adversário (C|F)`. Linhas: realizado (verde, pontos coloridos pela diferença: verde positiva, vermelho negativa, amarelo zero), projetado (rosa), projeção final (azul tracejada) e simulação final (cinza tracejada), as duas tracejadas partindo do último realizado. Um plugin próprio escreve a diferença acumulada (realizado − projetado) em cada ponto. A tooltip mostra o resultado previsto pela regra e o realizado naquele jogo (Vitória/Empate/Derrota, pontos e placar; vem de `grafico.detalhes`), os valores acumulados de cada linha e a diferença.
 
-O script de ordenação das tabelas fica em `templates/_ordenavel.html`, incluído no ranking e na projeção. Ele age sobre a única `table.ordenavel` da página e usa a coluna 0 como posição oficial no desempate.
+O script de ordenação das tabelas fica em `templates/_ordenavel.html`, incluído no ranking, no ranking da Copa e na projeção. Ele age sobre a única `table.ordenavel` da página e, no desempate, usa a posição oficial de `data-posicao` na linha ou, sem esse atributo, da coluna 0.
 
 ### API (JSON)
 

@@ -1,4 +1,4 @@
-{# Ordenação das colunas de table.ordenavel (uma por página). A coluna 0 guarda a posição oficial, usada no desempate. #}
+{# Ordenação das colunas de table.ordenavel (uma por página). A posição oficial, usada no desempate, vem de data-posicao na linha ou, sem ele, da coluna 0. #}
 <script>
   (() => {
     const tabela = document.querySelector("table.ordenavel");
@@ -9,7 +9,7 @@
     function ordenar(coluna, desc) {
       const texto = cabecalhos[coluna].dataset.tipo === "texto";
       const linhas = [...corpo.rows].filter((tr) => tr.cells.length === cabecalhos.length);
-      const posicao = (tr) => Number(tr.cells[0].dataset.valor);
+      const posicao = (tr) => Number(tr.dataset.posicao ?? tr.cells[0].dataset.valor);
 
       linhas.sort((a, b) => {
         const va = a.cells[coluna].dataset.valor;

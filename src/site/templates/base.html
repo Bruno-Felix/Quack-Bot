@@ -105,7 +105,7 @@
     .pessoa { display: inline-flex; align-items: center; gap: 10px; }
     .escudo { width: 22px; height: 22px; vertical-align: middle; object-fit: contain; }
     .bandeira { display: inline-block; width: 22px; font-size: 18px; line-height: 22px; text-align: center; vertical-align: middle; }
-    .campeonato { font-weight: 600; }
+    .campeonato { font-weight: 600; margin-left: auto; }
     .confronto { display: inline-flex; align-items: center; gap: 8px; }
 
     .selo {
@@ -178,8 +178,6 @@
     .chip-periodo.maior { color: var(--texto); }
     tr.cravou td { background: var(--destaque-fundo); }
     td.completa { color: var(--acerto); font-weight: 700; }
-    .cravou-card { border-color: var(--destaque); background: var(--destaque-fundo); }
-    .cravaram { display: flex; flex-wrap: wrap; gap: 12px 24px; }
     .chip-periodo.acertou { color: var(--acerto); background: var(--acerto-fundo); border-color: var(--acerto); }
     .coluna-palpite .faixa { height: 4px; }
     .coluna-palpite .cabeca { display: flex; flex-direction: column; gap: 8px; padding: 14px 14px 12px; border-bottom: 1px solid var(--borda); }
@@ -212,10 +210,6 @@
     <div class="topo">
       {% set copa = campeonato is defined and campeonato == 'copa' %}
       <a class="marca" href="{{ '/copa' if copa else '/' }}">🦆 Quack <span>Bet</span></a>
-      <select class="campeonato" aria-label="Campeonato" onchange="location.href = this.value">
-        <option value="/" {{ 'selected' if not copa }}>Brasileirão</option>
-        <option value="/copa" {{ 'selected' if copa }}>Copa do Mundo 2026</option>
-      </select>
       <nav>
         {% if copa %}
         <a href="/copa" class="{{ 'ativo' if pagina == 'ranking' }}">Ranking</a>
@@ -226,6 +220,10 @@
         <a href="/projecao" class="{{ 'ativo' if pagina == 'projecao' }}">Projeção</a>
         {% endif %}
       </nav>
+      <select class="campeonato" aria-label="Campeonato" onchange="location.href = this.value">
+        <option value="/" {{ 'selected' if not copa }}>Brasileirão</option>
+        <option value="/copa" {{ 'selected' if copa }}>Copa do Mundo 2026</option>
+      </select>
     </div>
   </header>
   <main>

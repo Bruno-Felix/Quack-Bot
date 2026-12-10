@@ -75,23 +75,9 @@
     {%- endfor -%}
   {%- endmacro %}
 
-  {% set cravaram = A.ranking | selectattr('cravou') | list %}
-  {% if cravaram %}
-  <div class="card cravou-card">
-    <div class="card-topo">
-      <h2>🎯 {{ 'Cravou tudo' if cravaram | length == 1 else 'Cravaram tudo' }}</h2>
-      <span class="nota">{{ A.total_escolhas }} de {{ A.total_escolhas }} escolhas certas</span>
-    </div>
-    <div class="cravaram">
-      {% for linha in cravaram %}{{ pessoa(linha.user_id, linha.membro, '/copa') }}{% endfor %}
-    </div>
-  </div>
-  {% endif %}
-
   <div class="card">
     <div class="tabela-wrap">
       {% set colunas = [
-        ('#', 'posicao', ''),
         ('Jogador', 'texto', ''),
         ('Total', 'num', 'num'),
         ('Líderes', 'num', 'num'),
@@ -102,15 +88,14 @@
         <thead>
           <tr>
             {% for rotulo, tipo_coluna, classe in colunas %}
-            <th class="{{ classe }} {{ 'ordem' if loop.index0 == 2 }}" data-tipo="{{ tipo_coluna }}"
-                tabindex="0" aria-sort="{{ 'descending' if loop.index0 == 2 else 'none' }}">{{ rotulo }}<span class="seta">{{ ' ↓' if loop.index0 == 2 else ' ↕' }}</span></th>
+            <th class="{{ classe }} {{ 'ordem' if loop.index0 == 1 }}" data-tipo="{{ tipo_coluna }}"
+                tabindex="0" aria-sort="{{ 'descending' if loop.index0 == 1 else 'none' }}">{{ rotulo }}<span class="seta">{{ ' ↓' if loop.index0 == 1 else ' ↕' }}</span></th>
             {% endfor %}
           </tr>
         </thead>
         <tbody>
           {% for linha in A.ranking %}
-          <tr class="{{ 'cravou' if linha.cravou }}">
-            <td data-valor="{{ linha.posicao }}">{{ {1: '👑', 2: '🥈', 3: '🥉'}.get(linha.posicao, linha.posicao) }}</td>
+          <tr class="{{ 'cravou' if linha.cravou }}" data-posicao="{{ linha.posicao }}"{% if linha.cravou %} title="Cravou as {{ A.total_escolhas }} escolhas"{% endif %}>
             <td data-valor="{{ linha.membro.nome }}">
               <div class="jogador-lider">
                 {{ pessoa(linha.user_id, linha.membro, '/copa') }}
@@ -124,7 +109,7 @@
             {% endfor %}
           </tr>
           {% else %}
-          <tr><td colspan="6" class="vazio">🦆 Ninguém finalizou a aposta dos grupos.</td></tr>
+          <tr><td colspan="5" class="vazio">🦆 Ninguém finalizou a aposta dos grupos.</td></tr>
           {% endfor %}
         </tbody>
       </table>
