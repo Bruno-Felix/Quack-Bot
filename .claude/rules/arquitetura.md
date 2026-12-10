@@ -29,7 +29,7 @@ O `__init__` de vários Cogs executa trabalho na carga:
 
 | Cog | Efeito no `__init__` |
 |---|---|
-| `QuackBet` | `setup_quack_bet_database()` — renomeia `quack_bet.db` → `quack_bet_br_2026.db` se preciso e cria tabelas |
+| `QuackBet` | `setup_quack_bet_database()` — cria tabelas em `quack_bet_br_2026.db` |
 | `QuackTierlist` | `setup_tierlist_database()` — cria tabelas em `quack_tierlist.db` |
 | `QuackBetCopa` | cria tabelas em `quack_bet_copa.db`, popula `selecoes` e `jogos` a partir de JSON |
 | `Guess` | cria tabela em `game_guess.db`; sorteia o idol do dia e **zera as tentativas de todos** |

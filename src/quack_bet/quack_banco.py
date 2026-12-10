@@ -14,8 +14,6 @@ ESPORTES_CHANNEL_ID = os.getenv('ESPORTES_CHANNEL_ID')
 # Um banco por temporada: em 2027, trocar para "quack_bet_br_2027.db" (o bot cria
 # o banco novo vazio e o de 2026 fica intacto no disco).
 QUACK_BET_DB = "quack_bet_br_2026.db"
-# Nome usado até 10/12/2026; renomeado por migrar_nome_banco() no primeiro start.
-QUACK_BET_DB_ANTIGO = "quack_bet.db"
 
 # Pontos por acerto conforme a raridade, por temporada (ano de partida_data):
 # (fração máxima de acertadores, pontos). O limite entra na faixa mais rara:
@@ -47,18 +45,7 @@ def get_db_connection():
     return conn, conn.cursor()
 
 
-def migrar_nome_banco():
-    """Renomeia quack_bet.db → QUACK_BET_DB, se o novo ainda não existe. Nunca sobrescreve."""
-    antigo, novo = Path(QUACK_BET_DB_ANTIGO), Path(QUACK_BET_DB)
-    if antigo == novo or novo.exists() or not antigo.exists():
-        return
-
-    antigo.rename(novo)
-    print(f"Quack Bet: banco renomeado: {antigo} → {novo}")
-
-
 def setup_quack_bet_database():
-    migrar_nome_banco()
     conn, cursor = get_db_connection()
 
     cursor.executescript("""
@@ -418,75 +405,6 @@ async def pontuar_usuarios(id: int, resultado: str):
     return {
         "pontos_distribuidos": pontos,
         "acertadores": len(palpites_corretos)
-    }
-
-
-def recalcular_pontos(aplicar=False):
-    """Refaz usuarios.pontos de todos a partir de palpites e dos jogos finalizados,
-    com as faixas da temporada de cada jogo. Não mexe em acertos, jogos ou palpites.
-
-    Sem `aplicar`, só calcula. Com `aplicar`, faz backup do banco
-    (QUACK_BET_DB.bak-AAAAMMDD-HHMMSS) e grava tudo numa única transação.
-
-    Função síncrona de propósito: chamada direto de um comando, roda inteira sem
-    ceder o loop do bot, então nenhum /registrar_resultado entra no meio.
-
-    Retorna {"jogos", "usuarios": [{user_id, pontos_antigos, pontos_novos, acertos}]
-    em ordem nova, "fora": [user_ids com acerto fora de usuarios], "backup"}.
-    """
-    conn, cursor = get_db_connection()
-
-    cursor.execute("""
-        SELECT id, resultado, palpites_clube_casa, palpites_empate, palpites_clube_visitante, partida_data
-        FROM jogos
-        WHERE status = 3
-    """)
-    pontos_jogo = {}
-    for jogo_id, resultado, casa, empate, visitante, partida_data in cursor.fetchall():
-        contagem = {"1": casa, "E": empate, "2": visitante}
-        pontos_jogo[jogo_id] = (
-            resultado,
-            calcular_pontos_por_acerto(contagem.get(resultado, 0), casa + empate + visitante, temporada_do_jogo(partida_data)),
-        )
-
-    cursor.execute("SELECT user_id, jogo_id, palpite FROM palpites")
-    novos = {}
-    for user_id, jogo_id, palpite in cursor.fetchall():
-        jogo = pontos_jogo.get(jogo_id)
-        if jogo and palpite == jogo[0]:
-            novos[user_id] = novos.get(user_id, 0) + jogo[1]
-
-    cursor.execute("SELECT id, pontos, acertos FROM usuarios")
-    usuarios = [
-        {"user_id": user_id, "pontos_antigos": pontos or 0, "pontos_novos": novos.get(user_id, 0), "acertos": acertos or 0}
-        for user_id, pontos, acertos in cursor.fetchall()
-    ]
-
-    antigos = sorted(usuarios, key=lambda u: (-u["pontos_antigos"], -u["acertos"]))
-    for posicao, usuario in enumerate(antigos, start=1):
-        usuario["posicao_antiga"] = posicao
-    usuarios.sort(key=lambda u: (-u["pontos_novos"], -u["acertos"]))
-
-    backup = None
-    if aplicar:
-        backup = f"{QUACK_BET_DB}.bak-{datetime.now(ZoneInfo('America/Sao_Paulo')):%Y%m%d-%H%M%S}"
-        copia = sqlite3.connect(backup)
-        conn.backup(copia)
-        copia.close()
-
-        with conn:  # uma transação: grava tudo ou nada
-            conn.executemany(
-                "UPDATE usuarios SET pontos = ? WHERE id = ?",
-                [(u["pontos_novos"], u["user_id"]) for u in usuarios],
-            )
-
-    conn.close()
-
-    return {
-        "jogos": len(pontos_jogo),
-        "usuarios": usuarios,
-        "fora": sorted(set(novos) - {u["user_id"] for u in usuarios}),
-        "backup": backup,
     }
 
 

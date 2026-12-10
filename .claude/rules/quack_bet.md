@@ -16,7 +16,7 @@ Este Cog expõe os comandos de **consulta** do Quack Bet. A operação (cataloga
 
 ## Inicialização
 
-`QuackBet.__init__` chama `quack_banco.setup_quack_bet_database()`, que renomeia o banco antigo `quack_bet.db` se preciso (ver [quack_bet_aposta.md](quack_bet_aposta.md#banco-por-temporada)) e cria (se não existirem) as tabelas `usuarios`, `jogos` e `palpites`. Por isso o Cog `QuackBetApostas` depende deste ter sido carregado.
+`QuackBet.__init__` chama `quack_banco.setup_quack_bet_database()`, que cria (se não existirem) as tabelas `usuarios`, `jogos` e `palpites`. Por isso o Cog `QuackBetApostas` depende deste ter sido carregado.
 
 ---
 

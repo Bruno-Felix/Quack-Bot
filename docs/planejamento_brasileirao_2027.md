@@ -73,7 +73,7 @@ Ressalva: a simulação usa os palpites como foram feitos. Com a regra nova, as 
 
 ### 1. Virada de temporada (obrigatório)
 
-**Decidido: um banco por temporada.** O banco de 2026 passou a se chamar `quack_bet_br_2026.db`; o bot renomeia o antigo `quack_bet.db` sozinho no primeiro start. O nome fica em `QUACK_BET_DB`, em `src/quack_bet/quack_banco.py`.
+**Decidido: um banco por temporada.** O banco de 2026 foi renomeado de `quack_bet.db` para `quack_bet_br_2026.db` (feito em produção em 10/12/2026). O nome fica em `QUACK_BET_DB`, em `src/quack_bet/quack_banco.py`.
 
 O banco não separa temporadas por dentro (`usuarios.pontos` e `acertos` são acumulados, e `jogos` não tem coluna de temporada), então **a troca precisa ser feita antes de catalogar o primeiro jogo de 2027**. Senão os pontos de 2027 somam em cima dos de 2026.
 
@@ -89,14 +89,9 @@ Consequência: o site passa a mostrar só 2027. Para consultar 2026 no site, ser
 - **4 jogos de 29/07/2026 com palpites encerrados e sem resultado** (status 2). Quando registrados, pagam pela regra de 2026 (200/150/100/50). Registrar ou descartar antes de fechar a temporada.
 - **7 jogos cadastrados e nunca postados** (status 0, de 25/02 a 24/11). Ninguém palpitou neles, então não afetam pontos. Avaliar se devem ser apagados para não aparecerem no site.
 
-### 3. Recálculo de 2026 em produção
+### 3. Recálculo de 2026 em produção ✅
 
-Ordem:
-1. Subir o código novo. No start, o bot renomeia `quack_bet.db` para `quack_bet_br_2026.db`.
-2. No Discord, usar `/recalcular_pontos` para conferir a prévia (top 10 antigo × novo).
-3. Usar `/recalcular_pontos aplicar: True`: faz backup do banco e grava. Não precisa parar o bot.
-
-Até o recálculo, o ranking de 2026 mistura a escala antiga com a nova.
+Concluído em 10/12/2026: banco renomeado para `quack_bet_br_2026.db` e pontos de 2026 recalculados com 200/150/100/50. O comando temporário `/recalcular_pontos` e a migração do nome foram removidos depois; a lógica está no histórico do git, se precisar recalcular de novo.
 
 ## Ideias em avaliação (não decididas)
 

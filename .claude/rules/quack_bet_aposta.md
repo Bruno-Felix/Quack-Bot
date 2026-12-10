@@ -22,7 +22,7 @@ Os usuários palpitam **vitória do mandante (1)**, **empate (E)** ou **vitória
 
 O nome do arquivo fica em `quack_banco.QUACK_BET_DB` (`quack_bet_br_2026.db`), usado pelo bot e pelo site. Cada temporada tem o seu banco: em 2027, trocar a constante para `quack_bet_br_2027.db`; o bot cria o banco novo vazio no próximo start e o de 2026 fica intacto no disco.
 
-**Migração do nome antigo:** `setup_quack_bet_database()` chama `migrar_nome_banco()`, que renomeia `quack_bet.db` → `QUACK_BET_DB` se o novo ainda não existe e o antigo existe (log `Quack Bet: banco renomeado: …`). Nunca sobrescreve. Pode ser removida depois que a produção estiver migrada.
+Até 10/12/2026 o arquivo se chamava `quack_bet.db`; foi renomeado para `quack_bet_br_2026.db` em produção.
 
 ## Schema (`quack_bet_br_2026.db`)
 
@@ -159,27 +159,7 @@ fração      = acertadores / total
 | 4 | 4 | 4 | 1 | 33% | **150** | **200** |
 | 5 | 5 | 0 | 2 | — | **0** | **0** (ninguém acertou) |
 
-**Histórico:** até 10/12/2026 a regra era `round(total / acertadores, 2)` (proporcional, sem teto). A troca aconteceu porque essa fórmula premiava escolher sempre a opção menos votada: numa simulação com a temporada 2026, essa estratégia fixa terminaria em 1º. Em 10/12/2026 ficou decidido recalcular a temporada 2026 inteira com 200/150/100/50 (com o script abaixo, no banco de produção) e usar 250/200/150/100 a partir de 2027 (zebra vale no máximo 2,5 vezes um acerto óbvio). Análise e decisões em [docs/planejamento_brasileirao_2027.md](../../docs/planejamento_brasileirao_2027.md).
-
-### `/recalcular_pontos [aplicar]`
-
-Refaz `usuarios.pontos` de todos a partir de `palpites` e dos jogos com status 3, usando `calcular_pontos_por_acerto` com as faixas da temporada de cada jogo (`quack_banco.recalcular_pontos`). Não mexe em `acertos`, jogos ou palpites.
-
-| Parâmetro | Tipo | Regra |
-|---|---|---|
-| `aplicar` | bool | padrão `False` (só prévia) |
-
-**Permissão:** `default_permissions(administrator=True)` + `guild_only`: só administradores do servidor veem o comando (o dono do servidor pode liberar para outros cargos em Configurações → Integrações). **Resposta:** efêmera.
-
-1. Sem `aplicar` → calcula e mostra a prévia, sem gravar.
-2. Com `aplicar: True` → copia o banco para `quack_bet_br_2026.db.bak-AAAAMMDD-HHMMSS` (API de backup do SQLite, ao lado do banco, horário de Brasília) e grava tudo numa única transação.
-3. Embed: `{n} jogos finalizados · {n} usuários`, campo **Top 10** em bloco de código (`posição nova (antiga) nome  pontos antigos → novos`; nome do cache do servidor ou `ID …`), aviso de usuários ignorados e, ao aplicar, o caminho do backup. Erro → `❌ Erro ao recalcular: …` (e log).
-
-- **Não precisa parar o bot:** `recalcular_pontos` é síncrona e roda inteira sem ceder o loop do bot, então nenhum `/registrar_resultado` entra no meio (leva milissegundos com uma temporada).
-- Ajustes manuais em `pontos` (ex.: `atualizar_usuario`) são sobrescritos. Usuário com acerto em `palpites` mas fora de `usuarios` é contado no aviso e ignorado.
-- Os backups não são apagados automaticamente e não entram no `.gitignore` (que só cobre `*.db`).
-- Use sempre que `FAIXAS_POR_TEMPORADA` mudar para uma temporada que já tem jogos finalizados.
-- Os totais de `usuarios` somam **todas** as temporadas do banco (ver ponto de atenção 9).
+**Histórico:** até 10/12/2026 a regra era `round(total / acertadores, 2)` (proporcional, sem teto). A troca aconteceu porque essa fórmula premiava escolher sempre a opção menos votada: numa simulação com a temporada 2026, essa estratégia fixa terminaria em 1º. Em 10/12/2026 a temporada 2026 inteira foi recalculada em produção com 200/150/100/50 (com um comando `/recalcular_pontos` temporário, já removido; a lógica está no histórico do git) e ficou decidido usar 250/200/150/100 a partir de 2027 (zebra vale no máximo 2,5 vezes um acerto óbvio). Análise e decisões em [docs/planejamento_brasileirao_2027.md](../../docs/planejamento_brasileirao_2027.md).
 
 ### `/listar_jogos status`
 
