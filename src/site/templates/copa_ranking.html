@@ -8,7 +8,7 @@
 
   <div class="seletor" role="group" aria-label="Tipo de ranking">
     <a href="/copa" class="{{ 'ativo' if por_palpites }}" {{ 'aria-current="page"' | safe if por_palpites }}>Palpites por jogo</a>
-    <a href="/copa?aba=grupos" class="{{ 'ativo' if not por_palpites }}" {{ 'aria-current="page"' | safe if not por_palpites }}>Aposta dos grupos</a>
+    <a href="/copa?aba=grupos" class="{{ 'ativo' if not por_palpites }}" {{ 'aria-current="page"' | safe if not por_palpites }}>Apostas pré Copa</a>
   </div>
 
   {% if por_palpites %}
@@ -109,7 +109,7 @@
             {% endfor %}
           </tr>
           {% else %}
-          <tr><td colspan="5" class="vazio">🦆 Ninguém finalizou a aposta dos grupos.</td></tr>
+          <tr><td colspan="5" class="vazio">🦆 Ninguém finalizou a aposta pré Copa.</td></tr>
           {% endfor %}
         </tbody>
       </table>
