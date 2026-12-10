@@ -1,0 +1,47 @@
+{# Ordenação das colunas de table.ordenavel (uma por página). A coluna 0 guarda a posição oficial, usada no desempate. #}
+<script>
+  (() => {
+    const tabela = document.querySelector("table.ordenavel");
+    const corpo = tabela.tBodies[0];
+    const cabecalhos = [...tabela.tHead.rows[0].cells];
+    let atual = { coluna: cabecalhos.findIndex((th) => th.classList.contains("ordem")), desc: true };
+
+    function ordenar(coluna, desc) {
+      const texto = cabecalhos[coluna].dataset.tipo === "texto";
+      const linhas = [...corpo.rows].filter((tr) => tr.cells.length === cabecalhos.length);
+      const posicao = (tr) => Number(tr.cells[0].dataset.valor);
+
+      linhas.sort((a, b) => {
+        const va = a.cells[coluna].dataset.valor;
+        const vb = b.cells[coluna].dataset.valor;
+        let comparacao = texto
+          ? va.localeCompare(vb, "pt-BR", { sensitivity: "base" })
+          : Number(va) - Number(vb);
+        if (desc) comparacao = -comparacao;
+        // Empate: mantém a ordem do ranking oficial.
+        return comparacao || posicao(a) - posicao(b);
+      });
+      linhas.forEach((tr) => corpo.appendChild(tr));
+
+      cabecalhos.forEach((th, i) => {
+        const ativo = i === coluna;
+        th.classList.toggle("ordem", ativo);
+        th.setAttribute("aria-sort", ativo ? (desc ? "descending" : "ascending") : "none");
+        th.querySelector(".seta").textContent = ativo ? (desc ? " ↓" : " ↑") : " ↕";
+      });
+      atual = { coluna, desc };
+    }
+
+    cabecalhos.forEach((th, coluna) => {
+      const clicar = () => {
+        // Números começam do maior; nome e posição, do começo.
+        const desc = atual.coluna === coluna ? !atual.desc : th.dataset.tipo === "num";
+        ordenar(coluna, desc);
+      };
+      th.addEventListener("click", clicar);
+      th.addEventListener("keydown", (e) => {
+        if (e.key === "Enter" || e.key === " ") { e.preventDefault(); clicar(); }
+      });
+    });
+  })();
+</script>
