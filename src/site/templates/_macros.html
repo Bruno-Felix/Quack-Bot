@@ -11,7 +11,10 @@
 {%- endmacro %}
 
 {% macro escudo(clube) -%}
-  {%- if clube.escudo -%}<img class="escudo" src="{{ clube.escudo }}" alt="" loading="lazy">
+  {%- if clube.escudo and clube.bandeira -%}
+    {#- Bandeira da Copa: imagem; se não carregar, volta para o emoji. -#}
+    <img class="escudo bandeira-img" src="{{ clube.escudo }}" alt="" loading="lazy" onerror="this.nextElementSibling.hidden = false; this.remove()"><span class="bandeira" aria-hidden="true" hidden>{{ clube.bandeira }}</span>
+  {%- elif clube.escudo -%}<img class="escudo" src="{{ clube.escudo }}" alt="" loading="lazy">
   {%- elif clube.bandeira -%}<span class="bandeira" aria-hidden="true">{{ clube.bandeira }}</span>{%- endif -%}
 {%- endmacro %}
 

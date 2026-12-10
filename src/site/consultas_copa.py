@@ -27,6 +27,12 @@ FASES = {
 
 LIMITES_APOSTA = {"lideres": 4, "classificados": 8, "lanternas": 4}
 
+# Imagem da bandeira: o Windows não desenha emojis de bandeira (mostra as letras).
+URL_BANDEIRA = "https://flagcdn.com/{codigo}.svg"
+INDICADOR_A = 0x1F1E6   # 🇦 (letras regionais: 🇧🇷 = B + R)
+TAG_A = 0xE0061         # tag "a" (bandeiras de subdivisão: 🏴 + g b e n g + fim)
+TAG_FIM = 0xE007F
+
 
 def get_db_connection():
     conn = sqlite3.connect(DB_URI, uri=True)
@@ -42,16 +48,37 @@ def data_iso(data, hora):
         return ""
 
 
+def codigo_bandeira(emoji):
+    """Emoji de bandeira → código do flagcdn ('🇧🇷' → 'br', Inglaterra → 'gb-eng').
+
+    Retorna None se o emoji não for uma bandeira reconhecida.
+    """
+    pontos = [ord(c) for c in emoji or ""]
+
+    if len(pontos) == 2 and all(INDICADOR_A <= p < INDICADOR_A + 26 for p in pontos):
+        return "".join(chr(p - INDICADOR_A + ord("a")) for p in pontos)
+
+    if len(pontos) > 3 and pontos[0] == 0x1F3F4 and pontos[-1] == TAG_FIM:
+        tags = pontos[1:-1]
+        if all(TAG_A <= p < TAG_A + 26 for p in tags):
+            texto = "".join(chr(p - TAG_A + ord("a")) for p in tags)
+            return f"{texto[:2]}-{texto[2:]}"   # 'gbeng' → 'gb-eng'
+
+    return None
+
+
 def montar_selecao(selecoes, selecao_id):
     selecao = selecoes.get(str(selecao_id))
     if not selecao:
         return {"id": str(selecao_id), "nome": f"Seleção {selecao_id}", "abreviacao": "", "escudo": None, "bandeira": ""}
 
+    codigo = codigo_bandeira(selecao["bandeira"])
+
     return {
         "id": str(selecao["id"]),
         "nome": selecao["nome"],
         "abreviacao": "",
-        "escudo": None,
+        "escudo": URL_BANDEIRA.format(codigo=codigo) if codigo else None,
         "bandeira": selecao["bandeira"] or "",
         "grupo": selecao["grupo_id"],
     }

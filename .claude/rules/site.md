@@ -81,7 +81,7 @@ Jogo, jogador ou time inexistente → página `erro.html` com status 404 (o link
 
 #### Dados da Copa (`consultas_copa.py`)
 
-- Lê `file:quack_bet_copa.db?mode=ro`. Seleções mostram a bandeira em emoji (`selecoes.bandeira`) no lugar do escudo; o macro `escudo` aceita os dois.
+- Lê `file:quack_bet_copa.db?mode=ro`. Seleções mostram a bandeira como imagem do flagcdn (`https://flagcdn.com/{código}.svg`), porque o Windows não desenha emojis de bandeira (mostra as letras). O código vem do próprio emoji em `selecoes.bandeira` (`consultas_copa.codigo_bandeira`): letras regionais viram o código ISO (`🇧🇷` → `br`) e as bandeiras com tags viram subdivisão (Inglaterra → `gb-eng`, Escócia → `gb-sct`). A URL vai em `escudo`, como o escudo dos clubes; se a imagem não carregar, o macro `escudo` troca pelo emoji. Emoji não reconhecido → só o emoji. No `<select>` de seleção de `/copa/jogos` continua o emoji (select não aceita imagem).
 - A data do banco (`dd/mm/YYYY` + `HH:MM`) é convertida para `YYYY-MM-DD HH:MM:SS`, para ordenar e reaproveitar os filtros `data`/`dia`.
 - **Jogos ocultos:** status 0 sem `message_id` (nunca postados). Remove as cópias das oitavas (IDs 105–110) criadas por uma recarga do JSON; eles também dão 404 na página do jogo.
 - **Pontos por acerto** (`PONTOS_POR_RODADA`): 1 nas rodadas 1–3 (grupos), 2 nas rodadas 4–5 (16 avos e oitavas), 3 nas rodadas 6–8 (quartas, semi, final e 3º lugar). Não estão no banco nem no código atual do bot (que soma +3); é a tabela que bate com `usuarios.pontos` de todos os jogadores. Usada nos pontos pagos, no histórico do jogador e no gráfico.
