@@ -10,13 +10,13 @@ paths:
 # Quack Bet (Brasileirão) — Consulta
 
 **Arquivo:** `commands/quack_bet.py` — Cog `QuackBet`
-**Lógica/dados:** `src/quack_bet/quack_banco.py` · banco `quack_bet.db`
+**Lógica/dados:** `src/quack_bet/quack_banco.py` · banco `quack_bet_br_2026.db` (`quack_banco.QUACK_BET_DB`)
 
 Este Cog expõe os comandos de **consulta** do Quack Bet. A operação (catalogar, postar, fechar, pontuar) está em [quack_bet_aposta.md](quack_bet_aposta.md), que também descreve o fluxo completo e o schema.
 
 ## Inicialização
 
-`QuackBet.__init__` chama `quack_banco.setup_quack_bet_database()`, que cria (se não existirem) as tabelas `usuarios`, `jogos` e `palpites`. Por isso o Cog `QuackBetApostas` depende deste ter sido carregado.
+`QuackBet.__init__` chama `quack_banco.setup_quack_bet_database()`, que renomeia o banco antigo `quack_bet.db` se preciso (ver [quack_bet_aposta.md](quack_bet_aposta.md#banco-por-temporada)) e cria (se não existirem) as tabelas `usuarios`, `jogos` e `palpites`. Por isso o Cog `QuackBetApostas` depende deste ter sido carregado.
 
 ---
 
@@ -67,7 +67,7 @@ Ranking geral dos usuários.
    - Sem critério de desempate.
 2. Lista vazia → `🦆 Ainda não há patos no lago.`
 3. Para **cada** usuário, `bot.fetch_user(id)` (chamada à API do Discord) para obter `display_name`.
-4. Cada linha: `{posição:>2}º {nome:<20}{valor:<6.2f} {Pontos|Acertos} {medalha}`.
+4. Cada linha: `{posição:>2}º {nome:<20}{valor arredondado:<6} {Pontos|Acertos} {medalha}` (inteiros; com a regra de faixas os pontos são sempre múltiplos de 50).
    - Medalhas: 👑 1º, 🥈 2º, 🥉 3º.
 5. As linhas são divididas em três blocos ```` ```diff ```` na descrição do embed:
    - top 3
@@ -78,7 +78,7 @@ Ranking geral dos usuários.
 ### Regras de negócio
 
 - `usuarios` só contém quem já teve palpite registrado (o usuário é criado no fechamento dos palpites).
-- Pontos são `REAL` (com casas decimais); acertos são inteiros. Ver a fórmula em [quack_bet_aposta.md](quack_bet_aposta.md#pontuação).
+- Pontos são `REAL` no banco, mas com a regra de faixas são sempre inteiros; acertos são inteiros. Ver a fórmula em [quack_bet_aposta.md](quack_bet_aposta.md#pontuação).
 
 ---
 

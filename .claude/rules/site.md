@@ -12,7 +12,7 @@ paths:
 # Site do Quack Bet
 
 **Arquivo:** `commands/site.py` — Cog `Site`
-**Lógica/dados:** `src/site/rotas.py`, `src/site/consultas.py`, `src/site/consultas_copa.py`, `src/site/consultas_projecao.py`, `src/site/protecao.py`, `src/site/templates/*.html` · bancos `quack_bet.db`, `quack_bet_copa.db` e `quack_tierlist.db` (somente leitura)
+**Lógica/dados:** `src/site/rotas.py`, `src/site/consultas.py`, `src/site/consultas_copa.py`, `src/site/consultas_projecao.py`, `src/site/protecao.py`, `src/site/templates/*.html` · bancos `quack_bet_br_2026.db` (`quack_banco.QUACK_BET_DB`), `quack_bet_copa.db` e `quack_tierlist.db` (somente leitura)
 **Variáveis:** `SITE_PORT` (padrão `80`), `SITE_CACHE_SECONDS` (padrão `60`), `SITE_LIMITE_POR_MINUTO` (padrão `60`)
 
 Site de visualização dos dados do Quack Bet (Brasileirão e Copa do Mundo 2026), servido **dentro do processo do bot** com `aiohttp.web`. Não tem login: o link é aberto, mas não é divulgado.
@@ -30,7 +30,7 @@ Na Square Cloud, o app precisa de `SUBDOMAIN` no `squarecloud.config` e de escut
 
 ## Acesso aos dados
 
-- `consultas.get_db_connection()` abre `file:quack_bet.db?mode=ro` (URI SQLite **somente leitura**) com `row_factory = sqlite3.Row`. O site não consegue escrever no banco.
+- `consultas.get_db_connection()` abre `file:{QUACK_BET_DB}?mode=ro` (o mesmo arquivo do bot; ao trocar de temporada, o site passa a mostrar só o banco novo) (URI SQLite **somente leitura**) com `row_factory = sqlite3.Row`. O site não consegue escrever no banco.
 - Nenhum schema novo: tudo é derivado de `usuarios`, `jogos` e `palpites`.
 - A projeção (`/projecao`) lê `file:quack_tierlist.db?mode=ro` em `consultas_projecao.get_projecao()`. Banco ausente ou sem jogos → página com aviso e API 404. O cálculo fica em `src/quack_tierlist/projecao.py` (ver [quack_tierlist.md](quack_tierlist.md)).
 - **Exceção: jogos com palpites abertos** (status 0 ou 1 com `message_id`). Os palpites ainda não estão em `palpites` (só entram no fechamento), então `rotas.preencher_palpites_abertos` os lê das reações da mensagem no Discord com `quack_banco.ler_palpites_mensagem(bot, message_id)`: canal `ESPORTES_CHANNEL_ID`, emojis `1️⃣/🇪/2️⃣`, bots ignorados, **sem gravar nada**. O `message_id` é buscado por `consultas.get_jogo` só para isso e removido antes de exibir. Se a leitura falhar, a página mostra um aviso (`erro_leitura`) e o erro é impresso no log.
@@ -39,7 +39,7 @@ Na Square Cloud, o app precisa de `SUBDOMAIN` no `squarecloud.config` e de escut
 
 ### Pontos por jogo (recalculados)
 
-`consultas.pontos_por_acertador(jogo)` replica a fórmula de `quack_banco.pontuar_usuarios`: `round(total / palpites_no_resultado, 2)` para jogos com status 3, e `0` se ninguém acertou. É usada nos pontos pagos por jogo, no histórico do jogador e no gráfico de evolução.
+`consultas.pontos_por_acertador(jogo)` chama `quack_banco.calcular_pontos_por_acerto` com a temporada do jogo (a mesma regra de `pontuar_usuarios`: faixas por temporada pela fração de acertadores, 200/150/100/50 em 2026 e 250/200/150/100 a partir de 2027; ver [quack_bet_aposta.md](quack_bet_aposta.md#pontuação)) para jogos com status 3, e dá `0` se ninguém acertou. É usada nos pontos pagos por jogo, no histórico do jogador, no gráfico de evolução e no card de liderança. Os pontos do Brasileirão aparecem sem casas decimais.
 
 ## Proteções
 
@@ -53,7 +53,7 @@ O site roda no mesmo processo do bot, então acessos em excesso não podem trava
 | Filtros validados | `rotas.dados_jogos`, `rotas.dados_jogador` | Status fora de 0–3 e clube que não existe nos jogos viram "todos"; `user_id` não numérico → 404 sem consulta. Assim, valores aleatórios não geram consultas nem entradas novas no cache |
 | Limite por IP | `protecao.criar_limitador` (middleware) | Janela fixa de 60 s com até `SITE_LIMITE_POR_MINUTO` acessos por IP. Acima disso → `429` com `Retry-After`. O IP é o **último** valor de `X-Forwarded-For` (adicionado pelo proxy), ou `request.remote` sem o cabeçalho |
 | Escape de HTML | `rotas.criar_app` | `autoescape` nos templates; nomes do Discord com HTML viram texto |
-| Sem arquivos do disco | — | O site não serve arquivos estáticos, então `quack_bet.db`, `.env` e o código não são acessíveis pela URL |
+| Sem arquivos do disco | — | O site não serve arquivos estáticos, então os bancos, `.env` e o código não são acessíveis pela URL |
 
 Com cache, um resultado registrado ou um palpite fechado pode demorar até `SITE_CACHE_SECONDS` para aparecer.
 

@@ -63,7 +63,7 @@ class QuackBetApostas(commands.Cog):
         embed.add_field(name="Resultado", value=f"**{resultado}**", inline=False)
         embed.add_field(
             name="Acertos",
-            value=f"{res['acertadores']} usuários ganharam **{res['pontos_distribuidos']:.2f} pontos**",
+            value=f"{res['acertadores']} usuários ganharam **{res['pontos_distribuidos']:.0f} pontos**",
             inline=False
         )
         embed.set_footer(text=f"ID: {res['partida_id']}")
@@ -191,7 +191,7 @@ class QuackBetApostas(commands.Cog):
         for i, usuario in enumerate(usuarios[:20], start=1):
             embed.add_field(
                 name=f"{i}. Usuário ID: {usuario['id']}",
-                value=f"⭐ Pontos: {usuario['pontos']} | 🎯 Acertos: {usuario['acertos']}",
+                value=f"⭐ Pontos: {usuario['pontos']:.0f} | 🎯 Acertos: {usuario['acertos']}",
                 inline=False
             )
 
@@ -241,6 +241,55 @@ class QuackBetApostas(commands.Cog):
 
         await interaction.followup.send(texto)
 
+    @app_commands.command(name="recalcular_pontos", description="Recalcula os pontos de todos com a regra atual (admin)")
+    @app_commands.describe(aplicar="Grava os pontos novos. Sem isso, só mostra a prévia.")
+    @app_commands.default_permissions(administrator=True)
+    @app_commands.guild_only()
+    async def recalcular_pontos(self, interaction: discord.Interaction, aplicar: bool = False):
+        await interaction.response.defer(ephemeral=True)
+
+        # Síncrono de propósito: roda inteiro sem ceder o loop (ver quack_banco.recalcular_pontos).
+        try:
+            res = quack_banco.recalcular_pontos(aplicar)
+        except Exception as error:
+            print(f"Quack Bet: erro ao recalcular pontos: {error}")
+            await interaction.followup.send(f"❌ Erro ao recalcular: {error}", ephemeral=True)
+            return
+
+        def nome(user_id):
+            membro = interaction.guild.get_member(int(user_id)) if interaction.guild else None
+            return membro.display_name if membro else f"ID {user_id}"
+
+        linhas = []
+        for posicao, u in enumerate(res["usuarios"][:10], start=1):
+            linhas.append(
+                f"{posicao:>2}º ({u['posicao_antiga']:>2}º) {nome(u['user_id'])[:16]:<16} "
+                f"{u['pontos_antigos']:>8.2f} → {u['pontos_novos']:>6}"
+            )
+
+        embed = discord.Embed(
+            title="Quack Bet • Pontos recalculados ✅" if aplicar else "Quack Bet • Prévia do recálculo",
+            description=(
+                f"{res['jogos']} jogos finalizados · {len(res['usuarios'])} usuários\n"
+                "Posição nova (antiga) · pontos antigos → novos"
+            ),
+            color=0x1abc9c if aplicar else get_sort_triples_color(),
+        )
+        embed.add_field(name="Top 10", value="```\n" + "\n".join(linhas or ["(sem usuários)"]) + "\n```", inline=False)
+
+        if res["fora"]:
+            embed.add_field(
+                name="⚠️ Ignorados",
+                value=f"{len(res['fora'])} usuário(s) com acertos mas fora da tabela de usuários.",
+                inline=False,
+            )
+
+        if aplicar:
+            embed.add_field(name="Backup", value=f"`{res['backup']}`", inline=False)
+        else:
+            embed.set_footer(text="Nada foi gravado. Use aplicar: True para gravar.")
+
+        await interaction.followup.send(embed=embed, ephemeral=True)
 
 
 async def setup(bot):

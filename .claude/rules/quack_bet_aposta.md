@@ -13,12 +13,18 @@ paths:
 # Quack Bet (Brasileirão) — Operação e Pontuação
 
 **Arquivo:** `commands/quack_bet_aposta.py` — Cog `QuackBetApostas`
-**Lógica/dados:** `src/quack_bet/quack_banco.py`, `src/quack_bet/endpoints_get_jogos.py` · banco `quack_bet.db`
+**Lógica/dados:** `src/quack_bet/quack_banco.py`, `src/quack_bet/endpoints_get_jogos.py` · banco `quack_bet_br_2026.db` (`quack_banco.QUACK_BET_DB`)
 **Variável:** `ESPORTES_CHANNEL_ID`
 
-Os usuários palpitam **vitória do mandante (1)**, **empate (E)** ou **vitória do visitante (2)** reagindo à mensagem de cada jogo. Quem acerta ganha pontos inversamente proporcionais à popularidade do palpite.
+Os usuários palpitam **vitória do mandante (1)**, **empate (E)** ou **vitória do visitante (2)** reagindo à mensagem de cada jogo. Quem acerta ganha pontos por **faixa de raridade**: quanto menor a fração de palpites que acertou o jogo, mais pontos. As faixas variam por temporada (2026: 200/150/100/50; 2027 em diante: 250/200/150/100).
 
-## Schema (`quack_bet.db`)
+## Banco por temporada
+
+O nome do arquivo fica em `quack_banco.QUACK_BET_DB` (`quack_bet_br_2026.db`), usado pelo bot e pelo site. Cada temporada tem o seu banco: em 2027, trocar a constante para `quack_bet_br_2027.db`; o bot cria o banco novo vazio no próximo start e o de 2026 fica intacto no disco.
+
+**Migração do nome antigo:** `setup_quack_bet_database()` chama `migrar_nome_banco()`, que renomeia `quack_bet.db` → `QUACK_BET_DB` se o novo ainda não existe e o antigo existe (log `Quack Bet: banco renomeado: …`). Nunca sobrescreve. Pode ser removida depois que a produção estiver migrada.
+
+## Schema (`quack_bet_br_2026.db`)
 
 ```sql
 usuarios (
@@ -120,27 +126,60 @@ Fecha o jogo e distribui os pontos.
    - `UPDATE jogos SET status = 3, resultado = ?`.
    - Chama `pontuar_usuarios(jogo.id, resultado)`.
 3. Erros `ValueError` voltam como `❌ Erro: {mensagem}`.
-4. Embed (cor `0x1abc9c`): confronto, resultado, `"{acertadores} usuários ganharam **{pontos} pontos**"` (pontos **por acertador**) e rodapé `ID: {partida_id}`, igual ao da postagem e do fechamento, para rastrear as mensagens do mesmo jogo.
+4. Embed (cor `0x1abc9c`): confronto, resultado, `"{acertadores} usuários ganharam **{pontos} pontos**"` (pontos **por acertador**, sem casas decimais) e rodapé `ID: {partida_id}`, igual ao da postagem e do fechamento, para rastrear as mensagens do mesmo jogo.
 
 #### Pontuação
 
-`pontuar_usuarios(id, resultado)`:
+`pontuar_usuarios(id, resultado)` usa `calcular_pontos_por_acerto(acertadores, total, temporada)`, com a temporada tirada do ano de `partida_data` (`temporada_do_jogo`):
 
 ```
-total            = palpites_clube_casa + palpites_empate + palpites_clube_visitante
-acertos_result   = contador do resultado correto
-pontos           = round(total / acertos_result, 2)
+total       = palpites_clube_casa + palpites_empate + palpites_clube_visitante
+acertadores = contador do resultado correto
+fração      = acertadores / total
 ```
 
-- Se ninguém acertou (`acertos_result == 0`) → nada é distribuído (`pontos_distribuidos = 0`, `acertadores = 0`).
+| Fração de acertadores | 2026 | 2027 em diante |
+|---|---|---|
+| até 25% | **200** | **250** |
+| até 50% | **150** | **200** |
+| até 75% | **100** | **150** |
+| acima de 75% | **50** | **100** |
+
+- As faixas ficam em `quack_banco.FAIXAS_POR_TEMPORADA`. Ano sem entrada usa a regra mais recente anterior a ele (2028 usa a de 2027); ano anterior à primeira entrada usa a primeira. Data inválida → ano atual.
+- O limite entra na faixa mais rara: 3 acertos em 12 palpites (25%) ficam na primeira faixa.
+- Se ninguém acertou (`acertadores == 0`) → nada é distribuído (`pontos_distribuidos = 0`, `acertadores = 0`).
 - Cada `palpites.user_id` com `jogo_id = id` e `palpite = resultado` recebe `pontos += pontos` e `acertos += 1`.
-- Palpite menos popular vale mais. Exemplos:
+- Exemplos:
 
-| Casa | Empate | Visitante | Resultado | Pontos por acertador |
-|---|---|---|---|---|
-| 8 | 1 | 1 | 1 | 10/8 = **1.25** |
-| 8 | 1 | 1 | E | 10/1 = **10.00** |
-| 5 | 5 | 0 | 2 | **0** (ninguém acertou) |
+| Casa | Empate | Visitante | Resultado | Fração | 2026 | 2027 |
+|---|---|---|---|---|---|---|
+| 8 | 1 | 1 | 1 | 80% | **50** | **100** |
+| 8 | 1 | 1 | E | 10% | **200** | **250** |
+| 6 | 3 | 3 | 2 | 25% | **200** | **250** |
+| 4 | 4 | 4 | 1 | 33% | **150** | **200** |
+| 5 | 5 | 0 | 2 | — | **0** | **0** (ninguém acertou) |
+
+**Histórico:** até 10/12/2026 a regra era `round(total / acertadores, 2)` (proporcional, sem teto). A troca aconteceu porque essa fórmula premiava escolher sempre a opção menos votada: numa simulação com a temporada 2026, essa estratégia fixa terminaria em 1º. Em 10/12/2026 ficou decidido recalcular a temporada 2026 inteira com 200/150/100/50 (com o script abaixo, no banco de produção) e usar 250/200/150/100 a partir de 2027 (zebra vale no máximo 2,5 vezes um acerto óbvio). Análise e decisões em [docs/planejamento_brasileirao_2027.md](../../docs/planejamento_brasileirao_2027.md).
+
+### `/recalcular_pontos [aplicar]`
+
+Refaz `usuarios.pontos` de todos a partir de `palpites` e dos jogos com status 3, usando `calcular_pontos_por_acerto` com as faixas da temporada de cada jogo (`quack_banco.recalcular_pontos`). Não mexe em `acertos`, jogos ou palpites.
+
+| Parâmetro | Tipo | Regra |
+|---|---|---|
+| `aplicar` | bool | padrão `False` (só prévia) |
+
+**Permissão:** `default_permissions(administrator=True)` + `guild_only`: só administradores do servidor veem o comando (o dono do servidor pode liberar para outros cargos em Configurações → Integrações). **Resposta:** efêmera.
+
+1. Sem `aplicar` → calcula e mostra a prévia, sem gravar.
+2. Com `aplicar: True` → copia o banco para `quack_bet_br_2026.db.bak-AAAAMMDD-HHMMSS` (API de backup do SQLite, ao lado do banco, horário de Brasília) e grava tudo numa única transação.
+3. Embed: `{n} jogos finalizados · {n} usuários`, campo **Top 10** em bloco de código (`posição nova (antiga) nome  pontos antigos → novos`; nome do cache do servidor ou `ID …`), aviso de usuários ignorados e, ao aplicar, o caminho do backup. Erro → `❌ Erro ao recalcular: …` (e log).
+
+- **Não precisa parar o bot:** `recalcular_pontos` é síncrona e roda inteira sem ceder o loop do bot, então nenhum `/registrar_resultado` entra no meio (leva milissegundos com uma temporada).
+- Ajustes manuais em `pontos` (ex.: `atualizar_usuario`) são sobrescritos. Usuário com acerto em `palpites` mas fora de `usuarios` é contado no aviso e ignorado.
+- Os backups não são apagados automaticamente e não entram no `.gitignore` (que só cobre `*.db`).
+- Use sempre que `FAIXAS_POR_TEMPORADA` mudar para uma temporada que já tem jogos finalizados.
+- Os totais de `usuarios` somam **todas** as temporadas do banco (ver ponto de atenção 9).
 
 ### `/listar_jogos status`
 
@@ -163,7 +202,7 @@ pontos           = round(total / acertos_result, 2)
 
 1. `get_usuarios()` → `SELECT id, pontos, acertos FROM usuarios ORDER BY pontos DESC, acertos DESC`.
 2. Vazio → `📭 Nenhum usuário encontrado.`
-3. Embed `Quack Bet • Usuários` com **até 20** usuários: `"{n}. Usuário ID: {id}"` / `⭐ Pontos | 🎯 Acertos`. Mostra o ID cru, sem nome.
+3. Embed `Quack Bet • Usuários` com **até 20** usuários: `"{n}. Usuário ID: {id}"` / `⭐ Pontos | 🎯 Acertos` (pontos sem casas decimais). Mostra o ID cru, sem nome.
 
 ### `/listar_palpites jogo_id`
 
@@ -230,3 +269,4 @@ Função de uso único em `quack_banco.py`, com um dicionário fixo `partida_id 
 6. **Clube ausente em `times_br.json`** → `None['emoji']` → exceção em qualquer embed daquele jogo (e o `print` de `processar_palpites` também quebra).
 7. **Sem permissão:** qualquer membro pode catalogar, registrar resultados e listar palpites.
 8. **`resultado` é case-sensitive**: `e` minúsculo é rejeitado.
+9. **Banco por temporada depende de trocar a constante:** `usuarios.pontos`/`acertos` são acumulados e `jogos` não tem coluna de temporada. Se `QUACK_BET_DB` não for trocado para `quack_bet_br_2027.db` antes de catalogar 2027, os jogos de 2027 somam em cima dos totais de 2026. Passo a passo em [docs/planejamento_brasileirao_2027.md](../../docs/planejamento_brasileirao_2027.md).

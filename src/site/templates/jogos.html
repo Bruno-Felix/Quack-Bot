@@ -49,7 +49,7 @@
             <td class="num">{{ jogo.palpites['1'] }}</td>
             <td class="num">{{ jogo.palpites['E'] }}</td>
             <td class="num">{{ jogo.palpites['2'] }}</td>
-            <td class="num">{{ jogo.pontos | numero if jogo.status == 3 else '-' }}</td>
+            <td class="num">{{ jogo.pontos | numero(0) if jogo.status == 3 else '-' }}</td>
           </tr>
           {% else %}
           <tr><td colspan="7" class="vazio">📭 Nenhum jogo encontrado com esse filtro.</td></tr>

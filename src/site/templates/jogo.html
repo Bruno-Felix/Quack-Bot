@@ -4,7 +4,6 @@
 
 {% block conteudo %}
   {% set pre = prefixo | default('') %}
-  {% set casas = 0 if pre else 2 %}
   <h1 class="confronto">{{ escudo(jogo.casa) }} {{ jogo.casa.nome }} x {{ jogo.visitante.nome }} {{ escudo(jogo.visitante) }}</h1>
   <p class="sub">{{ jogo.partida_data | data }}{% if jogo.fase_nome %} · {{ jogo.fase_nome }}{% endif %} · ID {{ jogo.partida_id }}</p>
 
@@ -20,7 +19,7 @@
     {% if jogo.status == 3 %}
     <div class="metrica">
       <div class="rotulo">Pontos por acertador</div>
-      <div class="valor">{{ jogo.pontos | numero(casas) }}</div>
+      <div class="valor">{{ jogo.pontos | numero(0) }}</div>
       <div class="detalhe">{{ jogo.lista_palpites | selectattr('acertou') | list | length }} acertaram</div>
     </div>
     {% endif %}
@@ -51,7 +50,7 @@
         <div class="cabeca">
           <div class="linha">
             <span class="rotulo">{{ chave }} · {{ rotulos[chave] }}</span>
-            {% if certo %}<span class="selo acerto">Acertou · +{{ jogo.pontos | numero(casas) }} cada</span>
+            {% if certo %}<span class="selo acerto">Acertou · +{{ jogo.pontos | numero(0) }} cada</span>
             {% elif finalizado %}<span class="selo erro">Errou</span>{% endif %}
           </div>
           <div class="linha-qtd">

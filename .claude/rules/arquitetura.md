@@ -29,7 +29,7 @@ O `__init__` de vários Cogs executa trabalho na carga:
 
 | Cog | Efeito no `__init__` |
 |---|---|
-| `QuackBet` | `setup_quack_bet_database()` — cria tabelas em `quack_bet.db` |
+| `QuackBet` | `setup_quack_bet_database()` — renomeia `quack_bet.db` → `quack_bet_br_2026.db` se preciso e cria tabelas |
 | `QuackTierlist` | `setup_tierlist_database()` — cria tabelas em `quack_tierlist.db` |
 | `QuackBetCopa` | cria tabelas em `quack_bet_copa.db`, popula `selecoes` e `jogos` a partir de JSON |
 | `Guess` | cria tabela em `game_guess.db`; sorteia o idol do dia e **zera as tentativas de todos** |
@@ -64,7 +64,7 @@ SQLite, um arquivo por feature, criado no **diretório de trabalho** (caminho re
 
 | Arquivo | Tabelas | Feature |
 |---|---|---|
-| `quack_bet.db` | `usuarios`, `jogos`, `palpites` | Quack Bet Brasileirão |
+| `quack_bet_br_2026.db` | `usuarios`, `jogos`, `palpites` | Quack Bet Brasileirão (um banco por temporada; nome em `quack_banco.QUACK_BET_DB`) |
 | `quack_bet_copa.db` | `usuarios`, `selecoes`, `jogos`, `palpites`, `apostas_copa` | Quack Bet Copa |
 | `game_guess.db` | `users` | Guess de idol |
 | `aniversario_bobo.db` | `aniversario_bobo` | Aniversários |

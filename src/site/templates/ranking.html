@@ -138,7 +138,7 @@
             <td data-valor="{{ linha.posicao }}">{{ {1: '👑', 2: '🥈', 3: '🥉'}.get(linha.posicao, linha.posicao) }}</td>
             <td data-valor="{{ linha.membro.nome }}">{{ pessoa(linha.user_id, linha.membro) }}</td>
             <td class="num" data-valor="{{ linha.acertos }}">{% if por_acertos %}<strong>{{ linha.acertos }}</strong>{% else %}{{ linha.acertos }}{% endif %}</td>
-            <td class="num" data-valor="{{ linha.pontos }}">{% if not por_acertos %}<strong>{{ linha.pontos | numero }}</strong>{% else %}{{ linha.pontos | numero }}{% endif %}</td>
+            <td class="num" data-valor="{{ linha.pontos }}">{% if not por_acertos %}<strong>{{ linha.pontos | numero(0) }}</strong>{% else %}{{ linha.pontos | numero(0) }}{% endif %}</td>
             <td class="num" data-valor="{{ linha.palpites }}">{{ linha.palpites }}</td>
             <td class="num" data-valor="{{ linha.acertos_por_rodada }}">{{ linha.acertos_por_rodada | numero }}</td>
             <td class="num" data-valor="{{ linha.taxa_acerto }}">{{ linha.taxa_acerto | porcentagem(1) }}</td>

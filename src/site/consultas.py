@@ -3,10 +3,10 @@ import sqlite3
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 
-from src.quack_bet.quack_banco import get_clubes_br_por_id
+from src.quack_bet.quack_banco import QUACK_BET_DB, calcular_pontos_por_acerto, get_clubes_br_por_id, temporada_do_jogo
 
 # Somente leitura: o site nunca escreve no banco do bot.
-DB_URI = "file:quack_bet.db?mode=ro"
+DB_URI = f"file:{QUACK_BET_DB}?mode=ro"
 
 STATUS_NOMES = {
     0: "Cadastrado",
@@ -44,7 +44,7 @@ def montar_clube(clube_id):
 
 
 def pontos_por_acertador(jogo):
-    """Mesma fórmula de quack_banco.pontuar_usuarios."""
+    """Mesma regra de quack_banco.pontuar_usuarios (faixas de raridade da temporada do jogo)."""
     if jogo["status"] != 3:
         return 0
 
@@ -53,10 +53,9 @@ def pontos_por_acertador(jogo):
         "E": jogo["palpites_empate"],
         "2": jogo["palpites_clube_visitante"],
     }
-    total = sum(contagem.values())
-    certos = contagem.get(jogo["resultado"], 0)
-
-    return round(total / certos, 2) if certos else 0
+    return calcular_pontos_por_acerto(
+        contagem.get(jogo["resultado"], 0), sum(contagem.values()), temporada_do_jogo(jogo["partida_data"])
+    )
 
 
 def montar_jogo(row):

@@ -4,7 +4,6 @@
 
 {% block conteudo %}
   {% set pre = prefixo | default('') %}
-  {% set casas = 0 if pre else 2 %}
   <div class="pessoa" style="margin-bottom: 20px">
     {{ avatar(jogador.membro, 'grande') }}
     <div>
@@ -16,7 +15,7 @@
   <div class="metricas">
     <div class="metrica">
       <div class="rotulo">Pontos</div>
-      <div class="valor">{{ jogador.pontos | numero(casas) }}</div>
+      <div class="valor">{{ jogador.pontos | numero(0) }}</div>
     </div>
     <div class="metrica">
       <div class="rotulo">Acertos</div>
@@ -32,7 +31,7 @@
     <div class="metrica">
       <div class="rotulo">Maior zebra</div>
       {% if jogador.maior_zebra %}
-        <div class="valor">+{{ jogador.maior_zebra.pontos_ganhos | numero }}</div>
+        <div class="valor">+{{ jogador.maior_zebra.pontos_ganhos | numero(0) }}</div>
         <div class="detalhe">{{ confronto(jogador.maior_zebra.jogo) }}</div>
       {% else %}
         <div class="valor">-</div>
@@ -72,7 +71,7 @@
             <td>{{ h.palpite }} · {{ rotulos[h.palpite] }}</td>
             <td>{{ resultado(h.jogo) }}</td>
             <td class="num">
-              {% if h.acertou %}<span class="selo acerto">+{{ h.pontos_ganhos | numero(casas) }}</span>
+              {% if h.acertou %}<span class="selo acerto">+{{ h.pontos_ganhos | numero(0) }}</span>
               {% elif h.finalizado %}<span class="selo erro">0</span>
               {% else %}-{% endif %}
             </td>

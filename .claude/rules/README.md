@@ -21,7 +21,7 @@ Os arquivos estão em `.claude/rules/`. Cada um tem um frontmatter `paths:` com 
 |---|---|---|
 | [arquitetura.md](arquitetura.md) | Inicialização, scheduler, bancos, utilitários, variáveis de ambiente | — |
 | [quack_bet.md](quack_bet.md) | Quack Bet (Brasileirão) — consulta | `/proximos_jogos`, `/ranking_quack_bet` |
-| [quack_bet_aposta.md](quack_bet_aposta.md) | Quack Bet (Brasileirão) — operação e pontuação | `/catalogar_jogos`, `/registrar_resultado`, `/listar_jogos`, `/listar_usuarios`, `/listar_palpites` + tarefas automáticas |
+| [quack_bet_aposta.md](quack_bet_aposta.md) | Quack Bet (Brasileirão) — operação e pontuação | `/catalogar_jogos`, `/registrar_resultado`, `/listar_jogos`, `/listar_usuarios`, `/listar_palpites`, `/recalcular_pontos` + tarefas automáticas |
 | [quack_bet_copa.md](quack_bet_copa.md) | Quack Bet da Copa do Mundo 2026 | `/postar_rodada_copa`, `/registrar_resultado_copa`, `/adicionar_pontos_faltantes_copa`, `/jogos_sem_resultado_copa`, `/palpite_copa`, `/meus_palpites`, `/jogos_copa`, `/copa_meus_palpites`, `/ranking_copa`, `/ranking_acertos_apostas_copa` |
 | [cartola.md](cartola.md) | Mercado do Cartola FC | `/cartola` + alerta automático |
 | [guess.md](guess.md) | Jogo de adivinhar idol de K-pop | `/guess_idol`, `!guess`, `!gs` |
@@ -54,5 +54,7 @@ static/    → imagens, gifs, templates e JSONs da Copa
 pip install -r requirements.txt
 python main.py
 ```
+
+Planejamento da próxima temporada: [docs/planejamento_brasileirao_2027.md](../../docs/planejamento_brasileirao_2027.md).
 
 Configuração em `.env` (ver [arquitetura.md](arquitetura.md#variáveis-de-ambiente)). Deploy na Square Cloud (`squarecloud.config`, `MAIN=main.py`, 1792 MB, `SUBDOMAIN` do site). Não há testes automatizados.

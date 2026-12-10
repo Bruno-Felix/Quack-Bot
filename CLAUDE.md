@@ -49,7 +49,7 @@ Pontuação: quem acerta ganha `total_de_palpites / palpites_no_resultado_certo`
 ## Banco de dados
 
 SQLite, um arquivo por feature, criado no diretório de trabalho (ignorados pelo git via `*.db`):
-- `quack_bet.db` — tabelas `usuarios`, `jogos`, `palpites`
+- `quack_bet_br_2026.db` — tabelas `usuarios`, `jogos`, `palpites` (um banco por temporada; nome em `quack_banco.QUACK_BET_DB`)
 - `quack_bet_copa.db`, `game_guess.db`, banco de aniversários
 
 Padrão de acesso: `conn, cursor = get_db_connection()` → SQL cru com parâmetros `?` → `commit()` / `close()`. O schema é criado no `__init__` do Cog (`CREATE TABLE IF NOT EXISTS`). Não há migrations — alterar colunas exige cuidado com o banco de produção existente.

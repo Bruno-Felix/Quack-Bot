@@ -78,7 +78,7 @@ class QuackBet(commands.Cog):
 
             linha = (
                 f"{idx:>2}º {nome:<20}"
-                f"{int(valor) if tipo.value == 'acertos' else float(valor):<6.2f} {rotulo} {medalha}\n"
+                f"{round(valor):<6} {rotulo} {medalha}\n"
             )
 
             if idx <= top_ranking_numero:
