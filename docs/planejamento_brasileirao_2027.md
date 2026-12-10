@@ -1,0 +1,124 @@
+# Planejamento — Quack Bet Brasileirão 2027
+
+Documento de decisões e pendências para a temporada 2027 do Quack Bet (Brasileirão). Os números vêm do banco do Brasileirão 2026 (`quack_bet_br_2026.db`, antes `quack_bet.db`) em 10/12/2026: 369 jogos finalizados, 43 jogadores, cerca de 25 palpites por jogo.
+
+## Decisões tomadas
+
+### Pontuação por faixa de raridade
+
+Cada acertador ganha pontos conforme a **fração dos palpites do jogo que acertou o resultado**. Quanto menos gente acertou, mais vale o acerto.
+
+| Fração de acertadores | 2026 (recalculada) | 2027 em diante |
+|---|---|---|
+| até 25% | 200 | **250** |
+| até 50% | 150 | **200** |
+| até 75% | 100 | **150** |
+| acima de 75% | 50 | **100** |
+
+- O limite entra na faixa mais rara: 3 acertos em 12 palpites (25%) ficam na primeira faixa.
+- Ninguém acertou → ninguém pontua.
+- **2026:** a temporada inteira é recalculada com 200/150/100/50, substituindo a regra antiga.
+- **2027:** 250/200/150/100, já configurada no código.
+- No código, a regra fica em `FAIXAS_POR_TEMPORADA`, em `src/quack_bet/quack_banco.py`. A temporada de cada jogo é o ano de `partida_data`. Um ano sem entrada usa a regra mais recente: 2028 usaria a de 2027.
+
+### Por que mudar
+
+A regra antiga pagava `total de palpites ÷ acertadores`, sem teto. Uma zebra acertada por uma só pessoa pagava cerca de 25 pontos, contra cerca de 1 de um resultado óbvio. Isso premiava **ir contra a maioria**, mais do que acertar.
+
+- O líder de 2026 (tuca) palpitou em 98% dos jogos. Mas escolheu a opção **menos votada em 54%** deles (o 2º colocado fez isso em 17%), e a opção que ele escolhia tinha em média 24% dos votos.
+- Ele acertou 121 jogos e o 2º colocado, 173. Mesmo assim, terminava com 680 pontos contra 415.
+- **Numa simulação, quem escolhesse sempre a opção menos votada, sem olhar o jogo, terminaria em 1º**, com 22% a mais que o tuca.
+
+### Por que as faixas funcionam
+
+O grupo **superestima o favorito**: as opções pouco votadas vencem mais do que os votos indicam. As faixas pagam um prêmio do tamanho do risco que os dados mostram.
+
+| Faixa da opção | Taxa de vitória | % médio de votos | Pontos esperados por palpite (250/200/150/100) |
+|---|---|---|---|
+| até 25% dos votos | 24% | 14% | 60 |
+| 25–50% | 34% | 36% | 69 |
+| 50–75% | 48% | 64% | 72 |
+| 75–100% | 59% | 84% | 59 |
+
+- Com 250/200/150/100, o ganho médio por palpite fica parecido em todas as faixas (59 a 72). Ir com a maioria ou contra ela rende quase o mesmo; o que separa os jogadores é acertar mais do que a média.
+- A regra **neutra** pelos dados seria cerca de 250/175/125/100. A 250/200/150/100 paga um pouco melhor as faixas do meio, o que dá uma leve vantagem a quem palpita no que acredita.
+- O **empate** é a grande zebra: 22% dos palpites, mas 27% dos jogos. Dos 98 empates de 2026, 97 ficaram nas duas faixas mais raras.
+
+### Simulações com a temporada 2026
+
+Ranking simulado de cada regra (posição do jogador real ou de uma estratégia fixa):
+
+| Regra | tuca | caique | Sempre a menos votada | Sempre a mais votada | Sempre mandante |
+|---|---|---|---|---|---|
+| Antiga (total ÷ acertadores) | 1º | 2º | **1º** | 16º | 2º |
+| 200/150/100/50 (2026) | 1º | 2º | 3º | 6º | 1º |
+| 250/175/125/100 | 2º–3º | 1º | 6º | 6º | 1º |
+| **250/200/150/100 (2027)** | 4º | 1º | 11º | 6º | 1º |
+| 200/150/120/100 | 6º | 1º | 13º | 4º | 1º |
+| Só acertos | 16º | 1º | 22º | 1º | 1º |
+
+Top 5 de 2026 em cada regra:
+
+| Pos. | 200/150/100/50 (2026) | 250/200/150/100 (2027) |
+|---|---|---|
+| 1 | tuca · 19.800 | caique · 27.950 |
+| 2 | caique · 19.300 | raion · 26.750 |
+| 3 | raion · 18.350 | atsumu · 26.050 |
+| 4 | atsumu · 18.200 | tuca · 25.850 |
+| 5 | Sid · 17.900 | Sid · 25.750 |
+
+Ressalva: a simulação usa os palpites como foram feitos. Com a regra nova, as pessoas devem mudar de estratégia.
+
+## Pendências antes do início de 2027
+
+### 1. Virada de temporada (obrigatório)
+
+**Decidido: um banco por temporada.** O banco de 2026 passou a se chamar `quack_bet_br_2026.db`; o bot renomeia o antigo `quack_bet.db` sozinho no primeiro start. O nome fica em `QUACK_BET_DB`, em `src/quack_bet/quack_banco.py`.
+
+O banco não separa temporadas por dentro (`usuarios.pontos` e `acertos` são acumulados, e `jogos` não tem coluna de temporada), então **a troca precisa ser feita antes de catalogar o primeiro jogo de 2027**. Senão os pontos de 2027 somam em cima dos de 2026.
+
+Passo a passo:
+1. Depois do último resultado de 2026, trocar `QUACK_BET_DB` para `"quack_bet_br_2027.db"` e fazer o deploy.
+2. No start, o bot cria `quack_bet_br_2027.db` vazio; `quack_bet_br_2026.db` fica intacto no servidor.
+3. A regra de 2027 (250/200/150/100) já vale pela data dos jogos; nada a mudar em `FAIXAS_POR_TEMPORADA`.
+
+Consequência: o site passa a mostrar só 2027. Para consultar 2026 no site, seria preciso um seletor de temporada que leia o banco arquivado (ideia em avaliação abaixo).
+
+### 2. Jogos pendentes de 2026
+
+- **4 jogos de 29/07/2026 com palpites encerrados e sem resultado** (status 2). Quando registrados, pagam pela regra de 2026 (200/150/100/50). Registrar ou descartar antes de fechar a temporada.
+- **7 jogos cadastrados e nunca postados** (status 0, de 25/02 a 24/11). Ninguém palpitou neles, então não afetam pontos. Avaliar se devem ser apagados para não aparecerem no site.
+
+### 3. Recálculo de 2026 em produção
+
+Ordem:
+1. Subir o código novo. No start, o bot renomeia `quack_bet.db` para `quack_bet_br_2026.db`.
+2. No Discord, usar `/recalcular_pontos` para conferir a prévia (top 10 antigo × novo).
+3. Usar `/recalcular_pontos aplicar: True`: faz backup do banco e grava. Não precisa parar o bot.
+
+Até o recálculo, o ranking de 2026 mistura a escala antiga com a nova.
+
+## Ideias em avaliação (não decididas)
+
+### Esconder os palpites até o fechamento
+
+Hoje os palpites são reações visíveis: quem palpita por último vê a contagem e pode escolher a opção menos votada de propósito. Proposta:
+- botões `1️⃣/🇪/2️⃣` no lugar das reações;
+- o palpite é gravado no banco na hora, com uma confirmação que só quem clicou vê, e pode ser trocado até o início do jogo;
+- a distribuição só aparece no fechamento.
+
+Outros ganhos: acaba com o palpite duplo, recusa palpites depois do início do jogo (hoje eles contam até o próximo ciclo de :00/:30) e grava o horário de cada palpite.
+
+O que muda: views persistentes no bot, o fechamento passa a contar no banco, e o site passa a esconder os palpites de jogos abertos.
+
+### Viés do "sempre mandante"
+
+Em 2026, o mandante venceu 48% dos jogos. Em todas as regras de faixas testadas, quem palpitasse sempre no mandante terminaria em 1º. Isso vem do futebol, não da regra de pontos. Possibilidades: aceitar, ou dar menos pontos quando o resultado for a opção mais votada e muito popular. Acompanhar em 2027.
+
+### Seletor de temporada no site
+
+Com um banco por temporada, o site mostra só a atual. Um seletor (como o de campeonato) poderia abrir o banco arquivado de 2026 em modo somente leitura.
+
+### Revisar a calibragem no meio de 2027
+
+Repetir a análise "taxa de vitória × % de votos" por faixa no meio da temporada. Se o grupo passar a palpitar diferente, ajustar `FAIXAS_POR_TEMPORADA` para 2028.
