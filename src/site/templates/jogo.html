@@ -3,8 +3,10 @@
 {% block titulo %}{{ jogo.casa.nome }} x {{ jogo.visitante.nome }} · Quack Bet{% endblock %}
 
 {% block conteudo %}
+  {% set pre = prefixo | default('') %}
+  {% set casas = 0 if pre else 2 %}
   <h1 class="confronto">{{ escudo(jogo.casa) }} {{ jogo.casa.nome }} x {{ jogo.visitante.nome }} {{ escudo(jogo.visitante) }}</h1>
-  <p class="sub">{{ jogo.partida_data | data }} · ID {{ jogo.partida_id }}</p>
+  <p class="sub">{{ jogo.partida_data | data }}{% if jogo.fase_nome %} · {{ jogo.fase_nome }}{% endif %} · ID {{ jogo.partida_id }}</p>
 
   <div class="metricas">
     <div class="metrica">
@@ -18,7 +20,7 @@
     {% if jogo.status == 3 %}
     <div class="metrica">
       <div class="rotulo">Pontos por acertador</div>
-      <div class="valor">{{ jogo.pontos | numero }}</div>
+      <div class="valor">{{ jogo.pontos | numero(casas) }}</div>
       <div class="detalhe">{{ jogo.lista_palpites | selectattr('acertou') | list | length }} acertaram</div>
     </div>
     {% endif %}
@@ -49,7 +51,7 @@
         <div class="cabeca">
           <div class="linha">
             <span class="rotulo">{{ chave }} · {{ rotulos[chave] }}</span>
-            {% if certo %}<span class="selo acerto">Acertou · +{{ jogo.pontos | numero }} cada</span>
+            {% if certo %}<span class="selo acerto">Acertou · +{{ jogo.pontos | numero(casas) }} cada</span>
             {% elif finalizado %}<span class="selo erro">Errou</span>{% endif %}
           </div>
           <div class="linha-qtd">
@@ -60,7 +62,7 @@
         </div>
         <div class="pessoas">
           {% for p in lista %}
-          <a class="pessoa-av" href="/jogador/{{ p.user_id }}">{{ avatar(p.membro, 'av-palpite') }}<span>{{ p.membro.nome }}</span></a>
+          <a class="pessoa-av" href="{{ pre }}/jogador/{{ p.user_id }}">{{ avatar(p.membro, 'av-palpite') }}<span>{{ p.membro.nome }}</span></a>
           {% else %}
           <p class="ninguem">Ninguém</p>
           {% endfor %}

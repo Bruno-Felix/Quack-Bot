@@ -3,6 +3,6 @@
 {% block conteudo %}
   <div class="card vazio">
     <h1>🦆 {{ mensagem }}</h1>
-    <p><a href="/">Voltar para o ranking</a></p>
+    <p><a href="{{ '/copa' if campeonato == 'copa' else '/' }}">Voltar para o ranking</a></p>
   </div>
 {% endblock %}

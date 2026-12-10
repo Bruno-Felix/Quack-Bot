@@ -4,16 +4,20 @@ paths:
     - 'src/site/**'
     - 'src/quack_bet/quack_banco.py'
     - 'src/quack_tierlist/projecao.py'
+    - 'src/quack_bet_copa/quack_copa_banco.py'
+    - 'static/quack_bet/classificacao_grupos_copa.json'
     - 'squarecloud.config'
 ---
 
 # Site do Quack Bet
 
 **Arquivo:** `commands/site.py` — Cog `Site`
-**Lógica/dados:** `src/site/rotas.py`, `src/site/consultas.py`, `src/site/consultas_projecao.py`, `src/site/protecao.py`, `src/site/templates/*.html` · bancos `quack_bet.db` e `quack_tierlist.db` (somente leitura)
+**Lógica/dados:** `src/site/rotas.py`, `src/site/consultas.py`, `src/site/consultas_copa.py`, `src/site/consultas_projecao.py`, `src/site/protecao.py`, `src/site/templates/*.html` · bancos `quack_bet.db`, `quack_bet_copa.db` e `quack_tierlist.db` (somente leitura)
 **Variáveis:** `SITE_PORT` (padrão `80`), `SITE_CACHE_SECONDS` (padrão `60`), `SITE_LIMITE_POR_MINUTO` (padrão `60`)
 
-Site de visualização dos dados do Quack Bet (Brasileirão), servido **dentro do processo do bot** com `aiohttp.web`. Não tem login: o link é aberto, mas não é divulgado.
+Site de visualização dos dados do Quack Bet (Brasileirão e Copa do Mundo 2026), servido **dentro do processo do bot** com `aiohttp.web`. Não tem login: o link é aberto, mas não é divulgado.
+
+**Seletor de campeonato:** um `<select>` no header, ao lado da marca, leva para `/` (Brasileirão) ou `/copa` (Copa do Mundo 2026). O menu muda com o campeonato: Brasileirão tem Ranking · Jogos · Projeção; Copa tem Ranking · Jogos. As páginas da Copa passam `campeonato = "copa"` e `prefixo = "/copa"` para o template; sem isso, o `base.html` assume Brasileirão.
 
 ## Inicialização
 
@@ -64,7 +68,26 @@ Com cache, um resultado registrado ou um palpite fechado pode demorar até `SITE
 | `/projecao` | Tierlist do servidor (5 faixas coloridas com escudo, nome e média de cada clube) e tabela dos 20 clubes, ordenável como a do ranking (começa por Pts): posição real, tier, jogos, pontos, aproveitamento, projetado até agora, diferença, projeção final, posição projetada, simulação final e posição simulada. As posições projetada e simulada têm seta de quantas posições o time ganharia (↑) ou perderia (↓). Sem tierlist fechada, as colunas de projeção mostram `-`. Card "Como funciona" com as regras |
 | `/projecao/{clube_id}` | Seletor de equipe, cards (realizado com V/E/D e aproveitamento, projetado até agora com diferença, projeção final, simulação final, jogos disputados), link "ver tabela", gráfico, seção "Leituras" (um card por frase automática, no mesmo estilo dos cards do topo; ver [quack_tierlist.md](quack_tierlist.md#site)) e lista de jogos (data ou "a definir", rodada, adversário com C/F, tiers, placar, previsto e realizado como selos Vitória/Empate/Derrota; previsto com a cor do resultado (vitória verde, empate cinza, derrota vermelho); realizado em amarelo (`selo destaque`) quando bate com o previsto e cinza quando não bate; jogos futuros em cinza e com realizado `-`) |
 
-Jogo, jogador ou time inexistente → página `erro.html` com status 404.
+Jogo, jogador ou time inexistente → página `erro.html` com status 404 (o link "Voltar" leva ao ranking do campeonato da página).
+
+### Páginas da Copa
+
+| Rota | Conteúdo |
+|---|---|
+| `/copa?aba=palpites\|grupos` | Duas abas (padrão `palpites`; valor inválido → `palpites`). **Palpites por jogo:** gráfico de evolução dos pontos do top 10 e tabela ordenável (#, jogador, pontos, acertos, palpites, taxa de acerto, participação), ordenada por pontos e depois acertos. **Aposta dos grupos:** ranking das apostas finalizadas (total, líderes x/4, classificados x/8, lanternas x/4) e tabela com as escolhas de cada jogador, com os acertos em verde. Sem `classificacao_grupos_copa.json` → aviso |
+| `/copa/jogos?fase=&selecao=&status=` | Jogos (mais recentes primeiro) com data, fase, confronto com bandeira, resultado, contagem 1/E/2 e pontos pagos. Filtros por fase (Grupo A–L, 16 avos, oitavas, quartas, semi, final), seleção e status; valor inválido é ignorado |
+| `/copa/jogo/{partida_id}` | Mesmo template do Brasileirão (`jogo.html`), com a fase no subtítulo e pontos inteiros. Palpites abertos são lidos das reações no Discord, como no Brasileirão |
+| `/copa/jogador/{user_id}` | Mesmo template do Brasileirão (`jogador.html`), sem o card "Maior zebra" (pontos fixos por fase) e com as seleções em que mais aposta |
+
+#### Dados da Copa (`consultas_copa.py`)
+
+- Lê `file:quack_bet_copa.db?mode=ro`. Seleções mostram a bandeira em emoji (`selecoes.bandeira`) no lugar do escudo; o macro `escudo` aceita os dois.
+- A data do banco (`dd/mm/YYYY` + `HH:MM`) é convertida para `YYYY-MM-DD HH:MM:SS`, para ordenar e reaproveitar os filtros `data`/`dia`.
+- **Jogos ocultos:** status 0 sem `message_id` (nunca postados). Remove as cópias das oitavas (IDs 105–110) criadas por uma recarga do JSON; eles também dão 404 na página do jogo.
+- **Pontos por acerto** (`PONTOS_POR_RODADA`): 1 nas rodadas 1–3 (grupos), 2 nas rodadas 4–5 (16 avos e oitavas), 3 nas rodadas 6–8 (quartas, semi, final e 3º lugar). Não estão no banco nem no código atual do bot (que soma +3); é a tabela que bate com `usuarios.pontos` de todos os jogadores. Usada nos pontos pagos, no histórico do jogador e no gráfico.
+- O total do ranking é `usuarios.pontos` (oficial). Acertos, palpites e participação são calculados a partir de `palpites` (a Copa não tem a coluna `acertos`).
+- A fase `final` tem dois jogos: o mais cedo é rotulado "Disputa de 3º lugar".
+- A aposta dos grupos usa a mesma regra de `quack_copa_banco.get_ranking_acertos_apostas_copa` (interseção com `primeiros_colocados`, `classificados` e `ultimos_colocados` do JSON), lendo o banco em modo somente leitura. O JSON é lido pelo caminho absoluto a partir da raiz do projeto.
 
 O gráfico da projeção (Chart.js) tem no eixo os jogos disputados por data e depois os que faltam, rotulados `Adversário (C|F)`. Linhas: realizado (verde, pontos coloridos pela diferença: verde positiva, vermelho negativa, amarelo zero), projetado (rosa), projeção final (azul tracejada) e simulação final (cinza tracejada), as duas tracejadas partindo do último realizado. Um plugin próprio escreve a diferença acumulada (realizado − projetado) em cada ponto. A tooltip mostra o resultado previsto pela regra e o realizado naquele jogo (Vitória/Empate/Derrota, pontos e placar; vem de `grafico.detalhes`), os valores acumulados de cada linha e a diferença.
 
@@ -72,7 +95,7 @@ O script de ordenação das tabelas fica em `templates/_ordenavel.html`, incluí
 
 ### API (JSON)
 
-`/api/ranking?tipo=` (padrão `acertos`; inclui `total_jogos` e `lideranca`), `/api/jogador/{user_id}`, `/api/jogos?status=&clube=`, `/api/jogo/{partida_id}`, `/api/projecao` (tierlist e tabela, sem os jogos), `/api/projecao/{clube_id}` (clube com jogos, séries do gráfico e `leituras`, com o texto em HTML): os mesmos dados das páginas. Inexistente → `{"erro": ...}` com 404.
+`/api/ranking?tipo=` (padrão `acertos`; inclui `total_jogos` e `lideranca`), `/api/jogador/{user_id}`, `/api/jogos?status=&clube=`, `/api/jogo/{partida_id}`, `/api/copa/ranking` (as duas abas: `ranking`, `grafico` e `aposta_grupos`), `/api/copa/jogos?fase=&selecao=&status=`, `/api/copa/jogo/{partida_id}`, `/api/copa/jogador/{user_id}`, `/api/projecao` (tierlist e tabela, sem os jogos), `/api/projecao/{clube_id}` (clube com jogos, séries do gráfico e `leituras`, com o texto em HTML): os mesmos dados das páginas. Inexistente → `{"erro": ...}` com 404.
 
 ### Métricas do ranking
 
@@ -115,7 +138,7 @@ Card abaixo do gráfico no ranking, seguindo o seletor Acertos/Pontos. `consulta
 5. **Sem login:** qualquer pessoa com o link vê nomes, avatares e palpites.
 6. **`on_ready` repetido:** numa reconexão, `load_commands` tenta recarregar as extensões e falha no primeiro Cog já carregado (erro impresso). O servidor não sobe duas vezes.
 7. **IP atrás do proxy:** o limite assume que o proxy da Square Cloud adiciona o IP do cliente ao `X-Forwarded-For`. Se ele não enviar o cabeçalho, todos os visitantes compartilham o IP do proxy e o limite passa a valer para o site inteiro (60 acessos/min no total). Sem proxy, um cliente pode forjar o cabeçalho e escapar do limite. Conferir depois do deploy; `SITE_LIMITE_POR_MINUTO=0` desliga o limite.
-8. Só cobre o Quack Bet e a projeção do Brasileirão; a Copa (`quack_bet_copa.db`) não está no site.
+8. **Pontos da Copa fora do banco:** a tabela `PONTOS_POR_RODADA` de `consultas_copa.py` foi deduzida dos pontos salvos. Se o bot voltar a pontuar a Copa com outro valor, o gráfico e os pontos pagos por jogo deixam de bater com o total oficial.
 11. **Cache da projeção:** uma única entrada (`("projecao",)`) com todos os clubes e gráficos. Banco ausente não é guardado em cache, então cada acesso tenta abrir o banco de novo (consulta barata).
 9. **Palpites abertos e o Discord:** a leitura das reações fica no cache da página, então cada jogo aberto gera no máximo uma leitura no Discord por `SITE_CACHE_SECONDS`. Com `SITE_CACHE_SECONDS=0`, cada acesso consulta o Discord. Uma falha de leitura também fica no cache até expirar. Na lista `/jogos`, as colunas 1/E/2 dos jogos abertos continuam 0 (não consultam o Discord).
 10. **Canal da leitura:** usa `ESPORTES_CHANNEL_ID`, enquanto o fechamento (`processar_palpites`) usa o canal fixo `1374763664305029212`. Os dois precisam ser o mesmo canal.

@@ -6,16 +6,17 @@
   {%- endif -%}
 {%- endmacro %}
 
-{% macro pessoa(user_id, membro) -%}
-  <a class="pessoa" href="/jogador/{{ user_id }}">{{ avatar(membro) }}<span>{{ membro.nome }}</span></a>
+{% macro pessoa(user_id, membro, prefixo='') -%}
+  <a class="pessoa" href="{{ prefixo }}/jogador/{{ user_id }}">{{ avatar(membro) }}<span>{{ membro.nome }}</span></a>
 {%- endmacro %}
 
 {% macro escudo(clube) -%}
-  {%- if clube.escudo -%}<img class="escudo" src="{{ clube.escudo }}" alt="" loading="lazy">{%- endif -%}
+  {%- if clube.escudo -%}<img class="escudo" src="{{ clube.escudo }}" alt="" loading="lazy">
+  {%- elif clube.bandeira -%}<span class="bandeira" aria-hidden="true">{{ clube.bandeira }}</span>{%- endif -%}
 {%- endmacro %}
 
 {% macro confronto(jogo) -%}
-  <a class="confronto" href="/jogo/{{ jogo.partida_id }}">
+  <a class="confronto" href="{{ jogo.url or '/jogo/' ~ jogo.partida_id }}">
     {{ escudo(jogo.casa) }}<span>{{ jogo.casa.nome }} x {{ jogo.visitante.nome }}</span>{{ escudo(jogo.visitante) }}
   </a>
 {%- endmacro %}

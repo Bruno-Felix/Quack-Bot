@@ -33,7 +33,7 @@ Os arquivos estão em `.claude/rules/`. Cada um tem um frontmatter `paths:` com 
 | [message.md](message.md) | Reações automáticas por palavra-chave | listener `on_message` |
 | [social_links.md](social_links.md) | Correção de links de redes sociais | listener `on_message` + botões |
 | [quack_tierlist.md](quack_tierlist.md) | Tierlist dos times e projeção de pontos do Brasileirão | `/tierlist_votar`, `/tierlist`, `/tierlist_abrir`, `/tierlist_fechar`, `/tierlist_sincronizar` + sincronização automática |
-| [site.md](site.md) | Site de visualização do Quack Bet (Brasileirão) | servidor web `aiohttp` no processo do bot |
+| [site.md](site.md) | Site de visualização do Quack Bet (Brasileirão e Copa do Mundo) | servidor web `aiohttp` no processo do bot |
 
 ## Visão rápida
 

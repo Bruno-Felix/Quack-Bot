@@ -1,0 +1,72 @@
+{% extends "base.html" %}
+{% from "_macros.html" import confronto, resultado %}
+{% block titulo %}Jogos da Copa · Quack Bet{% endblock %}
+
+{% block conteudo %}
+  <h1>Jogos da Copa</h1>
+  <p class="sub">Copa do Mundo 2026 · {{ jogos | length }} jogos</p>
+
+  <form class="card filtros" method="get" action="/copa/jogos">
+    <label>Fase
+      <select name="fase">
+        <option value="">Todas</option>
+        {% for valor, nome in fases %}
+          <option value="{{ valor }}" {{ 'selected' if filtro_fase == valor }}>{{ nome }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Seleção
+      <select name="selecao">
+        <option value="">Todas</option>
+        {% for selecao in selecoes %}
+          <option value="{{ selecao.id }}" {{ 'selected' if filtro_selecao == selecao.id }}>{{ selecao.bandeira }} {{ selecao.nome }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Status
+      <select name="status">
+        <option value="">Todos</option>
+        {% for valor, nome in status_nomes.items() %}
+          <option value="{{ valor }}" {{ 'selected' if filtro_status == valor }}>{{ nome }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">Filtrar</button>
+  </form>
+
+  <div class="card">
+    <div class="tabela-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Data</th>
+            <th>Fase</th>
+            <th>Jogo</th>
+            <th>Resultado</th>
+            <th class="num">1</th>
+            <th class="num">E</th>
+            <th class="num">2</th>
+            <th class="num">Pontos pagos</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for jogo in jogos %}
+          <tr>
+            <td>{{ jogo.partida_data | data }}</td>
+            <td>{{ jogo.fase_nome }}</td>
+            <td>{{ confronto(jogo) }}</td>
+            <td>{{ resultado(jogo) }}</td>
+            <td class="num">{{ jogo.palpites['1'] }}</td>
+            <td class="num">{{ jogo.palpites['E'] }}</td>
+            <td class="num">{{ jogo.palpites['2'] }}</td>
+            <td class="num">{{ jogo.pontos if jogo.status == 3 else '-' }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="8" class="vazio">📭 Nenhum jogo encontrado com esse filtro.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p class="sub">Pontos por acerto: 1 na fase de grupos, 2 nos 16 avos e oitavas, 3 das quartas em diante.</p>
+{% endblock %}

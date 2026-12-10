@@ -1,0 +1,187 @@
+{% extends "base.html" %}
+{% from "_macros.html" import pessoa, escudo %}
+{% block titulo %}Ranking da Copa · Quack Bet{% endblock %}
+
+{% block conteudo %}
+  {% set por_palpites = aba == 'palpites' %}
+  <h1>Ranking da Copa</h1>
+
+  <div class="seletor" role="group" aria-label="Tipo de ranking">
+    <a href="/copa" class="{{ 'ativo' if por_palpites }}" {{ 'aria-current="page"' | safe if por_palpites }}>Palpites por jogo</a>
+    <a href="/copa?aba=grupos" class="{{ 'ativo' if not por_palpites }}" {{ 'aria-current="page"' | safe if not por_palpites }}>Aposta dos grupos</a>
+  </div>
+
+  {% if por_palpites %}
+  <p class="sub">Copa do Mundo 2026 · {{ ranking | length }} jogadores · {{ total_jogos }} jogos finalizados</p>
+
+  {% if grafico.dias %}
+  <div class="card">
+    <h2>Evolução dos pontos · top {{ grafico.series | length }}</h2>
+    <div class="grafico"><canvas id="evolucao"></canvas></div>
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <div class="tabela-wrap">
+      {% set coluna_inicial = 2 %}
+      {% set colunas = [
+        ('#', 'posicao', ''),
+        ('Jogador', 'texto', ''),
+        ('Pontos', 'num', 'num'),
+        ('Acertos', 'num', 'num'),
+        ('Palpites', 'num', 'num'),
+        ('Taxa de acerto', 'num', 'num'),
+        ('Participação', 'num', 'num'),
+      ] %}
+      <table class="ordenavel">
+        <thead>
+          <tr>
+            {% for rotulo, tipo_coluna, classe in colunas %}
+            <th class="{{ classe }} {{ 'ordem' if loop.index0 == coluna_inicial }}" data-tipo="{{ tipo_coluna }}"
+                tabindex="0" aria-sort="{{ 'descending' if loop.index0 == coluna_inicial else 'none' }}">{{ rotulo }}<span class="seta">{{ ' ↓' if loop.index0 == coluna_inicial else ' ↕' }}</span></th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for linha in ranking %}
+          <tr>
+            <td data-valor="{{ linha.posicao }}">{{ {1: '👑', 2: '🥈', 3: '🥉'}.get(linha.posicao, linha.posicao) }}</td>
+            <td data-valor="{{ linha.membro.nome }}">{{ pessoa(linha.user_id, linha.membro, '/copa') }}</td>
+            <td class="num" data-valor="{{ linha.pontos }}"><strong>{{ linha.pontos }}</strong></td>
+            <td class="num" data-valor="{{ linha.acertos }}">{{ linha.acertos }}</td>
+            <td class="num" data-valor="{{ linha.palpites }}">{{ linha.palpites }}</td>
+            <td class="num" data-valor="{{ linha.taxa_acerto }}">{{ linha.taxa_acerto | porcentagem(1) }}</td>
+            <td class="num" data-valor="{{ linha.participacao }}">{{ linha.participacao | porcentagem(1) }}</td>
+          </tr>
+          {% else %}
+          <tr><td colspan="7" class="vazio">🦆 Ainda não há jogadores.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  <p class="sub">Clique no nome de uma coluna para ordenar. Pontos por acerto: 1 na fase de grupos, 2 nos 16 avos e oitavas, 3 das quartas em diante. Taxa de acerto considera só jogos finalizados. Participação é a fração dos jogos com palpites encerrados em que o jogador palpitou.</p>
+
+  {% else %}
+  {% set A = aposta_grupos %}
+  {% if not A %}
+  <div class="card"><p class="vazio">🦆 A classificação final dos grupos ainda não está disponível.</p></div>
+  {% else %}
+  <p class="sub">Copa do Mundo 2026 · {{ A.ranking | length }} apostas finalizadas{% if A.nao_finalizadas %} · {{ A.nao_finalizadas }} não {{ 'finalizada' if A.nao_finalizadas == 1 else 'finalizadas' }} (fora do ranking){% endif %}</p>
+
+  {% macro escolhas(categoria) -%}
+    {%- for s in categoria.escolhas -%}
+      <span class="chip-periodo {{ 'acertou' if s.acertou }}" title="{{ s.nome }}{{ ' · acertou' if s.acertou else '' }}">{{ escudo(s) }} {{ s.nome }}</span>
+    {%- endfor -%}
+  {%- endmacro %}
+
+  <div class="card">
+    <div class="tabela-wrap">
+      {% set colunas = [
+        ('#', 'posicao', ''),
+        ('Jogador', 'texto', ''),
+        ('Total', 'num', 'num'),
+        ('Líderes', 'num', 'num'),
+        ('Classificados', 'num', 'num'),
+        ('Lanternas', 'num', 'num'),
+      ] %}
+      <table class="ordenavel">
+        <thead>
+          <tr>
+            {% for rotulo, tipo_coluna, classe in colunas %}
+            <th class="{{ classe }} {{ 'ordem' if loop.index0 == 2 }}" data-tipo="{{ tipo_coluna }}"
+                tabindex="0" aria-sort="{{ 'descending' if loop.index0 == 2 else 'none' }}">{{ rotulo }}<span class="seta">{{ ' ↓' if loop.index0 == 2 else ' ↕' }}</span></th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for linha in A.ranking %}
+          <tr>
+            <td data-valor="{{ linha.posicao }}">{{ {1: '👑', 2: '🥈', 3: '🥉'}.get(linha.posicao, linha.posicao) }}</td>
+            <td data-valor="{{ linha.membro.nome }}">{{ pessoa(linha.user_id, linha.membro, '/copa') }}</td>
+            <td class="num" data-valor="{{ linha.total }}"><strong>{{ linha.total }}</strong></td>
+            {% for categoria in ['lideres', 'classificados', 'lanternas'] %}
+            {% set c = linha.categorias[categoria] %}
+            <td class="num" data-valor="{{ c.acertos }}">{{ c.acertos }}/{{ A.limites[categoria] }}</td>
+            {% endfor %}
+          </tr>
+          {% else %}
+          <tr><td colspan="6" class="vazio">🦆 Ninguém finalizou a aposta dos grupos.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  {% if A.ranking %}
+  <div class="card">
+    <h2>Apostas de cada jogador</h2>
+    <div class="tabela-wrap">
+      <table>
+        <thead>
+          <tr><th>Jogador</th><th>Líderes</th><th>Classificados</th><th>Lanternas</th></tr>
+        </thead>
+        <tbody>
+          {% for linha in A.ranking %}
+          <tr>
+            <td>{{ pessoa(linha.user_id, linha.membro, '/copa') }}</td>
+            <td class="periodos">{{ escolhas(linha.categorias.lideres) }}</td>
+            <td class="periodos">{{ escolhas(linha.categorias.classificados) }}</td>
+            <td class="periodos">{{ escolhas(linha.categorias.lanternas) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="sub nota-rodape">Seleções em verde foram acertos.</p>
+  </div>
+  {% endif %}
+  <p class="sub">Líderes: 1º colocado do grupo. Classificados: avançou para os 16 avos em qualquer posição (inclui os 8 melhores terceiros). Lanternas: último do grupo. Só entram apostas finalizadas.</p>
+  {% endif %}
+  {% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if aba == 'palpites' or aposta_grupos %}
+{% include "_ordenavel.html" %}
+{% endif %}
+{% if aba == 'palpites' and grafico.dias %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+  const grafico = {{ grafico | tojson }};
+  const cores = ["#e8a400", "#2f6fdb", "#d9662b", "#1f8a4c", "#9b4dd6", "#c23b3b", "#1aa3a3", "#d6408f", "#6b8e23", "#7a7f8a"];
+  const estilo = getComputedStyle(document.documentElement);
+  const corTexto = estilo.getPropertyValue("--suave").trim();
+  const corGrade = estilo.getPropertyValue("--borda").trim();
+
+  new Chart(document.getElementById("evolucao"), {
+    type: "line",
+    data: {
+      labels: grafico.dias,
+      datasets: grafico.series.map((serie, i) => ({
+        label: serie.nome,
+        data: serie.pontos,
+        borderColor: cores[i % cores.length],
+        backgroundColor: cores[i % cores.length],
+        borderWidth: 2,
+        pointRadius: 0,
+        pointHoverRadius: 4,
+        tension: 0.2,
+      })),
+    },
+    options: {
+      maintainAspectRatio: false,
+      interaction: { mode: "index", intersect: false },
+      scales: {
+        x: { ticks: { color: corTexto, maxTicksLimit: 10 }, grid: { color: corGrade } },
+        y: { ticks: { color: corTexto }, grid: { color: corGrade }, beginAtZero: true },
+      },
+      plugins: {
+        legend: { position: "bottom", labels: { color: corTexto, boxWidth: 12 } },
+        tooltip: { itemSort: (a, b) => b.parsed.y - a.parsed.y },
+      },
+    },
+  });
+</script>
+{% endif %}
+{% endblock %}

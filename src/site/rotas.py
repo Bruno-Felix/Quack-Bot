@@ -8,7 +8,7 @@ import jinja2
 from aiohttp import web
 
 from src.quack_bet import quack_banco
-from src.site import consultas, consultas_projecao
+from src.site import consultas, consultas_copa, consultas_projecao
 from src.site.protecao import Cache, criar_limitador
 
 TEMPLATES_PATH = Path(__file__).parent / "templates"
@@ -68,6 +68,14 @@ def criar_app(bot):
         web.get("/projecao/{clube_id}", pagina_projecao_clube),
         web.get("/api/projecao", api_projecao),
         web.get("/api/projecao/{clube_id}", api_projecao_clube),
+        web.get("/copa", pagina_copa_ranking),
+        web.get("/copa/jogos", pagina_copa_jogos),
+        web.get("/copa/jogo/{partida_id}", pagina_copa_jogo),
+        web.get("/copa/jogador/{user_id}", pagina_copa_jogador),
+        web.get("/api/copa/ranking", api_copa_ranking),
+        web.get("/api/copa/jogos", api_copa_jogos),
+        web.get("/api/copa/jogo/{partida_id}", api_copa_jogo),
+        web.get("/api/copa/jogador/{user_id}", api_copa_jogador),
     ])
 
     return app
@@ -104,9 +112,9 @@ def parse_int(valor):
         return None
 
 
-def nao_encontrado(request, mensagem):
+def nao_encontrado(request, mensagem, campeonato="brasileirao"):
     return aiohttp_jinja2.render_template(
-        "erro.html", request, {"mensagem": mensagem}, status=404
+        "erro.html", request, {"mensagem": mensagem, "campeonato": campeonato}, status=404
     )
 
 
@@ -423,3 +431,184 @@ async def api_projecao_clube(request):
         return web.json_response({"erro": "Time não encontrado."}, status=404)
 
     return web.json_response(clube)
+
+
+# ----------------------------------------------------------------------------------
+# Copa do Mundo
+# Mesmas proteções do Brasileirão: consultas em outra thread, cache por página e
+# filtros validados. As chaves de cache começam com "copa".
+
+COPA = {"campeonato": "copa", "prefixo": "/copa"}
+ABAS_RANKING_COPA = ("palpites", "grupos")
+
+
+async def dados_copa_ranking(request):
+    async def produzir():
+        bot = request.app["bot"]
+        ranking, total_jogos = await asyncio.to_thread(consultas_copa.get_ranking)
+        ranking = com_membros(bot, ranking)
+
+        top = [linha["user_id"] for linha in ranking[:TOP_EVOLUCAO]]
+        evolucao = await asyncio.to_thread(consultas_copa.get_evolucao, top)
+        grafico = {
+            "dias": [formatar_dia(dia) for dia in evolucao["dias"]],
+            "series": [
+                {"nome": linha["membro"]["nome"], "pontos": evolucao["series"][linha["user_id"]]}
+                for linha in ranking[:TOP_EVOLUCAO]
+            ],
+        }
+
+        aposta = await asyncio.to_thread(consultas_copa.get_ranking_aposta_grupos)
+        if aposta:
+            com_membros(bot, aposta["ranking"])
+
+        return {
+            "ranking": ranking,
+            "total_jogos": total_jogos,
+            "grafico": grafico,
+            "aposta_grupos": aposta,
+        }
+
+    return await request.app["cache"].obter(("copa", "ranking"), produzir)
+
+
+async def dados_copa_filtros(request):
+    return await request.app["cache"].obter(
+        ("copa", "filtros"), lambda: asyncio.to_thread(consultas_copa.listar_filtros)
+    )
+
+
+async def dados_copa_jogos(request):
+    status = parse_int(request.query.get("status"))
+    if status not in consultas.STATUS_NOMES:
+        status = None
+
+    filtros = await dados_copa_filtros(request)
+
+    # Só aceita fases e seleções que existem nos jogos.
+    fase = request.query.get("fase") or None
+    if fase not in {f for f, _ in filtros["fases"]}:
+        fase = None
+
+    selecao = request.query.get("selecao") or None
+    if selecao not in {s["id"] for s in filtros["selecoes"]}:
+        selecao = None
+
+    jogos = await request.app["cache"].obter(
+        ("copa", "jogos", status, fase, selecao),
+        lambda: asyncio.to_thread(consultas_copa.listar_jogos, status, fase, selecao),
+    )
+
+    return {
+        "jogos": jogos,
+        "fases": filtros["fases"],
+        "selecoes": filtros["selecoes"],
+        "status_nomes": consultas.STATUS_NOMES,
+        "filtro_status": status,
+        "filtro_fase": fase,
+        "filtro_selecao": selecao,
+    }
+
+
+async def dados_copa_jogo(request):
+    partida_id = parse_int(request.match_info["partida_id"])
+    if partida_id is None:
+        return None
+
+    async def produzir():
+        jogo = await asyncio.to_thread(consultas_copa.get_jogo, partida_id)
+        if not jogo:
+            return None
+
+        message_id = jogo.pop("message_id")
+        jogo["palpites_abertos"] = jogo["status"] in (0, 1) and bool(message_id)
+        jogo["erro_leitura"] = False
+
+        if jogo["palpites_abertos"]:
+            await preencher_palpites_abertos(request.app["bot"], jogo, message_id)
+
+        com_membros(request.app["bot"], jogo["lista_palpites"])
+        return jogo
+
+    return await request.app["cache"].obter(("copa", "jogo", partida_id), produzir)
+
+
+async def dados_copa_jogador(request):
+    user_id = request.match_info["user_id"]
+    if not user_id.isdigit():
+        return None
+
+    async def produzir():
+        jogador = await asyncio.to_thread(consultas_copa.get_jogador, user_id)
+        if jogador:
+            jogador["membro"] = get_membro(request.app["bot"], user_id)
+        return jogador
+
+    return await request.app["cache"].obter(("copa", "jogador", user_id), produzir)
+
+
+async def pagina_copa_ranking(request):
+    dados = await dados_copa_ranking(request)
+    aba = request.query.get("aba")
+    if aba not in ABAS_RANKING_COPA:
+        aba = "palpites"
+
+    return aiohttp_jinja2.render_template(
+        "copa_ranking.html", request, {**dados, **COPA, "aba": aba, "pagina": "ranking"}
+    )
+
+
+async def pagina_copa_jogos(request):
+    dados = await dados_copa_jogos(request)
+    return aiohttp_jinja2.render_template(
+        "copa_jogos.html", request, {**dados, **COPA, "pagina": "jogos"}
+    )
+
+
+async def pagina_copa_jogo(request):
+    jogo = await dados_copa_jogo(request)
+
+    if not jogo:
+        return nao_encontrado(request, "Jogo não encontrado.", "copa")
+
+    return aiohttp_jinja2.render_template(
+        "jogo.html", request, {"jogo": jogo, **COPA, "pagina": "jogos"}
+    )
+
+
+async def pagina_copa_jogador(request):
+    jogador = await dados_copa_jogador(request)
+
+    if not jogador:
+        return nao_encontrado(request, "Jogador não encontrado.", "copa")
+
+    return aiohttp_jinja2.render_template(
+        "jogador.html", request, {"jogador": jogador, **COPA, "pagina": "ranking"}
+    )
+
+
+async def api_copa_ranking(request):
+    return web.json_response(await dados_copa_ranking(request))
+
+
+async def api_copa_jogos(request):
+    dados = await dados_copa_jogos(request)
+    return web.json_response({"jogos": dados["jogos"]})
+
+
+async def api_copa_jogo(request):
+    jogo = await dados_copa_jogo(request)
+
+    if not jogo:
+        return web.json_response({"erro": "Jogo não encontrado."}, status=404)
+
+    return web.json_response(jogo)
+
+
+async def api_copa_jogador(request):
+    jogador = await dados_copa_jogador(request)
+
+    if not jogador:
+        return web.json_response({"erro": "Jogador não encontrado."}, status=404)
+
+    return web.json_response(jogador)
