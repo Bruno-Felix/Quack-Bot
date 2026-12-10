@@ -30,6 +30,7 @@ O `__init__` de vários Cogs executa trabalho na carga:
 | Cog | Efeito no `__init__` |
 |---|---|
 | `QuackBet` | `setup_quack_bet_database()` — cria tabelas em `quack_bet.db` |
+| `QuackTierlist` | `setup_tierlist_database()` — cria tabelas em `quack_tierlist.db` |
 | `QuackBetCopa` | cria tabelas em `quack_bet_copa.db`, popula `selecoes` e `jogos` a partir de JSON |
 | `Guess` | cria tabela em `game_guess.db`; sorteia o idol do dia e **zera as tentativas de todos** |
 | `AniversarioAlerta` / `AniversarioBobeira` | cria tabela em `aniversario_bobo.db`; inicia `tasks.loop` diário |
@@ -48,6 +49,7 @@ Os Cogs são obtidos uma única vez com `bot.get_cog("<NomeDaClasse>")` no iníc
 | a cada hora, `:00` e `:30` | `QuackBetApostas.fechar_palpites()` | [quack_bet_aposta.md](quack_bet_aposta.md) |
 | a cada hora, `:00` e `:30` | `QuackBetCopa.fechar_palpites_copa()` | [quack_bet_copa.md](quack_bet_copa.md) |
 | a cada hora, `:00` | `QuackBetApostas.postar_jogos()` | [quack_bet_aposta.md](quack_bet_aposta.md) |
+| a cada hora, `:15` | `QuackTierlist.sincronizar_partidas()` | [quack_tierlist.md](quack_tierlist.md) |
 
 Outras rotinas periódicas fora do `schedule.py`:
 
@@ -66,6 +68,7 @@ SQLite, um arquivo por feature, criado no **diretório de trabalho** (caminho re
 | `quack_bet_copa.db` | `usuarios`, `selecoes`, `jogos`, `palpites`, `apostas_copa` | Quack Bet Copa |
 | `game_guess.db` | `users` | Guess de idol |
 | `aniversario_bobo.db` | `aniversario_bobo` | Aniversários |
+| `quack_tierlist.db` | `partidas`, `votacoes`, `votos`, `tierlists` | Tierlist e projeção ([quack_tierlist.md](quack_tierlist.md)) |
 
 Padrão de acesso em todas as features:
 

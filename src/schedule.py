@@ -10,6 +10,7 @@ async def scheduler_tasks(bot):
     cartola_cog = bot.get_cog("Cartola")
     quack_bet_aposta_cog = bot.get_cog("QuackBetApostas")
     quack_bet_copa_cog = bot.get_cog("QuackBetCopa")
+    quack_tierlist_cog = bot.get_cog("QuackTierlist")
 
     schedule.every().hour.at(":00").do(lambda: asyncio.create_task(cartola_cog.call_rodada_cartola()))
 
@@ -24,6 +25,8 @@ async def scheduler_tasks(bot):
 
     schedule.every().hour.at(":00").do(lambda: asyncio.create_task(quack_bet_copa_cog.fechar_palpites_copa()))
     schedule.every().hour.at(":30").do(lambda: asyncio.create_task(quack_bet_copa_cog.fechar_palpites_copa()))
+
+    schedule.every().hour.at(":15").do(lambda: asyncio.create_task(quack_tierlist_cog.sincronizar_partidas()))
 
     while True:
         schedule.run_pending()
