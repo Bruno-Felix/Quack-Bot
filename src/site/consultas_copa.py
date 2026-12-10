@@ -388,12 +388,14 @@ def get_ranking_aposta_grupos():
             total += acertos
             linha["categorias"][categoria] = {
                 "acertos": acertos,
+                "completa": acertos == LIMITES_APOSTA[categoria],
                 "escolhas": [
                     {**montar_selecao(selecoes, s), "acertou": s in reais[categoria]}
                     for s in escolhidas
                 ],
             }
         linha["total"] = total
+        linha["cravou"] = total == sum(LIMITES_APOSTA.values())
         linhas.append(linha)
 
     linhas.sort(key=lambda l: (-l["total"], l["user_id"]))
@@ -403,5 +405,6 @@ def get_ranking_aposta_grupos():
     return {
         "ranking": linhas,
         "limites": LIMITES_APOSTA,
+        "total_escolhas": sum(LIMITES_APOSTA.values()),
         "nao_finalizadas": sum(1 for row in apostas if not row["finalizada"]),
     }

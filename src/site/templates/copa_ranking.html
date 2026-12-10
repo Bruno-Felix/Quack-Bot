@@ -75,6 +75,19 @@
     {%- endfor -%}
   {%- endmacro %}
 
+  {% set cravaram = A.ranking | selectattr('cravou') | list %}
+  {% if cravaram %}
+  <div class="card cravou-card">
+    <div class="card-topo">
+      <h2>🎯 {{ 'Cravou tudo' if cravaram | length == 1 else 'Cravaram tudo' }}</h2>
+      <span class="nota">{{ A.total_escolhas }} de {{ A.total_escolhas }} escolhas certas</span>
+    </div>
+    <div class="cravaram">
+      {% for linha in cravaram %}{{ pessoa(linha.user_id, linha.membro, '/copa') }}{% endfor %}
+    </div>
+  </div>
+  {% endif %}
+
   <div class="card">
     <div class="tabela-wrap">
       {% set colunas = [
@@ -96,13 +109,18 @@
         </thead>
         <tbody>
           {% for linha in A.ranking %}
-          <tr>
+          <tr class="{{ 'cravou' if linha.cravou }}">
             <td data-valor="{{ linha.posicao }}">{{ {1: '👑', 2: '🥈', 3: '🥉'}.get(linha.posicao, linha.posicao) }}</td>
-            <td data-valor="{{ linha.membro.nome }}">{{ pessoa(linha.user_id, linha.membro, '/copa') }}</td>
+            <td data-valor="{{ linha.membro.nome }}">
+              <div class="jogador-lider">
+                {{ pessoa(linha.user_id, linha.membro, '/copa') }}
+                {% if linha.cravou %}<span class="selo destaque">🎯 Cravou</span>{% endif %}
+              </div>
+            </td>
             <td class="num" data-valor="{{ linha.total }}"><strong>{{ linha.total }}</strong></td>
             {% for categoria in ['lideres', 'classificados', 'lanternas'] %}
             {% set c = linha.categorias[categoria] %}
-            <td class="num" data-valor="{{ c.acertos }}">{{ c.acertos }}/{{ A.limites[categoria] }}</td>
+            <td class="num {{ 'completa' if c.completa }}" data-valor="{{ c.acertos }}">{{ c.acertos }}/{{ A.limites[categoria] }}</td>
             {% endfor %}
           </tr>
           {% else %}
