@@ -22,7 +22,9 @@ paths:
 
 A feature tem **dois jogos independentes**:
 
-1. **Palpites por partida**: igual ao Quack Bet do Brasileirão. Os usuários reagem na mensagem do jogo, e quem acerta ganha **3 pontos fixos**.
+1. **Palpites por partida**: igual ao Quack Bet do Brasileirão. Os usuários reagem na mensagem do jogo, e quem acerta ganha **3 pontos fixos** no código atual (ver ponto de atenção 15).
+
+Os dados também aparecem no site, em `/copa` (ver [site.md](site.md#páginas-da-copa)).
 2. **Aposta da fase de grupos**: cada usuário monta uma aposta única com Líderes, Classificados e Lanternas pelo painel `/palpite_copa`. O ranking é por número de acertos, comparado com a classificação final dos grupos.
 
 ## Schema (`quack_bet_copa.db`)
@@ -307,3 +309,5 @@ Essa pontuação **não** entra em `usuarios.pontos`. É um ranking separado.
 12. **Botões dos rankings não restringem o autor:** qualquer pessoa pode paginar.
 13. **Sem permissão** nos comandos de administração (postar, registrar e ajustar pontos).
 14. Funções não usadas: `buscar_selecoes`, `get_todos_jogos`.
+15. **Pontuação real diferente do código:** `pontuar_usuarios_copa` soma +3, mas os `usuarios.pontos` do banco batem exatamente com 1 ponto por acerto nos grupos, 2 nos 16 avos e oitavas e 3 das quartas em diante. O valor foi trocado no código ao longo da Copa. O site usa essa tabela (`consultas_copa.PONTOS_POR_RODADA`).
+16. **Jogos duplicados das oitavas:** os IDs 105–110 (status 0, sem `message_id`) são cópias dos jogos 91–96, criadas pelo `popular_jogos_copa` rodando com outro `partida_id` inicial. O site os esconde.
