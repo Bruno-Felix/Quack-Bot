@@ -26,7 +26,7 @@ Os arquivos estão em `.claude/rules/`. Cada um tem um frontmatter `paths:` com 
 | [cartola.md](cartola.md) | Mercado do Cartola FC | `/cartola` + alerta automático |
 | [guess.md](guess.md) | Jogo de adivinhar idol de K-pop | `/guess_idol`, `!guess`, `!gs` |
 | [aniversario_bobo.md](aniversario_bobo.md) | Cadastro de aniversários dos membros | `/adicionar_aniversario`, `/remover_aniversario`, `/listar_aniversarios` |
-| [aniversario_alerta.md](aniversario_alerta.md) | Aviso diário de aniversariantes | tarefa diária 11:00 |
+| [aniversario_alerta.md](aniversario_alerta.md) | Aviso diário de aniversariantes | tarefa diária 10:00 |
 | [aniversario_idol.md](aniversario_idol.md) | Aniversários de idols (scraping) | `/aniversario_idol` |
 | [music.md](music.md) | Calendário de lançamentos de K-pop (scraping) | `/calendario_kpop` |
 | [images.md](images.md) | Montagem de imagem em templates de idols | `/idols` |

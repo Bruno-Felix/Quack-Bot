@@ -16,14 +16,15 @@ Tarefa diária que parabeniza os aniversariantes do dia. Não tem comandos.
 
 ## Agendamento
 
-- `discord.ext.tasks.loop(time=11:00, tzinfo=UTC-3)`, iniciado no `__init__` do Cog. O fuso UTC-3 é fixo (`timezone(timedelta(hours=-3))`), não `ZoneInfo`.
+- `discord.ext.tasks.loop(time=10:00, tzinfo=UTC-3)`, iniciado no `__init__` do Cog. O fuso UTC-3 é fixo (`timezone(timedelta(hours=-3))`), não `ZoneInfo`.
 - `before_loop` espera `bot.wait_until_ready()`.
 - `cog_unload` cancela o loop.
-- O horário fica nas constantes `hour = 11` e `minute = 0`, no topo do arquivo.
+- O horário fica nas constantes `hour = 10` e `minute = 0`, no topo do arquivo.
 
 ## Fluxo (`check_aniversarios`)
 
-1. Se `QUACK_BOT_BIRTHDAY_CHANNEL_ID` não está definido → log "Canal de aniversário não configurado." e encerra.
+0. No `__init__`, `QUACK_BOT_BIRTHDAY_CHANNEL_ID` é convertido para `int`. Se estiver ausente ou não for numérico, fica `None`.
+1. Se o ID do canal é `None` → log "Canal de aniversário não configurado." e encerra.
 2. `listar_aniversarios()` devolve todos os pares `(id, 'dd/mm')`.
 3. `bot.get_channel(canal_id)`. Se o canal não for encontrado → log e encerra.
 4. `today_str = date.today().strftime("%d/%m")`, no horário local do servidor.
@@ -34,8 +35,7 @@ Tarefa diária que parabeniza os aniversariantes do dia. Não tem comandos.
 
 ## Pontos de atenção
 
-- **O canal nunca é encontrado:** o ID vem do `.env` como `str`, e `bot.get_channel()` espera `int`. Do jeito que está, o passo 3 sempre falha e **nenhum alerta é enviado**.
-- `date.today()` usa o fuso do servidor, não UTC-3. Às 11:00 de Brasília (14:00 UTC) a data só diverge se o servidor estiver em UTC+10 ou mais, então na prática bate.
+- `date.today()` usa o fuso do servidor, não UTC-3. Às 10:00 de Brasília (13:00 UTC) a data só diverge se o servidor estiver em UTC+11 ou mais, então na prática bate.
 - Datas cadastradas sem zero à esquerda (`5/3`) nunca casam com `05/03`.
 - Se todos os aniversariantes estiverem fora do cache, o embed sai com a lista de menções vazia.
 - A variável `now` é calculada e não é usada.

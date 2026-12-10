@@ -53,7 +53,7 @@ Outras rotinas periódicas fora do `schedule.py`:
 
 | Rotina | Mecanismo | Documentação |
 |---|---|---|
-| Aviso de aniversariantes, 11:00 (UTC-3) | `discord.ext.tasks.loop` | [aniversario_alerta.md](aniversario_alerta.md) |
+| Aviso de aniversariantes, 10:00 (UTC-3) | `discord.ext.tasks.loop` | [aniversario_alerta.md](aniversario_alerta.md) |
 | Limpeza de vínculos de links corrigidos (1 h) | `asyncio.create_task` + `while True` | [social_links.md](social_links.md) |
 
 ## Bancos de dados

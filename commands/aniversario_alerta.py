@@ -16,13 +16,14 @@ load_dotenv(dotenv_path)
 brasil_tz = timezone(timedelta(hours=-3))
 
 # --------- HORÁRIO DA EXECUÇÃO ---------
-hour = 11
+hour = 10
 minute = 0
 
 class AniversarioAlerta(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
-        self.aniversario_canal_id = os.getenv('QUACK_BOT_BIRTHDAY_CHANNEL_ID')
+        canal_id = os.getenv('QUACK_BOT_BIRTHDAY_CHANNEL_ID')
+        self.aniversario_canal_id = int(canal_id) if canal_id and canal_id.strip().isdigit() else None
         setup_aniversario_database()
         self.check_aniversarios.start()
         super().__init__()
@@ -30,7 +31,7 @@ class AniversarioAlerta(commands.Cog):
     def cog_unload(self):
         self.check_aniversarios.cancel()
 
-    @tasks.loop(time=time(hour=hour, minute=minute, tzinfo=brasil_tz))  # Executa diariamente às 11:00
+    @tasks.loop(time=time(hour=hour, minute=minute, tzinfo=brasil_tz))  # Executa diariamente às 10:00
     async def check_aniversarios(self):
         now = datetime.now(brasil_tz)
         
