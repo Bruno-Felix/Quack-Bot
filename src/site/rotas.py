@@ -8,7 +8,7 @@ import jinja2
 from aiohttp import web
 
 from src.quack_bet import quack_banco
-from src.site import consultas
+from src.site import consultas, consultas_projecao
 from src.site.protecao import Cache, criar_limitador
 
 TEMPLATES_PATH = Path(__file__).parent / "templates"
@@ -64,6 +64,10 @@ def criar_app(bot):
         web.get("/api/jogador/{user_id}", api_jogador),
         web.get("/api/jogos", api_jogos),
         web.get("/api/jogo/{partida_id}", api_jogo),
+        web.get("/projecao", pagina_projecao),
+        web.get("/projecao/{clube_id}", pagina_projecao_clube),
+        web.get("/api/projecao", api_projecao),
+        web.get("/api/projecao/{clube_id}", api_projecao_clube),
     ])
 
     return app
@@ -271,6 +275,48 @@ async def dados_jogador(request):
     return await request.app["cache"].obter(("jogador", user_id), produzir)
 
 
+async def dados_projecao(request):
+    async def produzir():
+        dados = await asyncio.to_thread(consultas_projecao.get_projecao)
+        if not dados:
+            return None
+
+        clubes = dados["clubes"]
+        acerto_medio = consultas_projecao.acerto_medio_regra(clubes)
+        return {
+            **dados,
+            # Tabela sem a lista de jogos (vai na página de cada clube).
+            "tabela": [
+                {k: v for k, v in c.items() if k != "jogos"}
+                for c in sorted(clubes.values(), key=lambda c: c["posicao"])
+            ],
+            "graficos": {
+                clube_id: consultas_projecao.montar_grafico(c) for clube_id, c in clubes.items()
+            },
+            "leituras": {
+                clube_id: consultas_projecao.gerar_leituras(c, dados["nomes_tiers"], acerto_medio)
+                for clube_id, c in clubes.items()
+            },
+        }
+
+    return await request.app["cache"].obter(("projecao",), produzir)
+
+
+async def dados_projecao_clube(request):
+    """(dados gerais, clube) ou (dados, None) se o clube não existe."""
+    dados = await dados_projecao(request)
+    clube_id = request.match_info["clube_id"]
+
+    if not dados or clube_id not in dados["clubes"]:
+        return dados, None
+
+    return dados, {
+        **dados["clubes"][clube_id],
+        "grafico": dados["graficos"][clube_id],
+        "leituras": dados["leituras"][clube_id],
+    }
+
+
 # ----------------------------------------------------------------------------------
 # Páginas
 # Os dados vêm do cache: as páginas criam um contexto novo em vez de alterá-los.
@@ -311,6 +357,26 @@ async def pagina_jogador(request):
     )
 
 
+async def pagina_projecao(request):
+    dados = await dados_projecao(request)
+    return aiohttp_jinja2.render_template(
+        "projecao.html", request, {"dados": dados, "pagina": "projecao"}
+    )
+
+
+async def pagina_projecao_clube(request):
+    dados, clube = await dados_projecao_clube(request)
+
+    if not clube:
+        return nao_encontrado(request, "Time não encontrado.")
+
+    opcoes = sorted((c["clube"] for c in dados["tabela"]), key=lambda c: c["nome"])
+    return aiohttp_jinja2.render_template(
+        "projecao_clube.html", request,
+        {"dados": dados, "clube": clube, "opcoes": opcoes, "pagina": "projecao"},
+    )
+
+
 # ----------------------------------------------------------------------------------
 # API (JSON)
 
@@ -339,3 +405,21 @@ async def api_jogador(request):
         return web.json_response({"erro": "Jogador não encontrado."}, status=404)
 
     return web.json_response(jogador)
+
+
+async def api_projecao(request):
+    dados = await dados_projecao(request)
+
+    if not dados:
+        return web.json_response({"erro": "Ainda não há jogos sincronizados."}, status=404)
+
+    return web.json_response({k: v for k, v in dados.items() if k not in ("clubes", "graficos", "leituras")})
+
+
+async def api_projecao_clube(request):
+    _, clube = await dados_projecao_clube(request)
+
+    if not clube:
+        return web.json_response({"erro": "Time não encontrado."}, status=404)
+
+    return web.json_response(clube)

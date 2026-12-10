@@ -1,0 +1,270 @@
+{% extends "base.html" %}
+{% from "_macros.html" import escudo %}
+{% block titulo %}{{ clube.clube.nome }} · Projeção · Quack Bet{% endblock %}
+
+{% block cabecalho %}
+<style>
+  :root { --tier1: #3fb950; --tier2: #8bc34a; --tier3: #d4a72c; --tier4: #f0883e; --tier5: #e5534b; --projetado: #d6408f; }
+  @media (prefers-color-scheme: dark) { :root { --projetado: #f07aa8; } }
+  .topo-clube { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px 24px; flex-wrap: wrap; margin-bottom: 20px; }
+  .topo-clube h1 { display: flex; align-items: center; gap: 12px; }
+  .topo-clube h1 .escudo { width: 40px; height: 40px; }
+  .topo-clube .sub { margin: 0; }
+  .marca-tier { display: inline-block; min-width: 24px; padding: 2px 6px; border-radius: 6px; text-align: center; font-size: 12px; font-weight: 700; color: #16191f; }
+  .dif-pos { color: var(--acerto); font-weight: 600; }
+  .dif-neg { color: var(--erro); font-weight: 600; }
+  .dif-zero { color: var(--destaque); font-weight: 600; }
+  .grafico.alto { height: 420px; }
+  .futuro td { color: var(--suave); }
+  .leituras { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
+  .leituras .metrica { display: flex; flex-direction: column; gap: 4px; }
+  .leituras .texto { font-size: 14px; line-height: 1.5; }
+  .leituras a { text-decoration: underline; text-decoration-color: var(--borda); }
+  .legenda-linha i { height: 3px; border-radius: 2px; width: 18px; vertical-align: middle; }
+  .legenda-linha i.tracejada { background: repeating-linear-gradient(90deg, currentColor 0 5px, transparent 5px 8px) !important; }
+</style>
+{% endblock %}
+
+{% macro marca_tier(tier) -%}
+  {%- if tier -%}<span class="marca-tier" style="background: var(--tier{{ tier }})">{{ tier }}</span>{%- else -%}-{%- endif -%}
+{%- endmacro %}
+
+{% macro diferenca(valor) -%}
+  {%- if valor is none -%}-
+  {%- elif valor > 0 -%}<span class="dif-pos">+{{ valor }}</span>
+  {%- elif valor < 0 -%}<span class="dif-neg">{{ valor }}</span>
+  {%- else -%}<span class="dif-zero">0</span>
+  {%- endif -%}
+{%- endmacro %}
+
+{#- classe ausente: cor pelo resultado (vitória verde, empate cinza, derrota vermelho). -#}
+{% macro selo_resultado(pontos, classe=none) -%}
+  {%- if pontos is none -%}-
+  {%- else -%}<span class="selo {{ classe if classe is not none else {3: 'acerto', 1: '', 0: 'erro'}[pontos] }}" title="{{ pontos }} {{ 'ponto' if pontos == 1 else 'pontos' }}">{{ {3: 'Vitória', 1: 'Empate', 0: 'Derrota'}[pontos] }}</span>
+  {%- endif -%}
+{%- endmacro %}
+
+{% block conteudo %}
+  {% set C = clube %}
+  <div class="topo-clube">
+    <div>
+      <h1>{{ escudo(C.clube) }}{{ C.clube.nome }}</h1>
+      <p class="sub">Brasileirão {{ dados.temporada }} · {{ C.posicao }}º na tabela{% if C.tier %} · tier {{ C.tier }} ({{ dados.nomes_tiers[C.tier] }}){% endif %} · <a href="/projecao">ver tabela</a></p>
+    </div>
+    <label class="filtros" style="flex-direction: column; gap: 4px; color: var(--suave); font-size: 13px">
+      Equipe
+      <select onchange="location.href = '/projecao/' + this.value">
+        {% for o in opcoes %}
+        <option value="{{ o.id }}" {{ 'selected' if o.id == C.clube.id }}>{{ o.nome }}</option>
+        {% endfor %}
+      </select>
+    </label>
+  </div>
+
+  <div class="metricas">
+    <div class="metrica">
+      <div class="rotulo">Realizado até agora</div>
+      <div class="valor">{{ C.pontos }} pts</div>
+      <div class="detalhe">{{ C.vitorias }}V {{ C.empates }}E {{ C.derrotas }}D{% if C.aproveitamento is not none %} · {{ C.aproveitamento | porcentagem(1) }}{% endif %}</div>
+    </div>
+    <div class="metrica">
+      <div class="rotulo">Projetado até agora</div>
+      <div class="valor">{{ C.projetado_ate_agora ~ ' pts' if C.projetado_ate_agora is not none else '-' }}</div>
+      <div class="detalhe">Diferença: {{ diferenca(C.diferenca) }}</div>
+    </div>
+    <div class="metrica">
+      <div class="rotulo">Projeção final</div>
+      <div class="valor">{{ C.projecao_final ~ ' pts' if C.projecao_final is not none else '-' }}</div>
+      <div class="detalhe">{% if C.posicao_projetada %}{{ C.posicao_projetada }}º na tabela projetada{% else %}Sem tierlist fechada{% endif %}</div>
+    </div>
+    <div class="metrica">
+      <div class="rotulo">Simulação final</div>
+      <div class="valor">{{ C.simulacao_final | numero(1) ~ ' pts' if C.simulacao_final is not none else '-' }}</div>
+      <div class="detalhe">{% if C.posicao_simulada %}{{ C.posicao_simulada }}º mantendo o aproveitamento{% else %}Sem jogos disputados{% endif %}</div>
+    </div>
+    <div class="metrica">
+      <div class="rotulo">Jogos disputados</div>
+      <div class="valor">{{ C.jogos_disputados }}</div>
+      <div class="detalhe">de {{ C.total_jogos }}</div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-topo">
+      <h2>Projeção acumulada x realizado</h2>
+      <span class="nota">Jogos por data · (C) casa · (F) fora</span>
+    </div>
+    <div class="grafico alto"><canvas id="projecao"></canvas></div>
+    <div class="legenda legenda-linha">
+      <span><i style="background: var(--acerto)"></i>Realizado</span>
+      <span><i style="background: var(--projetado)"></i>Projetado</span>
+      <span style="color: var(--casa)"><i class="tracejada"></i><span style="color: var(--suave)">Projeção final</span></span>
+      <span style="color: var(--empate)"><i class="tracejada"></i><span style="color: var(--suave)">Simulação final</span></span>
+    </div>
+    <p class="sub nota-rodape">O número em cada ponto é o realizado menos o projetado, acumulado até aquele jogo.</p>
+  </div>
+
+  {% if C.leituras %}
+  <h2>Leituras</h2>
+  <div class="metricas leituras">
+    {% for l in C.leituras %}
+    <div class="metrica">
+      <div class="rotulo">{{ l.titulo }}</div>
+      <div class="texto">{{ l.texto }}</div>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <div class="card">
+    <h2>Jogos</h2>
+    <div class="tabela-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Data</th>
+            <th class="num">Rod.</th>
+            <th>Adversário</th>
+            <th class="num">Tiers</th>
+            <th class="num">Placar</th>
+            <th class="num">Previsto</th>
+            <th class="num">Realizado</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for j in C.jogos | sort(attribute='jogado', reverse=true) %}
+          <tr class="{{ 'futuro' if not j.jogado }}">
+            <td>{{ 'a definir' if j.a_definir else j.partida_data | data }}</td>
+            <td class="num">{{ j.rodada or '-' }}</td>
+            <td><a class="confronto" href="/projecao/{{ j.adversario.id }}">{{ escudo(j.adversario) }}<span>{{ j.adversario.nome }} ({{ j.mando }})</span></a></td>
+            <td class="num">{{ marca_tier(j.tier) }} x {{ marca_tier(j.tier_adversario) }}</td>
+            <td class="num">{{ j.gols_pro ~ ' x ' ~ j.gols_contra if j.jogado else '-' }}</td>
+            <td class="num">{{ selo_resultado(j.previsto) }}</td>
+            <td class="num">
+              {%- if not j.jogado -%}-
+              {%- else -%}{{ selo_resultado(j.pontos, 'destaque' if j.previsto is not none and j.pontos == j.previsto else '') }}
+              {%- endif -%}
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    <p class="sub nota-rodape">Tiers: do time x do adversário. Nos jogos disputados, vale a tierlist da data do jogo; nos que faltam, a atual. Cores: vitória em verde, empate em cinza, derrota em vermelho; o realizado fica em amarelo quando bate com o previsto e em cinza quando não bate.</p>
+  </div>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+<script>
+  (() => {
+    const g = {{ clube.grafico | tojson }};
+    const estilo = getComputedStyle(document.documentElement);
+    const cor = (nome) => estilo.getPropertyValue(nome).trim();
+    const corTexto = cor("--suave");
+    const corGrade = cor("--borda");
+    const NOMES_RESULTADO = { 3: "Vitória", 1: "Empate", 0: "Derrota" };
+    const resultado = (pts) => `${NOMES_RESULTADO[pts]} (${pts} ${pts === 1 ? "pt" : "pts"})`;
+    const corDif = (d) => d === null ? cor("--acerto") : d > 0 ? cor("--acerto") : d < 0 ? cor("--erro") : cor("--destaque");
+
+    // Escreve a diferença acumulada (realizado - projetado) em cada ponto realizado.
+    const rotulosDiferenca = {
+      id: "rotulosDiferenca",
+      afterDatasetsDraw(chart) {
+        const meta = chart.getDatasetMeta(0);
+        const ctx = chart.ctx;
+        ctx.save();
+        ctx.font = "600 11px Inter, system-ui, sans-serif";
+        ctx.textAlign = "center";
+        meta.data.forEach((ponto, i) => {
+          const d = g.diferencas[i];
+          if (d === null || d === undefined || g.realizado[i] === null) return;
+          ctx.fillStyle = corDif(d);
+          const acima = d >= 0;
+          ctx.fillText(d > 0 ? `+${d}` : `${d}`, ponto.x, ponto.y + (acima ? -9 : 17));
+        });
+        ctx.restore();
+      },
+    };
+
+    new Chart(document.getElementById("projecao"), {
+      type: "line",
+      data: {
+        labels: g.rotulos,
+        datasets: [
+          {
+            label: "Realizado",
+            data: g.realizado,
+            borderColor: cor("--acerto"),
+            backgroundColor: g.diferencas.map(corDif),
+            pointBorderColor: g.diferencas.map(corDif),
+            borderWidth: 2.5,
+            pointRadius: 3.5,
+            tension: 0.2,
+          },
+          {
+            label: "Projetado",
+            data: g.projetado,
+            borderColor: cor("--projetado"),
+            backgroundColor: cor("--projetado"),
+            borderWidth: 2,
+            pointRadius: 0,
+            tension: 0.2,
+          },
+          {
+            label: "Projeção final",
+            data: g.projecao_final,
+            borderColor: cor("--casa"),
+            backgroundColor: cor("--casa"),
+            borderDash: [6, 4],
+            borderWidth: 2,
+            pointRadius: 0,
+            tension: 0.2,
+          },
+          {
+            label: "Simulação final",
+            data: g.simulacao_final,
+            borderColor: cor("--empate"),
+            backgroundColor: cor("--empate"),
+            borderDash: [3, 4],
+            borderWidth: 2,
+            pointRadius: 0,
+            tension: 0.2,
+          },
+        ],
+      },
+      options: {
+        maintainAspectRatio: false,
+        interaction: { mode: "index", intersect: false },
+        layout: { padding: { top: 16 } },
+        scales: {
+          x: { ticks: { color: corTexto, maxRotation: 60, minRotation: 45, autoSkip: true }, grid: { color: corGrade } },
+          y: { ticks: { color: corTexto }, grid: { color: corGrade }, beginAtZero: true, suggestedMax: 100 },
+        },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            filter: (item) => item.raw !== null,
+            callbacks: {
+              beforeBody: (itens) => {
+                const j = g.detalhes[itens[0].dataIndex];
+                const linhas = [];
+                if (j.previsto !== null) linhas.push(`Previsto no jogo: ${resultado(j.previsto)}`);
+                linhas.push(j.placar !== null ? `Realizado no jogo: ${resultado(j.pontos)} · ${j.placar}` : "Jogo ainda não disputado");
+                linhas.push("");
+                return linhas;
+              },
+              label: (item) => `${item.dataset.label} acumulado: ${item.formattedValue}`,
+              afterBody: (itens) => {
+                const d = g.diferencas[itens[0].dataIndex];
+                return d === null || d === undefined ? "" : `Diferença: ${d > 0 ? "+" : ""}${d}`;
+              },
+            },
+          },
+        },
+      },
+      plugins: [rotulosDiferenca],
+    });
+  })();
+</script>
+{% endblock %}

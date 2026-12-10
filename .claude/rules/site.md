@@ -3,13 +3,14 @@ paths:
     - 'commands/site.py'
     - 'src/site/**'
     - 'src/quack_bet/quack_banco.py'
+    - 'src/quack_tierlist/projecao.py'
     - 'squarecloud.config'
 ---
 
 # Site do Quack Bet
 
 **Arquivo:** `commands/site.py` — Cog `Site`
-**Lógica/dados:** `src/site/rotas.py`, `src/site/consultas.py`, `src/site/protecao.py`, `src/site/templates/*.html` · banco `quack_bet.db` (somente leitura)
+**Lógica/dados:** `src/site/rotas.py`, `src/site/consultas.py`, `src/site/consultas_projecao.py`, `src/site/protecao.py`, `src/site/templates/*.html` · bancos `quack_bet.db` e `quack_tierlist.db` (somente leitura)
 **Variáveis:** `SITE_PORT` (padrão `80`), `SITE_CACHE_SECONDS` (padrão `60`), `SITE_LIMITE_POR_MINUTO` (padrão `60`)
 
 Site de visualização dos dados do Quack Bet (Brasileirão), servido **dentro do processo do bot** com `aiohttp.web`. Não tem login: o link é aberto, mas não é divulgado.
@@ -27,6 +28,7 @@ Na Square Cloud, o app precisa de `SUBDOMAIN` no `squarecloud.config` e de escut
 
 - `consultas.get_db_connection()` abre `file:quack_bet.db?mode=ro` (URI SQLite **somente leitura**) com `row_factory = sqlite3.Row`. O site não consegue escrever no banco.
 - Nenhum schema novo: tudo é derivado de `usuarios`, `jogos` e `palpites`.
+- A projeção (`/projecao`) lê `file:quack_tierlist.db?mode=ro` em `consultas_projecao.get_projecao()`. Banco ausente ou sem jogos → página com aviso e API 404. O cálculo fica em `src/quack_tierlist/projecao.py` (ver [quack_tierlist.md](quack_tierlist.md)).
 - **Exceção: jogos com palpites abertos** (status 0 ou 1 com `message_id`). Os palpites ainda não estão em `palpites` (só entram no fechamento), então `rotas.preencher_palpites_abertos` os lê das reações da mensagem no Discord com `quack_banco.ler_palpites_mensagem(bot, message_id)`: canal `ESPORTES_CHANNEL_ID`, emojis `1️⃣/🇪/2️⃣`, bots ignorados, **sem gravar nada**. O `message_id` é buscado por `consultas.get_jogo` só para isso e removido antes de exibir. Se a leitura falhar, a página mostra um aviso (`erro_leitura`) e o erro é impresso no log.
 - Clubes vêm de `get_clubes_br_por_id` (`src/data/times_br.json`). O escudo é a imagem do emoji customizado do Discord (`https://cdn.discordapp.com/emojis/{id}.png`). Clube ausente no JSON aparece como `Clube {id}`, sem escudo, e não quebra a página.
 - Nome e avatar dos jogadores vêm de `bot.guilds[0].get_member(id)` (cache, intent `members`). Quem saiu do servidor, ou se o bot ainda não estiver pronto, aparece como "Usuário desconhecido".
@@ -59,12 +61,18 @@ Com cache, um resultado registrado ou um palpite fechado pode demorar até `SITE
 | `/jogador/{user_id}` | Pontos, acertos, taxa de acerto, melhor sequência, maior zebra, perfil 1/E/2, 3 times em que mais aposta na vitória, aviso de palpite duplo e histórico completo |
 | `/jogos?status=&clube=` | Lista de todos os jogos (mais recentes primeiro), com filtros por status (0–3) e clube. Filtro inválido é ignorado |
 | `/jogo/{partida_id}` | Resultado, total de palpites, pontos por acertador, barra 1/E/2 e os palpites em três colunas (1 · Casa, E · Empate, 2 · Visitante). Cada coluna tem cabeçalho com quantidade, % dos palpites e barra de proporção, e uma grade de avatares com o nome embaixo (ordem alfabética). Em jogo finalizado, a coluna do resultado tem borda verde, fundo verde suave (`--acerto-coluna`), anel verde nos avatares e selo "Acertou · +pontos cada"; as outras ficam com avatares em cinza. Coluna vazia mostra "Ninguém"; no celular as colunas ficam empilhadas. Em jogo com palpites abertos, os palpites vêm das reações no Discord (sem acerto/erro nem pontos) e a API traz `palpites_abertos: true` |
+| `/projecao` | Tierlist do servidor (5 faixas coloridas com escudo, nome e média de cada clube) e tabela dos 20 clubes, ordenável como a do ranking (começa por Pts): posição real, tier, jogos, pontos, aproveitamento, projetado até agora, diferença, projeção final, posição projetada, simulação final e posição simulada. As posições projetada e simulada têm seta de quantas posições o time ganharia (↑) ou perderia (↓). Sem tierlist fechada, as colunas de projeção mostram `-`. Card "Como funciona" com as regras |
+| `/projecao/{clube_id}` | Seletor de equipe, cards (realizado com V/E/D e aproveitamento, projetado até agora com diferença, projeção final, simulação final, jogos disputados), link "ver tabela", gráfico, seção "Leituras" (um card por frase automática, no mesmo estilo dos cards do topo; ver [quack_tierlist.md](quack_tierlist.md#site)) e lista de jogos (data ou "a definir", rodada, adversário com C/F, tiers, placar, previsto e realizado como selos Vitória/Empate/Derrota; previsto com a cor do resultado (vitória verde, empate cinza, derrota vermelho); realizado em amarelo (`selo destaque`) quando bate com o previsto e cinza quando não bate; jogos futuros em cinza e com realizado `-`) |
 
-Jogo ou jogador inexistente → página `erro.html` com status 404.
+Jogo, jogador ou time inexistente → página `erro.html` com status 404.
+
+O gráfico da projeção (Chart.js) tem no eixo os jogos disputados por data e depois os que faltam, rotulados `Adversário (C|F)`. Linhas: realizado (verde, pontos coloridos pela diferença: verde positiva, vermelho negativa, amarelo zero), projetado (rosa), projeção final (azul tracejada) e simulação final (cinza tracejada), as duas tracejadas partindo do último realizado. Um plugin próprio escreve a diferença acumulada (realizado − projetado) em cada ponto. A tooltip mostra o resultado previsto pela regra e o realizado naquele jogo (Vitória/Empate/Derrota, pontos e placar; vem de `grafico.detalhes`), os valores acumulados de cada linha e a diferença.
+
+O script de ordenação das tabelas fica em `templates/_ordenavel.html`, incluído no ranking e na projeção. Ele age sobre a única `table.ordenavel` da página e usa a coluna 0 como posição oficial no desempate.
 
 ### API (JSON)
 
-`/api/ranking?tipo=` (padrão `acertos`; inclui `total_jogos` e `lideranca`), `/api/jogador/{user_id}`, `/api/jogos?status=&clube=`, `/api/jogo/{partida_id}`: os mesmos dados das páginas. Inexistente → `{"erro": ...}` com 404.
+`/api/ranking?tipo=` (padrão `acertos`; inclui `total_jogos` e `lideranca`), `/api/jogador/{user_id}`, `/api/jogos?status=&clube=`, `/api/jogo/{partida_id}`, `/api/projecao` (tierlist e tabela, sem os jogos), `/api/projecao/{clube_id}` (clube com jogos, séries do gráfico e `leituras`, com o texto em HTML): os mesmos dados das páginas. Inexistente → `{"erro": ...}` com 404.
 
 ### Métricas do ranking
 
@@ -107,6 +115,7 @@ Card abaixo do gráfico no ranking, seguindo o seletor Acertos/Pontos. `consulta
 5. **Sem login:** qualquer pessoa com o link vê nomes, avatares e palpites.
 6. **`on_ready` repetido:** numa reconexão, `load_commands` tenta recarregar as extensões e falha no primeiro Cog já carregado (erro impresso). O servidor não sobe duas vezes.
 7. **IP atrás do proxy:** o limite assume que o proxy da Square Cloud adiciona o IP do cliente ao `X-Forwarded-For`. Se ele não enviar o cabeçalho, todos os visitantes compartilham o IP do proxy e o limite passa a valer para o site inteiro (60 acessos/min no total). Sem proxy, um cliente pode forjar o cabeçalho e escapar do limite. Conferir depois do deploy; `SITE_LIMITE_POR_MINUTO=0` desliga o limite.
-8. Só cobre o Quack Bet do Brasileirão; a Copa (`quack_bet_copa.db`) não está no site.
+8. Só cobre o Quack Bet e a projeção do Brasileirão; a Copa (`quack_bet_copa.db`) não está no site.
+11. **Cache da projeção:** uma única entrada (`("projecao",)`) com todos os clubes e gráficos. Banco ausente não é guardado em cache, então cada acesso tenta abrir o banco de novo (consulta barata).
 9. **Palpites abertos e o Discord:** a leitura das reações fica no cache da página, então cada jogo aberto gera no máximo uma leitura no Discord por `SITE_CACHE_SECONDS`. Com `SITE_CACHE_SECONDS=0`, cada acesso consulta o Discord. Uma falha de leitura também fica no cache até expirar. Na lista `/jogos`, as colunas 1/E/2 dos jogos abertos continuam 0 (não consultam o Discord).
 10. **Canal da leitura:** usa `ESPORTES_CHANNEL_ID`, enquanto o fechamento (`processar_palpites`) usa o canal fixo `1374763664305029212`. Os dois precisam ser o mesmo canal.

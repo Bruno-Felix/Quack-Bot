@@ -1,0 +1,147 @@
+{% extends "base.html" %}
+{% from "_macros.html" import escudo %}
+{% block titulo %}Projeção · Quack Bet{% endblock %}
+
+{% block cabecalho %}
+<style>
+  :root { --tier1: #3fb950; --tier2: #8bc34a; --tier3: #d4a72c; --tier4: #f0883e; --tier5: #e5534b; }
+  .tiers { display: flex; flex-direction: column; gap: 8px; }
+  .tier-linha { display: grid; grid-template-columns: 170px 1fr; border: 1px solid var(--borda); border-radius: 10px; overflow: hidden; }
+  .tier-nome { padding: 10px 12px; font-weight: 600; font-size: 13px; color: #16191f; display: flex; flex-direction: column; justify-content: center; }
+  .tier-nome small { font-weight: 500; opacity: 0.75; }
+  .tier-clubes { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; align-items: center; }
+  .chip-clube { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 6px; border-radius: 999px; background: var(--bg); border: 1px solid var(--borda); font-size: 13px; }
+  .chip-clube small { color: var(--suave); font-variant-numeric: tabular-nums; }
+  @media (max-width: 640px) { .tier-linha { grid-template-columns: 1fr; } }
+  .marca-tier { display: inline-block; min-width: 24px; padding: 2px 6px; border-radius: 6px; text-align: center; font-size: 12px; font-weight: 700; color: #16191f; }
+  .dif-pos { color: var(--acerto); font-weight: 600; }
+  .dif-neg { color: var(--erro); font-weight: 600; }
+  .dif-zero { color: var(--destaque); font-weight: 600; }
+  .seta-pos { font-size: 11px; margin-left: 4px; }
+</style>
+{% endblock %}
+
+{% macro marca_tier(tier) -%}
+  {%- if tier -%}<span class="marca-tier" style="background: var(--tier{{ tier }})">{{ tier }}</span>{%- else -%}-{%- endif -%}
+{%- endmacro %}
+
+{% macro diferenca(valor) -%}
+  {%- if valor is none -%}-
+  {%- elif valor > 0 -%}<span class="dif-pos">+{{ valor }}</span>
+  {%- elif valor < 0 -%}<span class="dif-neg">{{ valor }}</span>
+  {%- else -%}<span class="dif-zero">0</span>
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro variacao(real, outra) -%}
+  {#- Seta: quantas posições o time ganha (↑) ou perde (↓) em relação à tabela real. -#}
+  {%- if outra is not none and outra != real -%}
+    {%- if outra < real -%}<span class="seta-pos dif-pos">↑{{ real - outra }}</span>
+    {%- else -%}<span class="seta-pos dif-neg">↓{{ outra - real }}</span>{%- endif -%}
+  {%- endif -%}
+{%- endmacro %}
+
+{% block conteudo %}
+  {% if not dados %}
+  <h1>Projeção do Brasileirão</h1>
+  <div class="card"><p class="vazio">🦆 Ainda não há jogos sincronizados. Use /tierlist_sincronizar no Discord.</p></div>
+  {% else %}
+  {% set D = dados %}
+  <h1>Projeção do Brasileirão {{ D.temporada }}</h1>
+  <p class="sub">{{ D.jogos_disputados }} de {{ D.total_jogos }} jogos disputados{% if D.atualizado_em %} · atualizado em {{ D.atualizado_em | data }}{% endif %}</p>
+
+  {% if D.tierlist %}
+  {% set T = D.tierlist %}
+  <div class="card">
+    <div class="card-topo">
+      <h2>Tierlist do servidor</h2>
+      <span class="nota">Votação da rodada {{ T.rodada_referencia }} · {{ T.votantes }} {{ 'votante' if T.votantes == 1 else 'votantes' }} · fechada em {{ T.fechada_em | data }}</span>
+    </div>
+    <div class="tiers">
+      {% for t in T.tiers %}
+      <div class="tier-linha">
+        <div class="tier-nome" style="background: var(--tier{{ t.tier }})">Tier {{ t.tier }}<small>{{ t.nome }}</small></div>
+        <div class="tier-clubes">
+          {% for c in t.clubes %}
+          <a class="chip-clube" href="/projecao/{{ c.id }}">{{ escudo(c) }}<span>{{ c.nome }}</span>{% if c.media is not none %}<small>{{ c.media | numero }}</small>{% endif %}</a>
+          {% endfor %}
+        </div>
+      </div>
+      {% endfor %}
+    </div>
+    <p class="sub nota-rodape">O número ao lado do time é a média do tier nos votos. Clique num time para ver o gráfico jogo a jogo.</p>
+  </div>
+  {% else %}
+  <div class="card"><p class="vazio">Ainda não há tierlist fechada nesta temporada: a tabela mostra só o realizado e a simulação. Vote com /tierlist_votar no Discord.</p></div>
+  {% endif %}
+
+  <div class="card">
+    <div class="tabela-wrap">
+      {% set colunas = [
+        ('#', 'posicao', ''),
+        ('Time', 'texto', ''),
+        ('Tier', 'num', 'num'),
+        ('J', 'num', 'num'),
+        ('Pts', 'num', 'num'),
+        ('Aprov.', 'num', 'num'),
+        ('Projetado até agora', 'num', 'num'),
+        ('Dif.', 'num', 'num'),
+        ('Projeção final', 'num', 'num'),
+        ('Pos. proj.', 'num', 'num'),
+        ('Simulação final', 'num', 'num'),
+        ('Pos. sim.', 'num', 'num'),
+      ] %}
+      {% set coluna_inicial = 4 %}
+      <table class="ordenavel">
+        <thead>
+          <tr>
+            {% for rotulo, tipo_coluna, classe in colunas %}
+            <th class="{{ classe }} {{ 'ordem' if loop.index0 == coluna_inicial }}" data-tipo="{{ tipo_coluna }}"
+                tabindex="0" aria-sort="{{ 'descending' if loop.index0 == coluna_inicial else 'none' }}">{{ rotulo }}<span class="seta">{{ ' ↓' if loop.index0 == coluna_inicial else ' ↕' }}</span></th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in D.tabela %}
+          <tr>
+            <td data-valor="{{ c.posicao }}">{{ c.posicao }}</td>
+            <td data-valor="{{ c.clube.nome }}"><a class="confronto" href="/projecao/{{ c.clube.id }}">{{ escudo(c.clube) }}<span>{{ c.clube.nome }}</span></a></td>
+            <td class="num" data-valor="{{ c.tier or '' }}">{{ marca_tier(c.tier) }}</td>
+            <td class="num" data-valor="{{ c.jogos_disputados }}">{{ c.jogos_disputados }}</td>
+            <td class="num" data-valor="{{ c.pontos }}"><strong>{{ c.pontos }}</strong></td>
+            <td class="num" data-valor="{{ c.aproveitamento or 0 }}">{{ c.aproveitamento | porcentagem(1) if c.aproveitamento is not none else '-' }}</td>
+            <td class="num" data-valor="{{ c.projetado_ate_agora if c.projetado_ate_agora is not none else '' }}">{{ c.projetado_ate_agora if c.projetado_ate_agora is not none else '-' }}</td>
+            <td class="num" data-valor="{{ c.diferenca if c.diferenca is not none else '' }}">{{ diferenca(c.diferenca) }}</td>
+            <td class="num" data-valor="{{ c.projecao_final if c.projecao_final is not none else '' }}"><strong>{{ c.projecao_final if c.projecao_final is not none else '-' }}</strong></td>
+            <td class="num" data-valor="{{ c.posicao_projetada or '' }}">{{ c.posicao_projetada or '-' }}{{ variacao(c.posicao, c.posicao_projetada) }}</td>
+            <td class="num" data-valor="{{ c.simulacao_final if c.simulacao_final is not none else '' }}"><strong>{{ c.simulacao_final | numero(1) if c.simulacao_final is not none else '-' }}</strong></td>
+            <td class="num" data-valor="{{ c.posicao_simulada or '' }}">{{ c.posicao_simulada or '-' }}{{ variacao(c.posicao, c.posicao_simulada) }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Como funciona</h2>
+    <p class="sub" style="margin-bottom: 8px">Pontos que a regra prevê em cada jogo, pela distância entre os tiers dos dois times:</p>
+    <ul class="sub" style="margin-top: 0">
+      <li><strong>Mesmo tier:</strong> empate (1 ponto para cada).</li>
+      <li><strong>1 ou 2 tiers de distância:</strong> vence o mandante.</li>
+      <li><strong>Exceção, tier 1 contra tier 3:</strong> o tier 1 vence em casa e empata fora.</li>
+      <li><strong>3 ou mais tiers de distância:</strong> vence o melhor, em casa ou fora.</li>
+    </ul>
+    <p class="sub" style="margin-bottom: 0">
+      <strong>Projetado até agora</strong> soma a regra nos jogos já disputados, com a tierlist que valia na data de cada jogo; <strong>Dif.</strong> é o realizado menos o projetado.
+      <strong>Projeção final</strong> é o realizado mais a regra nos jogos que faltam (com a tierlist atual).
+      <strong>Simulação final</strong> estende o aproveitamento atual até o fim (pontos ÷ jogos × total de jogos).
+      As setas mostram quantas posições o time ganharia ou perderia em relação à tabela real.
+    </p>
+  </div>
+  {% endif %}
+{% endblock %}
+
+{% block scripts %}
+{% if dados %}{% include "_ordenavel.html" %}{% endif %}
+{% endblock %}
