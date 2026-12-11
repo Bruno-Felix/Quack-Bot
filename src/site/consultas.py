@@ -13,7 +13,11 @@ STATUS_NOMES = {
     1: "Postado",
     2: "Palpites encerrados",
     3: "Finalizado",
+    4: "Arquivado",
 }
+
+# A Copa não tem jogos arquivados: o filtro e o seletor dela ficam em 0-3.
+STATUS_NOMES_COPA = {k: v for k, v in STATUS_NOMES.items() if k <= 3}
 
 TIPOS_RANKING = {
     "pontos": "u.pontos DESC, u.acertos DESC",
@@ -165,8 +169,8 @@ def get_ranking(tipo="acertos"):
                   FROM palpites p JOIN jogos j ON j.id = p.jogo_id
                  WHERE p.user_id = u.id AND j.status = 3) AS palpites_finalizados,
                (SELECT COUNT(DISTINCT p.jogo_id)
-                  FROM palpites p
-                 WHERE p.user_id = u.id) AS jogos_palpitados
+                  FROM palpites p JOIN jogos j ON j.id = p.jogo_id
+                 WHERE p.user_id = u.id AND j.status IN (2, 3)) AS jogos_palpitados
         FROM usuarios u
         ORDER BY {ordem}
     """)
@@ -187,6 +191,21 @@ def get_ranking(tipo="acertos"):
 
     conn.close()
     return ranking, jogos_finalizados
+
+
+def get_resumo_resultados():
+    """Totais da temporada para o topo de /jogos (não mudam com os filtros)."""
+    conn, cursor = get_db_connection()
+    cursor.execute("""
+        SELECT COUNT(*) AS total,
+               COALESCE(SUM(status = 3), 0) AS com_resultado,
+               COALESCE(SUM(status IN (0, 1, 2)), 0) AS em_andamento,
+               COALESCE(SUM(status = 4), 0) AS arquivados
+        FROM jogos
+    """)
+    row = cursor.fetchone()
+    conn.close()
+    return {chave: row[chave] for chave in ("total", "com_resultado", "em_andamento", "arquivados")}
 
 
 def get_evolucao(user_ids, tipo="pontos"):

@@ -38,7 +38,7 @@ Mostra os próximos jogos cadastrados.
    LIMIT 15
    ```
    `:agora` = `datetime.now().isoformat(sep=" ", timespec="seconds")` → `YYYY-MM-DD HH:MM:SS`. A comparação é **lexicográfica** sobre texto, o que funciona porque o formato é ordenável.
-2. Não filtra por status: aparecem jogos em qualquer status, desde que a data seja futura.
+2. Não filtra por status: aparecem jogos em qualquer status, desde que a data seja futura. Isso inclui jogos arquivados (status 4) com data futura.
 3. Para cada jogo, resolve casa e visitante com `get_clubes_br_por_id` (`src/data/times_br.json`).
 4. Monta um embed `Quack Bet • Próximos Jogos <:brasileirao:…>` com cor aleatória; um campo por jogo:
    - nome: `{emoji} {Casa} x {Visitante} {emoji}`

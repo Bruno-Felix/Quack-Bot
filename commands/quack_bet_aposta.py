@@ -9,6 +9,8 @@ from src.quack_bet.quack_banco import get_clubes_br_por_id
 
 ESPORTES_CHANNEL_ID = os.getenv('ESPORTES_CHANNEL_ID')
 
+QUACK_MOD_ROLE_ID = 1445483604992987267
+
 class QuackBetApostas(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
@@ -70,7 +72,46 @@ class QuackBetApostas(commands.Cog):
 
         await interaction.followup.send(embed=embed)
 
+    @app_commands.command(name="arquivar_jogo", description="Arquiva um jogo sem resultado (só quack mod)")
+    @app_commands.describe(partida_id="ID da partida")
+    @app_commands.checks.has_role(QUACK_MOD_ROLE_ID)
+    async def arquivar_jogo(self, interaction: discord.Interaction, partida_id: int):
+        await interaction.response.defer()
 
+        try:
+            res = quack_banco.arquivar_jogo(partida_id)
+        except ValueError as e:
+            await interaction.followup.send(f"❌ Erro: {e}")
+            return
+
+        time_casa = get_clubes_br_por_id(res['clube_casa']) or {}
+        time_visitante = get_clubes_br_por_id(res['clube_visitante']) or {}
+        nome_casa = time_casa.get('nome', str(res['clube_casa']))
+        nome_visitante = time_visitante.get('nome', str(res['clube_visitante']))
+        emoji_casa = time_casa.get('emoji', '')
+        emoji_visitante = time_visitante.get('emoji', '')
+
+        embed = discord.Embed(
+            title=f"{emoji_casa} {nome_casa} x {nome_visitante} {emoji_visitante}".strip(),
+            description="Jogo arquivado sem resultado",
+            color=get_sort_triples_color()
+        )
+        embed.add_field(name="Status anterior", value=str(res['status_anterior']), inline=False)
+        embed.add_field(
+            name="Palpites",
+            value=f"Palpites mantidos: {res['total_palpites']}, ninguém pontuou",
+            inline=False
+        )
+        embed.set_footer(text=f"ID: {res['partida_id']}")
+
+        await interaction.followup.send(embed=embed)
+
+    @arquivar_jogo.error
+    async def arquivar_jogo_error(self, interaction: discord.Interaction, error: app_commands.AppCommandError):
+        if isinstance(error, (app_commands.MissingRole, app_commands.NoPrivateMessage)):
+            await interaction.response.send_message("❌ Só quack mods podem arquivar jogos.", ephemeral=True)
+            return
+        raise error
 
     async def postar_jogos(self):
         guild = self.bot.guilds[0]
@@ -133,13 +174,13 @@ class QuackBetApostas(commands.Cog):
 
     @app_commands.command(name="listar_jogos", description="Lista jogos pelo status")
     @app_commands.describe(
-        status="Status do jogo: 0=Cadastrado, 1=Postado, 2=Palpites encerrados, 3=Finalizado"
+        status="Status do jogo: 0=Cadastrado, 1=Postado, 2=Palpites encerrados, 3=Finalizado, 4=Arquivado"
     )
     async def listar_jogos(self, interaction: discord.Interaction, status: int):
         await interaction.response.defer()
 
-        if status not in (0, 1, 2, 3):
-            await interaction.followup.send("❌ Status inválido. Use apenas: 0, 1, 2 ou 3.")
+        if status not in (0, 1, 2, 3, quack_banco.STATUS_ARQUIVADO):
+            await interaction.followup.send("❌ Status inválido. Use apenas: 0, 1, 2, 3 ou 4.")
             return
 
         jogos = quack_banco.get_jogos_por_status(status)
@@ -152,7 +193,8 @@ class QuackBetApostas(commands.Cog):
             0: "Cadastrados",
             1: "Postados",
             2: "Palpites encerrados",
-            3: "Finalizados"
+            3: "Finalizados",
+            quack_banco.STATUS_ARQUIVADO: "Arquivados"
         }
 
         embed = discord.Embed(

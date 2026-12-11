@@ -5,7 +5,7 @@ from collections import Counter, defaultdict
 from datetime import datetime
 from pathlib import Path
 
-from src.site.consultas import STATUS_NOMES
+from src.site.consultas import STATUS_NOMES_COPA as STATUS_NOMES
 
 # Somente leitura: o site nunca escreve no banco do bot.
 DB_URI = "file:quack_bet_copa.db?mode=ro"

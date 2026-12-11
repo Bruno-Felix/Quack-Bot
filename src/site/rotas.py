@@ -212,8 +212,13 @@ async def dados_jogos(request):
         lambda: asyncio.to_thread(consultas.listar_jogos, status, clube),
     )
 
+    resumo = await request.app["cache"].obter(
+        ("resumo_jogos",), lambda: asyncio.to_thread(consultas.get_resumo_resultados)
+    )
+
     return {
         "jogos": jogos,
+        "resumo": resumo,
         "clubes": clubes,
         "status_nomes": consultas.STATUS_NOMES,
         "filtro_status": status,
@@ -394,7 +399,7 @@ async def api_ranking(request):
 
 async def api_jogos(request):
     dados = await dados_jogos(request)
-    return web.json_response({"jogos": dados["jogos"]})
+    return web.json_response({"jogos": dados["jogos"], "resumo": dados["resumo"]})
 
 
 async def api_jogo(request):
@@ -480,7 +485,7 @@ async def dados_copa_filtros(request):
 
 async def dados_copa_jogos(request):
     status = parse_int(request.query.get("status"))
-    if status not in consultas.STATUS_NOMES:
+    if status not in consultas.STATUS_NOMES_COPA:
         status = None
 
     filtros = await dados_copa_filtros(request)
@@ -503,7 +508,7 @@ async def dados_copa_jogos(request):
         "jogos": jogos,
         "fases": filtros["fases"],
         "selecoes": filtros["selecoes"],
-        "status_nomes": consultas.STATUS_NOMES,
+        "status_nomes": consultas.STATUS_NOMES_COPA,
         "filtro_status": status,
         "filtro_fase": fase,
         "filtro_selecao": selecao,

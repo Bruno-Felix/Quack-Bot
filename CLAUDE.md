@@ -57,7 +57,9 @@ Fluxo:
 3. **Fechar palpites** — a cada :00 e :30, jogos cuja `partida_data` já passou têm as reações lidas; cada reação vira uma linha em `palpites` e o jogo vai para status 2.
 4. **Registrar resultado** — `/registrar_resultado partida_id resultado(1|E|2)` muda para status 3 e pontua.
 
-Status do jogo: `0=Cadastrado, 1=Postado, 2=Palpites encerrados, 3=Finalizado`.
+Status do jogo: `0=Cadastrado, 1=Postado, 2=Palpites encerrados, 3=Finalizado, 4=Arquivado`.
+
+**Arquivado (4):** jogo sem resultado encerrado de vez (ex.: adiado e nunca remarcado), via `/arquivar_jogo partida_id` (só cargo `quack mod`). Sai do fechamento de palpites, da postagem e do registro de resultado; os palpites ficam guardados e ninguém pontua. Não há comando para desarquivar.
 
 Pontuação por **faixas de raridade**: quem acerta ganha pontos conforme a fração dos palpites do jogo que acertou o resultado, e +1 acerto. As faixas ficam em `FAIXAS_POR_TEMPORADA` (`src/quack_bet/quack_banco.py`), e a temporada de cada jogo é o ano de `partida_data`. Um ano sem entrada usa a regra mais recente.
 
@@ -85,4 +87,4 @@ Padrão de acesso: `conn, cursor = get_db_connection()` → SQL cru com parâmet
 - Clubes: use `get_clubes_br_por_id` (lê `src/data/times_br.json`). `src/quack_bet/times.py` é uma lista antiga.
 - Há IDs de canais/emojis fixos no código (ex.: canal em `processar_palpites`, emoji `<:brasileirao:...>`).
 - Embeds usam `get_sort_triples_color()` para a cor.
-- Comandos de admin (catalogar, registrar resultado, listar) não têm checagem de permissão no código.
+- Comandos de admin (catalogar, registrar resultado, listar) não têm checagem de permissão no código. A exceção é `/arquivar_jogo`, restrito ao cargo `quack mod`.

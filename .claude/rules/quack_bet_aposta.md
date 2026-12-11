@@ -65,6 +65,7 @@ palpites (
 | 1 | Postado |
 | 2 | Palpites encerrados |
 | 3 | Finalizado (resultado registrado e pontuado) |
+| 4 | Arquivado (sem resultado, encerrado de vez; `quack_banco.STATUS_ARQUIVADO`) |
 
 ```mermaid
 stateDiagram-v2
@@ -73,9 +74,12 @@ stateDiagram-v2
     0 --> 2: fechar_palpites (jogo postado manualmente, com message_id gravado)
     1 --> 2: fechar_palpites (lê reações quando partida_data passou)
     2 --> 3: /registrar_resultado
+    0 --> 4: /arquivar_jogo
+    1 --> 4: /arquivar_jogo
+    2 --> 4: /arquivar_jogo
 ```
 
-> O ciclo normal é **0 → 1 → 2 → 3**. `processar_palpites` aceita `status IN (0, 1)` para continuar fechando jogos postados manualmente (status 0 com `message_id` gravado).
+> O ciclo normal é **0 → 1 → 2 → 3**. `processar_palpites` aceita `status IN (0, 1)` para continuar fechando jogos postados manualmente (status 0 com `message_id` gravado). O status 4 é um beco sem saída: nenhuma rotina nem comando tira o jogo dele.
 
 ## Origem dos dados — API do Cartola
 
@@ -161,20 +165,42 @@ fração      = acertadores / total
 
 **Histórico:** até 10/12/2026 a regra era `round(total / acertadores, 2)` (proporcional, sem teto). A troca aconteceu porque essa fórmula premiava escolher sempre a opção menos votada: numa simulação com a temporada 2026, essa estratégia fixa terminaria em 1º. Em 10/12/2026 a temporada 2026 inteira foi recalculada em produção com 200/150/100/50 (com um comando `/recalcular_pontos` temporário, já removido; a lógica está no histórico do git) e ficou decidido usar 250/200/150/100 a partir de 2027 (zebra vale no máximo 2,5 vezes um acerto óbvio). Análise e decisões em [docs/planejamento_brasileirao_2027.md](../../docs/planejamento_brasileirao_2027.md).
 
+### `/arquivar_jogo partida_id`
+
+Encerra de vez um jogo que não terá resultado (ex.: adiado e nunca remarcado).
+
+| Parâmetro | Tipo | Regra |
+|---|---|---|
+| `partida_id` | int | ID **do Cartola** (rodapé das mensagens) |
+
+**Permissão:** só o cargo `quack mod` (`QUACK_MOD_ROLE_ID = 1445483604992987267`, checado com `app_commands.checks.has_role`). Quem não tem o cargo, ou usa o comando fora de um servidor, recebe `❌ Só quack mods podem arquivar jogos.` **efêmero**. Os demais erros voltam públicos.
+
+1. `quack_banco.arquivar_jogo(partida_id)`:
+   - Busca o jogo por `partida_id`. Não existe → `ValueError` ("Jogo com id … não encontrado.").
+   - Status 3 → `ValueError` ("já finalizado, não pode ser arquivado"). Status 4 → `ValueError` ("já arquivado").
+   - Conta os palpites do jogo (`palpites.jogo_id`).
+   - `UPDATE jogos SET status = 4 WHERE id = ? AND status IN (0, 1, 2)`. Se `rowcount != 1` (status mudou no meio) → `rollback` e `ValueError`.
+   - Não mexe em `palpites`, `resultado`, `message_id` nem `usuarios`.
+   - Imprime no log do bot uma linha `[arquivar_jogo] …` com `id` interno, `partida_id`, data, clubes e **status anterior**.
+2. Erros `ValueError` voltam como `❌ Erro: {mensagem}`.
+3. Embed: confronto, descrição "Jogo arquivado sem resultado", campos "Status anterior" e "Palpites" ("Palpites mantidos: N, ninguém pontuou") e rodapé `ID: {partida_id}`.
+
+Efeitos: o jogo deixa de ser pego por `processar_palpites` (`status IN (0, 1)`), por `get_jogos_postagem` (`status = 0`) e por `registrar_resultado` (exige 2). Palpites já gravados ficam no banco, sem pontuar. **Não existe comando para desarquivar**: o `print` do passo 1 é o único rastro do status anterior.
+
 ### `/listar_jogos status`
 
 | Parâmetro | Tipo | Regra |
 |---|---|---|
-| `status` | int | 0, 1, 2 ou 3 |
+| `status` | int | 0, 1, 2, 3 ou 4 |
 
 **Resposta:** pública.
 
-1. Status inválido → `❌ Status inválido. Use apenas: 0, 1, 2 ou 3.`
+1. Status inválido → `❌ Status inválido. Use apenas: 0, 1, 2, 3 ou 4.`
 2. `get_jogos_por_status(status)` → `SELECT … WHERE status = ? ORDER BY partida_data ASC`.
 3. Vazio → `📭 Nenhum jogo encontrado com esse status.`
-4. Embed `Quack Bet • Jogos {Cadastrados|Postados|Palpites encerrados|Finalizados}` com **até 20** jogos: confronto e `📅 {data} | 🆔 {partida_id} {message_id}`.
+4. Embed `Quack Bet • Jogos {Cadastrados|Postados|Palpites encerrados|Finalizados|Arquivados}` com **até 20** jogos: confronto e `📅 {data} | 🆔 {partida_id} {message_id}`.
 
-Útil para descobrir o `partida_id` antes de `/registrar_resultado` (status 2) e para conferir se o `message_id` foi gravado.
+Útil para descobrir o `partida_id` antes de `/registrar_resultado` (status 2) ou `/arquivar_jogo`, para conferir se o `message_id` foi gravado e para conferir os arquivados.
 
 ### `/listar_usuarios`
 
@@ -247,6 +273,8 @@ Função de uso único em `quack_banco.py`, com um dicionário fixo `partida_id 
 4. **Mais de uma reação por usuário:** quem reage em `1️⃣` e `2️⃣` gera duas linhas em `palpites`, conta duas vezes no total e pode pontuar com qualquer um dos resultados.
 5. **Sem atomicidade:** `registrar_resultado` grava `status = 3` e fecha a conexão antes de pontuar. Se `pontuar_usuarios` falhar, o jogo fica finalizado sem pontos e não pode ser registrado de novo.
 6. **Clube ausente em `times_br.json`** → `None['emoji']` → exceção em qualquer embed daquele jogo (e o `print` de `processar_palpites` também quebra).
-7. **Sem permissão:** qualquer membro pode catalogar, registrar resultados e listar palpites.
+7. **Sem permissão:** qualquer membro pode catalogar, registrar resultados e listar palpites. `/arquivar_jogo` é o único comando com checagem de cargo (`quack mod`).
 8. **`resultado` é case-sensitive**: `e` minúsculo é rejeitado.
 9. **Banco por temporada depende de trocar a constante:** `usuarios.pontos`/`acertos` são acumulados e `jogos` não tem coluna de temporada. Se `QUACK_BET_DB` não for trocado para `quack_bet_br_2027.db` antes de catalogar 2027, os jogos de 2027 somam em cima dos totais de 2026. Passo a passo em [docs/planejamento_brasileirao_2027.md](../../docs/planejamento_brasileirao_2027.md).
+10. **Arquivar é irreversível pelo bot:** não há `/desarquivar_jogo`. Reverter exige editar o banco à mão, e o status anterior só está na linha `[arquivar_jogo]` do log. Fazer backup do `.db` antes de arquivar em produção.
+11. **`/proximos_jogos` lista jogos arquivados com data futura:** o status 4 não entra em `fechar_palpites`, mas `/proximos_jogos` não filtra status.

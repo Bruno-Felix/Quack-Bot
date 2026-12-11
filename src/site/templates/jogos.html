@@ -2,11 +2,48 @@
 {% from "_macros.html" import confronto, resultado %}
 {% block titulo %}Jogos · Quack Bet{% endblock %}
 
+{% block cabecalho %}
+<style>
+  a.metrica { display: block; }
+  a.metrica:hover { text-decoration: none; border-color: var(--suave); }
+  .metrica .valor.ok { color: var(--acerto); }
+  .barra-filtros { padding-bottom: 14px; margin-bottom: 4px; border-bottom: 1px solid var(--borda); }
+  .mostrando { margin-left: auto; align-self: center; color: var(--suave); font-size: 13px; }
+</style>
+{% endblock %}
+
 {% block conteudo %}
   <h1>Jogos</h1>
-  <p class="sub">{{ jogos | length }} jogos</p>
+  <p class="sub">{{ resumo.total }} jogos na temporada · {{ resumo.com_resultado }} com resultado · {{ resumo.total - resumo.com_resultado }} sem resultado</p>
 
-  <form class="card filtros" method="get" action="/jogos">
+  <div class="metricas">
+    <div class="metrica">
+      <div class="rotulo">Com resultado</div>
+      <div class="valor ok">{{ resumo.com_resultado }}</div>
+      <div class="detalhe">{{ (resumo.com_resultado / resumo.total if resumo.total else 0) | porcentagem }} dos jogos</div>
+    </div>
+    <div class="metrica">
+      <div class="rotulo">Em andamento</div>
+      <div class="valor">{{ resumo.em_andamento }}</div>
+      <div class="detalhe">{{ 'aguardando resultado' if resumo.em_andamento else 'nenhum jogo aberto' }}</div>
+    </div>
+    {% if resumo.arquivados %}
+    <a class="metrica" href="/jogos?status=4">
+      <div class="rotulo">Arquivados</div>
+      <div class="valor">{{ resumo.arquivados }}</div>
+      <div class="detalhe">adiados, sem resultado</div>
+    </a>
+    {% else %}
+    <div class="metrica">
+      <div class="rotulo">Arquivados</div>
+      <div class="valor">0</div>
+      <div class="detalhe">nenhum jogo arquivado</div>
+    </div>
+    {% endif %}
+  </div>
+
+  <div class="card">
+  <form class="filtros barra-filtros" method="get" action="/jogos">
     <label>Status
       <select name="status">
         <option value="">Todos</option>
@@ -24,9 +61,9 @@
       </select>
     </label>
     <button type="submit">Filtrar</button>
+    <span class="mostrando">Mostrando {{ jogos | length }} jogos</span>
   </form>
 
-  <div class="card">
     <div class="tabela-wrap">
       <table>
         <thead>

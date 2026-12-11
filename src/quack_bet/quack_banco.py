@@ -23,6 +23,11 @@ FAIXAS_POR_TEMPORADA = {
     2026: [(0.25, 200), (0.50, 150), (0.75, 100), (1.00, 50)],
     2027: [(0.25, 250), (0.50, 200), (0.75, 150), (1.00, 100)],
 }
+
+# Status 4: jogo sem resultado, encerrado de vez (ex.: adiado e nunca remarcado).
+# Fica de fora do fechamento de palpites, da postagem e do registro de resultado.
+STATUS_ARQUIVADO = 4
+
 TIMES_BR_JSON_PATH = Path(__file__).parent.parent / 'data' / 'times_br.json'
 
 
@@ -317,6 +322,64 @@ async def registrar_resultado(partida_id: int, resultado: str):
         "resultado": resultado,
         "acertadores": pontuacao["acertadores"],
         "pontos_distribuidos": pontuacao["pontos_distribuidos"]
+    }
+
+
+def arquivar_jogo(partida_id: int):
+    """Arquiva um jogo sem resultado (status 4). Não mexe em palpites, resultado nem usuários.
+
+    Só aceita jogos com status 0, 1 ou 2. Devolve os dados do jogo e o status anterior.
+    """
+    conn, cursor = get_db_connection()
+
+    try:
+        cursor.execute("""
+            SELECT id, status, partida_data, clube_casa, clube_visitante
+            FROM jogos
+            WHERE partida_id = ?
+        """, (partida_id,))
+        jogo = cursor.fetchone()
+
+        if not jogo:
+            raise ValueError(f"Jogo com id {partida_id} não encontrado.")
+
+        jogo_id, status_anterior, partida_data, clube_casa, clube_visitante = jogo
+
+        if status_anterior == 3:
+            raise ValueError(f"Jogo {partida_id} já finalizado, não pode ser arquivado.")
+        if status_anterior == STATUS_ARQUIVADO:
+            raise ValueError(f"Jogo {partida_id} já arquivado.")
+
+        cursor.execute("SELECT COUNT(*) FROM palpites WHERE jogo_id = ?", (jogo_id,))
+        total_palpites = cursor.fetchone()[0]
+
+        cursor.execute("""
+            UPDATE jogos
+            SET status = ?
+            WHERE id = ? AND status IN (0, 1, 2)
+        """, (STATUS_ARQUIVADO, jogo_id))
+
+        if cursor.rowcount != 1:
+            conn.rollback()
+            raise ValueError(f"Jogo {partida_id} não pôde ser arquivado (status mudou).")
+
+        conn.commit()
+    finally:
+        conn.close()
+
+    print(
+        f"[arquivar_jogo] id interno={jogo_id} partida_id={partida_id} data={partida_data} "
+        f"clubes={clube_casa} x {clube_visitante} status anterior={status_anterior} -> {STATUS_ARQUIVADO}"
+    )
+
+    return {
+        "id": jogo_id,
+        "partida_id": partida_id,
+        "partida_data": partida_data,
+        "clube_casa": clube_casa,
+        "clube_visitante": clube_visitante,
+        "status_anterior": status_anterior,
+        "total_palpites": total_palpites,
     }
 
 
