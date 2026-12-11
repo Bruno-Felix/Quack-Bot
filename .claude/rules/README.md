@@ -48,6 +48,42 @@ src/data/  → JSONs estáticos (clubes, idols, templates, cores, links)
 static/    → imagens, gifs, templates e JSONs da Copa
 ```
 
+## Esteira de desenvolvimento (`/nova-feature`)
+
+Pipeline sequencial de subagentes coordenado pela skill `.claude/skills/nova-feature/SKILL.md`. A conversa principal é o orquestrador; os agentes ficam em `.claude/agents/`.
+
+```
+planejador → guardiao-dados (plano) → ⛔ aprovação do plano
+→ designer-site (3 opções em artefatos, só se mudar o site) → ⛔ escolha do design
+→ dev-bot → dev-site → guardiao-dados (diff)
+→ analista-qualidade → ⛔ escolha das sugestões → dev aplica
+→ testador → documentador → revisor → relatório final
+```
+
+- **Foco no pedido:** cada agente lista o que encontrar fora do escopo na seção "Fora do escopo", sem corrigir. O orquestrador mostra esses itens a cada etapa e no relatório final.
+- **Registro:** cada execução fica em `.claude/esteira/execucoes/AAAA-MM-DD-<slug>.md`.
+- **Guardião de dados:** além do agente, o hook `.claude/hooks/guardiao_dados.py` (em `.claude/settings.json`) vale para qualquer sessão. Ele bloqueia escrita direta em `.db` e pede confirmação antes de mudar schema, nome de banco, `FAIXAS_POR_TEMPORADA` ou `DELETE`, e antes de comandos que apaguem, movam ou sobrescrevam bancos (cópias no scratchpad são livres).
+- **Limites por agente:** `.claude/hooks/restringir_escrita.py`, no frontmatter de cada agente, define onde ele pode escrever (dev-bot: bot; dev-site: `src/site/`; documentador: `CLAUDE.md`, `README.md`, `.claude/rules/*.md` e `docs/*.md`; testador: só fora do projeto).
+- **Documentação:** `CLAUDE.md`, `README.md` (raiz), `.claude/rules/` e `docs/` são responsabilidade do `documentador`, que confere o `CLAUDE.md` e o `README.md` em toda execução.
+- **Qualidade:** as regras de Clean Code e SOLID ficam na skill `.claude/skills/padrao-qualidade-quack/SKILL.md`.
+### Plugins do Claude Code
+
+A **lista oficial** fica em `.claude/settings.json`: `enabledPlugins` diz quais plugins o projeto usa e `extraKnownMarketplaces` diz de onde baixar os que não vêm do diretório da Anthropic. Ao abrir o projeto, o Claude Code oferece a instalação. Esta tabela explica o uso e **deve listar exatamente os mesmos plugins** que o `enabledPlugins`. Plugins pessoais vão em `.claude/settings.local.json` e não entram aqui.
+
+| Plugin | Origem | Usado por | Para quê | Se faltar |
+|---|---|---|---|---|
+| `frontend-design` | Anthropic | designer-site, dev-site | Direção visual e qualidade das telas | Seguem o visual de `base.html` e as regras do agente |
+| `playwright` | Anthropic (MCP da Microsoft) | testador | Abrir as telas do site e tirar capturas em desktop e celular | Testa o site só por requisição HTTP |
+| `pyright-lsp` | Anthropic | analista-qualidade, dev-bot, dev-site | Checagem de tipos e nomes. Exige o `pyright` instalado (`npm install -g pyright`) | Análise só por leitura do código |
+| `pr-review-toolkit` | Anthropic | analista-qualidade (`code-simplifier`), revisor (`code-reviewer`, `silent-failure-hunter`) | Segunda opinião em qualidade e bugs | Seguem os próprios checklists |
+| `superpowers` | obra/superpowers, pelo diretório da Anthropic | planejador (`writing-plans`, `brainstorming`), dev-bot (`systematic-debugging`), testador (`verification-before-completion`) | Método de planejamento, depuração e verificação | Seguem os próprios roteiros |
+| `context7` | Upstash (`context7-marketplace`) | planejador, dev-bot, dev-site | Documentação atual de discord.py, aiohttp e Jinja2 | Usam o código existente como referência |
+| `hookify` | Anthropic | nenhum agente (uso manual) | Criar regras de hook a partir de conversas, complementando o guardião de dados | — |
+
+Não são plugins: `simplify` e `code-review` vêm com o Claude Code, e `graphify` é uma skill do usuário (`~/.claude/skills/`) com CLI Python, instalada por cada pessoa.
+
+**Manutenção:** ao adicionar ou remover um plugin do `enabledPlugins`, o `documentador` atualiza esta tabela. A Etapa 0 do `/nova-feature` compara a tabela com o `settings.json` e avisa se estiverem diferentes.
+
 ## Rodando
 
 ```

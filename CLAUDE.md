@@ -1,6 +1,6 @@
 # Quack Bot - Bobeira
 
-Bot de Discord (discord.py) usado no servidor Bobeira. A principal funcionalidade é o **Quack Bet**: palpites de vitória/empate/derrota nos jogos do Brasileirão. Há também Quack Bet da Copa, Cartola, aniversários, guess de idols de K-pop, lançamentos de música e correção de links sociais.
+Bot de Discord (discord.py) usado no servidor Bobeira. A principal funcionalidade é o **Quack Bet**: palpites de vitória/empate/derrota nos jogos do Brasileirão. Há também Quack Bet da Copa, tierlist dos times com projeção de pontos, site de visualização do Quack Bet, Cartola, aniversários, guess de idols de K-pop, lançamentos de música e correção de links sociais.
 
 Código, mensagens, comandos e commits são em **português**.
 
@@ -11,6 +11,20 @@ Código, mensagens, comandos e commits são em **português**.
 ## Regra de trabalho
 
 **Sempre crie um plano antes de implementar.** Antes de alterar qualquer código, apresente um plano (arquivos afetados, mudanças propostas, impacto no banco/comandos) e aguarde aprovação. Só implemente depois do OK.
+
+## Esteira de desenvolvimento
+
+Features e correções passam pela esteira **`/nova-feature <pedido>`** (skill em `.claude/skills/nova-feature/`). A conversa principal orquestra subagentes de `.claude/agents/` em sequência:
+
+`planejador` → `guardiao-dados` → ⛔ plano → `designer-site` (3 opções em artefatos, só se mudar o site) → ⛔ design → `dev-bot` → `dev-site` → `guardiao-dados` (diff) → `analista-qualidade` → ⛔ sugestões → `testador` → `documentador` → `revisor`
+
+- A aprovação do plano na esteira cumpre a regra de trabalho acima.
+- Cada etapa faz **só o que foi pedido**. Problemas encontrados fora do pedido vão para a seção "Fora do escopo" e são mostrados ao usuário, sem correção.
+- Cada execução fica registrada em `.claude/esteira/execucoes/`.
+- **Guardião de dados:** o hook `.claude/hooks/guardiao_dados.py` (em `.claude/settings.json`) vale para toda sessão. Ele bloqueia escrita direta em `.db` e pede confirmação antes de mudar schema, nome de banco, `FAIXAS_POR_TEMPORADA` ou `DELETE`, e antes de apagar, mover ou sobrescrever bancos. Não tente contorná-lo.
+- **Documentação** (`CLAUDE.md`, `README.md`, `.claude/rules/`, `docs/`) é responsabilidade do agente `documentador`.
+- Regras de qualidade de código: skill `padrao-qualidade-quack`.
+- Detalhes em `.claude/rules/README.md`.
 
 ## Rodando
 
@@ -27,7 +41,8 @@ python main.py
 
 - `main.py` — cria o bot, carrega **todo** `.py` em `commands/` como extensão, sincroniza slash commands e inicia o scheduler.
 - `commands/` — Cogs (cada arquivo tem `async def setup(bot)`). Comandos são `app_commands` (slash).
-- `src/` — lógica e acesso a dados, separados por feature (`quack_bet/`, `quack_bet_copa/`, `cartola/`, `guess/`, ...).
+- `src/` — lógica e acesso a dados, separados por feature (`quack_bet/`, `quack_bet_copa/`, `quack_tierlist/`, `cartola/`, `guess/`, ...).
+- `src/site/` — site de visualização do Quack Bet (aiohttp + Jinja2), servido dentro do processo do bot pelo Cog `commands/site.py`, lendo os bancos em modo somente leitura.
 - `src/schedule.py` — tarefas periódicas com a lib `schedule`, chamando métodos de Cogs via `bot.get_cog("NomeDoCog")`.
 - `src/data/` — JSONs estáticos (ex.: `times_br.json` com clubes, nomes e emojis).
 - `static/` — imagens, fontes e JSONs da Copa.
@@ -44,13 +59,22 @@ Fluxo:
 
 Status do jogo: `0=Cadastrado, 1=Postado, 2=Palpites encerrados, 3=Finalizado`.
 
-Pontuação: quem acerta ganha `total_de_palpites / palpites_no_resultado_certo` (arredondado em 2 casas) e +1 acerto. Ou seja, palpites menos populares valem mais.
+Pontuação por **faixas de raridade**: quem acerta ganha pontos conforme a fração dos palpites do jogo que acertou o resultado, e +1 acerto. As faixas ficam em `FAIXAS_POR_TEMPORADA` (`src/quack_bet/quack_banco.py`), e a temporada de cada jogo é o ano de `partida_data`. Um ano sem entrada usa a regra mais recente.
+
+| Fração de acertadores | 2026 | 2027 |
+|---|---|---|
+| até 25% | 200 | 250 |
+| até 50% | 150 | 200 |
+| até 75% | 100 | 150 |
+| acima de 75% | 50 | 100 |
+
+O limite entra na faixa mais rara, e se ninguém acertou ninguém pontua. Decisões e simulações em `docs/planejamento_brasileirao_2027.md`.
 
 ## Banco de dados
 
 SQLite, um arquivo por feature, criado no diretório de trabalho (ignorados pelo git via `*.db`):
 - `quack_bet_br_2026.db` — tabelas `usuarios`, `jogos`, `palpites` (um banco por temporada; nome em `quack_banco.QUACK_BET_DB`)
-- `quack_bet_copa.db`, `game_guess.db`, banco de aniversários
+- `quack_bet_copa.db`, `quack_tierlist.db`, `game_guess.db`, banco de aniversários
 
 Padrão de acesso: `conn, cursor = get_db_connection()` → SQL cru com parâmetros `?` → `commit()` / `close()`. O schema é criado no `__init__` do Cog (`CREATE TABLE IF NOT EXISTS`). Não há migrations — alterar colunas exige cuidado com o banco de produção existente.
 
