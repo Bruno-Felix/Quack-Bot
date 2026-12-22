@@ -128,7 +128,7 @@ Busca clube em `src/data/times_br.json` (campos `nome`, `abreviacao`, `id`, `emo
 ### `src/utils/clubes_br.get_clube(clube_id, temporada)`
 Clube por temporada: 2026 lê `times_br.json` (IDs do Cartola), 2027 lê `times_br_2027.json` (IDs da ESPN). Usado pela tierlist/projeção e pelo site da projeção; o Quack Bet segue em `get_clubes_br_por_id`. Detalhes em [quack_tierlist.md](quack_tierlist.md#clubes-por-temporada).
 
-O mesmo módulo tem `arquivo_times(temporada)` (JSON da temporada) e `clubes_sem_cadastro(ids, temporada)` (IDs ausentes do cadastro, ordenados), usados pelo `/tierlist_sincronizar`.
+O mesmo módulo tem `clubes_da_temporada(temporada)` (todos os clubes do JSON, usado na lista de clubes da votação), `arquivo_times(temporada)` (JSON da temporada) e `clubes_sem_cadastro(ids, temporada)` (IDs ausentes do cadastro, ordenados), usados pelo `/tierlist_sincronizar`.
 
 ## Variáveis de ambiente
 
