@@ -16,6 +16,7 @@ from src.utils.triples_colors import get_sort_triples_color
 ESPORTES_CHANNEL_ID = os.getenv('ESPORTES_CHANNEL_ID')
 EMOJI_BRASILEIRAO = "<:brasileirao:1417954810803523795>"
 TOTAL_JOGOS_TEMPORADA = tierlist_banco.RODADAS_TEMPORADA * tierlist_banco.JOGOS_POR_RODADA
+AVISO_SEM_POSTAGEM = "✅ Voto registrado, mas não consegui postar no canal."
 
 
 def texto_clube(clube_id, temporada=None):
@@ -48,14 +49,40 @@ def embed_tierlist(titulo, clubes, descricao=None, temporada=None):
 # ----------------------------------------------------------------------------------
 # Votação (mensagem privada, passo a passo)
 
+def sufixo_votacao(votacao):
+    return f"Brasileirão {votacao['temporada']} · rodada {votacao['rodada_referencia']} {EMOJI_BRASILEIRAO}"
+
+
+def listar_clubes(ids, temporada):
+    return "\n".join(sorted(texto_clube(c, temporada) for c in ids))
+
+
+def embed_voto(nome, avatar_url, votacao, tiers, atualizado):
+    """Embed público com o voto de uma pessoa. tiers: {clube_id: tier}."""
+    temporada = votacao["temporada"]
+    prefixo = "Voto atualizado de" if atualizado else "Voto de"
+    clubes = sorted(
+        ({"clube_id": clube_id, "tier": tier} for clube_id, tier in tiers.items()),
+        key=lambda c: texto_clube(c["clube_id"], temporada),
+    )
+    embed = embed_tierlist(
+        f"🗳️ {prefixo} {nome} · {sufixo_votacao(votacao)}",
+        clubes,
+        temporada=temporada,
+    )
+    embed.set_thumbnail(url=avatar_url)
+    return embed
+
+
 class TierSelect(discord.ui.Select):
-    def __init__(self, parent_view, tier, clubes):
+    def __init__(self, parent_view, tier, clubes, pendente=None):
         self.parent_view = parent_view
         self.tier = tier
         tamanho = TAMANHOS_TIERS[tier - 1]
+        marcados = set(pendente or [])
 
         options = [
-            discord.SelectOption(label=nome, value=str(clube_id), emoji=emoji or None)
+            discord.SelectOption(label=nome, value=str(clube_id), emoji=emoji or None, default=clube_id in marcados)
             for clube_id, nome, emoji in clubes
         ]
 
@@ -67,7 +94,7 @@ class TierSelect(discord.ui.Select):
         )
 
     async def callback(self, interaction: discord.Interaction):
-        self.parent_view.escolhas[self.tier] = [int(v) for v in self.values]
+        self.parent_view.pendente = [int(v) for v in self.values]
         await self.parent_view.atualizar(interaction)
 
 
@@ -84,6 +111,7 @@ class VotoTierlistView(discord.ui.View):
         self.clubes = clubes
         self.ja_votou = ja_votou
         self.escolhas = {}
+        self.pendente = None
         self.montar()
 
     def restantes(self):
@@ -106,22 +134,27 @@ class VotoTierlistView(discord.ui.View):
         if self.completo():
             self.add_item(self.botao("Confirmar voto", discord.ButtonStyle.success, self.confirmar))
         else:
-            self.add_item(TierSelect(self, len(self.escolhas) + 1, self.restantes()))
+            self.add_item(TierSelect(self, len(self.escolhas) + 1, self.restantes(), self.pendente))
+            self.add_item(self.botao(
+                "Avançar", discord.ButtonStyle.primary, self.avancar,
+                disabled=not self.pendente, emoji="➡️",
+            ))
 
         if self.escolhas:
             self.add_item(self.botao("Voltar", discord.ButtonStyle.secondary, self.voltar))
+        if self.escolhas or self.pendente:
             self.add_item(self.botao("Recomeçar", discord.ButtonStyle.danger, self.recomecar))
 
-    def botao(self, label, style, callback):
-        botao = discord.ui.Button(label=label, style=style)
+    def botao(self, label, style, callback, disabled=False, emoji=None):
+        botao = discord.ui.Button(label=label, style=style, disabled=disabled, emoji=emoji)
         botao.callback = callback
         return botao
 
     def embed(self):
         embed = discord.Embed(
-            title=f"Tierlist do Brasileirão {self.votacao['temporada']} · rodada {self.votacao['rodada_referencia']} {EMOJI_BRASILEIRAO}",
+            title=f"Tierlist do {sufixo_votacao(self.votacao)}",
             description=(
-                "Distribua os times nos tiers. O último tier é completado com os times que sobrarem."
+                "Escolha os times de cada tier no menu e clique em Avançar ➡️. O último tier é completado com os times que sobrarem."
                 + ("\n\n⚠️ Você já votou nesta votação: o novo voto substitui o anterior." if self.ja_votou else "")
             ),
             color=get_sort_triples_color(),
@@ -134,7 +167,9 @@ class VotoTierlistView(discord.ui.View):
         for tier, tamanho in enumerate(TAMANHOS_TIERS, start=1):
             ids = [c for c, t in tiers.items() if t == tier]
             if ids:
-                valor = "\n".join(texto_clube(c, temporada) for c in sorted(ids, key=lambda c: texto_clube(c, temporada)))
+                valor = listar_clubes(ids, temporada)
+            elif tier == atual and self.pendente:
+                valor = listar_clubes(self.pendente, temporada) + "\n\nClique em Avançar ➡️ para seguir"
             elif tier == atual:
                 valor = f"👉 Escolha {tamanho} times no menu abaixo"
             else:
@@ -150,14 +185,30 @@ class VotoTierlistView(discord.ui.View):
         self.montar()
         await interaction.response.edit_message(embed=self.embed(), view=self)
 
+    async def avancar(self, interaction):
+        if self.pendente and len(self.pendente) == TAMANHOS_TIERS[len(self.escolhas)]:
+            self.escolhas[len(self.escolhas) + 1] = self.pendente
+            self.pendente = None
+        await self.atualizar(interaction)
+
     async def voltar(self, interaction):
+        # Volta ao tier anterior com os times já marcados; a escolha pendente atual é descartada.
         if self.escolhas:
-            self.escolhas.pop(max(self.escolhas))
+            self.pendente = self.escolhas.pop(max(self.escolhas))
         await self.atualizar(interaction)
 
     async def recomecar(self, interaction):
         self.escolhas = {}
+        self.pendente = None
         await self.atualizar(interaction)
+
+    def ja_votou_agora(self):
+        """Confere o banco no momento de confirmar; se falhar, usa o valor do início."""
+        try:
+            return bool(tierlist_banco.usuario_ja_votou(self.votacao["id"], self.user_id))
+        except Exception as error:
+            print(f"Tierlist: erro ao checar voto anterior: {error}")
+            return self.ja_votou
 
     async def confirmar(self, interaction):
         tiers = self.tiers_finais()
@@ -165,6 +216,8 @@ class VotoTierlistView(discord.ui.View):
         if not tierlist_banco.validar_tiers(tiers, [c[0] for c in self.clubes]):
             await interaction.response.send_message("❌ Voto incompleto. Use Recomeçar e tente de novo.", ephemeral=True)
             return
+
+        ja_votou_antes = self.ja_votou_agora()
 
         try:
             tierlist_banco.salvar_voto(self.votacao["id"], self.user_id, tiers)
@@ -178,6 +231,25 @@ class VotoTierlistView(discord.ui.View):
         embed.description = "✅ Voto registrado! Você pode votar de novo enquanto a votação estiver aberta."
         await interaction.response.edit_message(embed=embed, view=None)
         self.stop()
+
+        await self.postar_voto_publico(interaction, tiers, ja_votou_antes)
+
+    async def postar_voto_publico(self, interaction, tiers, atualizado):
+        """O voto já está salvo: falha ao postar só avisa a pessoa e vai para o log."""
+        if interaction.channel is None:
+            print("Tierlist: canal indisponível para postar o voto")
+            await interaction.followup.send(AVISO_SEM_POSTAGEM, ephemeral=True)
+            return
+
+        embed = embed_voto(
+            interaction.user.display_name, interaction.user.display_avatar.url,
+            self.votacao, tiers, atualizado,
+        )
+        try:
+            await interaction.channel.send(embed=embed)
+        except discord.HTTPException as error:
+            print(f"Tierlist: erro ao postar o voto no canal: {error}")
+            await interaction.followup.send(AVISO_SEM_POSTAGEM, ephemeral=True)
 
 
 # ----------------------------------------------------------------------------------
