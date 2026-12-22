@@ -14,6 +14,7 @@ paths:
 ## Inicialização (`main.py`)
 
 1. Carrega o `.env` da raiz do projeto (`python-dotenv`).
+   - Em seguida, no nível do módulo, chama `bancos.avisar_bancos_fora_de_data()` e `bancos.preparar_pastas()` (antes de `bot.run` e da carga dos Cogs). Importar ou rodar `main.py` sobe o bot real (`bot.run` no nível do módulo).
 2. Cria `commands.Bot` com:
    - `command_prefix="!"` — usado pelos comandos de prefixo (`!guess`, `!gs`).
    - Intents: `default` + `message_content` (ler texto das mensagens — necessário para `message.py`, `social_links.py` e `!gs`) + `members` (cache de membros — usado em `get_user` nos aniversários).
@@ -29,9 +30,9 @@ O `__init__` de vários Cogs executa trabalho na carga:
 
 | Cog | Efeito no `__init__` |
 |---|---|
-| `QuackBet` | `setup_quack_bet_database()` — cria tabelas em `quack_bet_br_2026.db` |
-| `QuackTierlist` | `setup_tierlist_database()` — cria tabelas em `quack_tierlist.db` |
-| `QuackBetCopa` | cria tabelas em `quack_bet_copa.db`, popula `selecoes` e `jogos` a partir de JSON |
+| `QuackBet` | `setup_quack_bet_database()` — cria tabelas em `quack_bet_2026_br.db` (`bancos.CAMINHO_QUACK_BET`) |
+| `QuackTierlist` | `setup_tierlist_database()` — cria tabelas só no banco da `TEMPORADA_TIERLIST` (`quack_bet_2027_br_tierlist.db`) |
+| `QuackBetCopa` | cria tabelas em `quack_bet_2026_copa.db`, popula `selecoes` e `jogos` a partir de JSON |
 | `Guess` | cria tabela em `game_guess.db`; sorteia o idol do dia e **zera as tentativas de todos** |
 | `AniversarioAlerta` / `AniversarioBobeira` | cria tabela em `aniversario_bobo.db`; inicia `tasks.loop` diário |
 | `SocialLinks` | inicia loop de limpeza dos vínculos em memória |
@@ -60,15 +61,34 @@ Outras rotinas periódicas fora do `schedule.py`:
 
 ## Bancos de dados
 
-SQLite, um arquivo por feature, criado no **diretório de trabalho** (caminho relativo). Arquivos `*.db` são ignorados pelo git.
+SQLite, em `data/` na raiz do projeto. Os caminhos ficam centralizados em `src/utils/bancos.py` (bot e site; o caminho independe do diretório de trabalho). As 3 pastas (`data/quack_bet/`, `data/aniversario/`, `data/guess/`) são criadas por `bancos.preparar_pastas()` na inicialização. Arquivos `*.db` são ignorados pelo git.
+
+Os bancos do Quack Bet ficam todos em `data/quack_bet/`, um arquivo por ano e competição, com o padrão `quack_bet_{ano}_{competicao}[_{sufixo}].db`:
 
 | Arquivo | Tabelas | Feature |
 |---|---|---|
-| `quack_bet_br_2026.db` | `usuarios`, `jogos`, `palpites` | Quack Bet Brasileirão (um banco por temporada; nome em `quack_banco.QUACK_BET_DB`) |
-| `quack_bet_copa.db` | `usuarios`, `selecoes`, `jogos`, `palpites`, `apostas_copa` | Quack Bet Copa |
-| `game_guess.db` | `users` | Guess de idol |
-| `aniversario_bobo.db` | `aniversario_bobo` | Aniversários |
-| `quack_tierlist.db` | `partidas`, `votacoes`, `votos`, `tierlists` | Tierlist e projeção ([quack_tierlist.md](quack_tierlist.md)) |
+| `data/quack_bet/quack_bet_2026_br.db` | `usuarios`, `jogos`, `palpites` | Quack Bet Brasileirão 2026 (ativo; `bancos.TEMPORADA_QUACK_BET`) |
+| `data/quack_bet/quack_bet_2027_br.db` | `usuarios`, `jogos`, `palpites` | Brasileirão 2027: só passa a existir na virada (o bot o cria vazio) |
+| `data/quack_bet/quack_bet_2026_br_tierlist.db` | `partidas`, `votacoes`, `votos`, `tierlists` | Tierlist 2026, **congelada** (só leitura; [quack_tierlist.md](quack_tierlist.md)) |
+| `data/quack_bet/quack_bet_2027_br_tierlist.db` | `partidas`, `votacoes`, `votos`, `tierlists` | Tierlist 2027 (ativa; `bancos.TEMPORADA_TIERLIST`; criado pelo bot) |
+| `data/quack_bet/quack_bet_2026_copa.db` | `usuarios`, `selecoes`, `jogos`, `palpites`, `apostas_copa` | Quack Bet Copa (`bancos.TEMPORADA_COPA`) |
+| `data/guess/game_guess.db` | `users` | Guess de idol |
+| `data/aniversario/aniversario_bobo.db` | `aniversario_bobo` | Aniversários |
+
+`quack_bet.db` (sem uso) fica na raiz e é ignorado pelo aviso.
+
+**Aviso no log:** `bancos.avisar_bancos_fora_de_data()` olha a raiz do projeto e o diretório de trabalho e imprime `[bancos] AVISO: ...` quando encontra um banco com nome ou local antigo: `quack_bet_br_{ano}.db`, `quack_bet_copa.db`, `quack_tierlist.db`, `aniversario_bobo.db`, `game_guess.db` (raiz/diretório de trabalho) e os locais intermediários `data/quack_bet/quack_bet_br_{ano}.db`, `data/copa/quack_bet_copa.db`, `data/tierlist/quack_tierlist.db`. Se só existe o antigo, avisa que "o bot vai usar um banco NOVO e vazio" no nome novo; se existem os dois, mostra o tamanho de cada (o bot usa o novo). Só usa `exists()`/`stat()`: nunca abre, copia ou move arquivos.
+
+**Migração manual (Square Cloud):** com o bot parado e backup de todos os `.db` feito (sem `*.db-journal`/`-wal`/`-shm` pendentes):
+1. Criar `data/quack_bet/`, `data/aniversario/` e `data/guess/`.
+2. `quack_bet_br_2026.db` → `data/quack_bet/quack_bet_2026_br.db`.
+3. `quack_bet_copa.db` → `data/quack_bet/quack_bet_2026_copa.db`.
+4. Enviar o `quack_tierlist.db` **local** (votação 1, a tierlist oficial de 2026) como `data/quack_bet/quack_bet_2026_br_tierlist.db`; o `quack_tierlist.db` da produção vira `quack_tierlist.db.bak`.
+5. `aniversario_bobo.db` → `data/aniversario/` e `game_guess.db` → `data/guess/`.
+6. Fazer o upload do código **sem** `data/`, `*.db` e `backup_bancos/` (não há `.squarecloudignore`, então um zip com `data/` sobrescreveria os bancos), deploy e ligar.
+7. Conferir que o log não tem `[bancos] AVISO` (se tiver, parar antes de `:00`/`:30`), que `quack_bet_2027_br_tierlist.db` foi criado e testar `/tierlist temporada:2026`, `/2026`, `/2026/projecao`, `/copa`, `/projecao`.
+
+Se o deploy for feito antes da migração, os Cogs criam bancos vazios com os nomes novos (a Copa se repopula pelo JSON).
 
 Padrão de acesso em todas as features:
 
@@ -86,6 +106,11 @@ conn.close()
 
 ## Utilitários compartilhados
 
+### `src/utils/bancos.py`
+Caminhos dos bancos. Constantes de nome: `COMPETICAO_BRASILEIRAO` (`"br"`), `COMPETICAO_COPA` (`"copa"`), `SUFIXO_TIERLIST` (`"tierlist"`). Temporadas ativas: `TEMPORADA_QUACK_BET` (2026), `TEMPORADA_TIERLIST` (2027) e `TEMPORADA_COPA` (2026). Funções: `nome_banco(ano, competicao, sufixo=None)`, `caminho_banco(...)`, `caminho_brasileirao(ano)`, `caminho_tierlist(ano)`, `caminho_copa(ano)`. Atalhos: `CAMINHO_QUACK_BET`, `CAMINHO_COPA`, `CAMINHO_ANIVERSARIO`, `CAMINHO_GUESS` (mais `RAIZ_PROJETO`, `PASTA_DADOS`, `PASTA_QUACK_BET`). Conexão somente leitura: `uri_somente_leitura(caminho)` (URI `?mode=ro`) e `conectar_somente_leitura(caminho)` (nunca cria nem altera o arquivo; levanta `sqlite3.OperationalError` se ele não existe), usadas pelo site e pela tierlist de anos antigos. Também `preparar_pastas()` e `avisar_bancos_fora_de_data()`. Não importa nada de `src/` (evita import circular).
+
+A **virada do Quack Bet** é trocar `TEMPORADA_QUACK_BET` para 2027: o bot cria `quack_bet_2027_br.db` vazio no próximo start e o de 2026 fica intacto no disco. A virada da tierlist é `TEMPORADA_TIERLIST` (ver [quack_tierlist.md](quack_tierlist.md)). Trocar qualquer `TEMPORADA_*` muda o arquivo que o bot abre, por isso o hook do guardião de dados pede confirmação.
+
 ### `src/utils/triples_colors.py`
 `get_sort_triples_color()` devolve uma cor aleatória (int hex) para embeds. Carrega `src/data/triples_colors.json` (caminho **relativo ao diretório de trabalho**); se falhar, usa uma lista fixa de 24 cores.
 
@@ -99,6 +124,11 @@ conn.close()
 
 ### `src/quack_bet/quack_banco.get_clubes_br_por_id`
 Busca clube em `src/data/times_br.json` (campos `nome`, `abreviacao`, `id`, `emoji`). Comparação por `str(id)`. `src/quack_bet/times.py` é uma lista antiga (formato da API do Cartola) e não é usada.
+
+### `src/utils/clubes_br.get_clube(clube_id, temporada)`
+Clube por temporada: 2026 lê `times_br.json` (IDs do Cartola), 2027 lê `times_br_2027.json` (IDs da ESPN). Usado pela tierlist/projeção e pelo site da projeção; o Quack Bet segue em `get_clubes_br_por_id`. Detalhes em [quack_tierlist.md](quack_tierlist.md#clubes-por-temporada).
+
+O mesmo módulo tem `arquivo_times(temporada)` (JSON da temporada) e `clubes_sem_cadastro(ids, temporada)` (IDs ausentes do cadastro, ordenados), usados pelo `/tierlist_sincronizar`.
 
 ## Variáveis de ambiente
 
@@ -126,7 +156,7 @@ As variáveis `SOCIAL_LINK_*` não estão no `.env.example`.
 | `1374763664305029212` | `quack_banco.processar_palpites` | Canal onde as mensagens de palpite do Brasileirão são lidas |
 | `<:brasileirao:1417954810803523795>` | `quack_bet.py`, `quack_bet_aposta.py` | Emoji nos títulos |
 | `<:copa:1512217994414260235>` | `quack_bet_copa.py` | Emoji do `/jogos_copa` |
-| Emojis de clubes | `src/data/times_br.json` | `emoji` de cada clube |
+| Emojis de clubes | `src/data/times_br.json` (2026) e `times_br_2027.json` (2027) | `emoji` de cada clube |
 | Emojis de reação | `commands/message.py` | Reações automáticas |
 
 O bot assume **um único servidor**: `bot.guilds[0]`.

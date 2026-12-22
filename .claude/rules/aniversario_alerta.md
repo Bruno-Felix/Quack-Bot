@@ -2,13 +2,14 @@
 paths:
     - 'commands/aniversario_alerta.py'
     - 'src/aniversario_bobo/aniversario_banco.py'
+    - 'src/utils/bancos.py'
     - 'static/aniversario.gif'
 ---
 
 # Alerta de Aniversário
 
 **Arquivo:** `commands/aniversario_alerta.py` — Cog `AniversarioAlerta`
-**Dados:** `aniversario_bobo.db` (ver [aniversario_bobo.md](aniversario_bobo.md))
+**Dados:** `data/aniversario/aniversario_bobo.db` (ver [aniversario_bobo.md](aniversario_bobo.md))
 **Variável:** `QUACK_BOT_BIRTHDAY_CHANNEL_ID`
 **Arquivo estático:** `static/aniversario.gif`
 

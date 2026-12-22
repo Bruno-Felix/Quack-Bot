@@ -6,15 +6,31 @@ paths:
     - 'src/site/templates/projecao.html'
     - 'src/site/templates/projecao_clube.html'
     - 'src/data/times_br.json'
+    - 'src/data/times_br_2027.json'
+    - 'src/utils/clubes_br.py'
+    - 'src/utils/bancos.py'
 ---
 
 # Quack Tierlist (projeção do Brasileirão)
 
 **Arquivo:** `commands/quack_tierlist.py` (Cog `QuackTierlist`)
-**Lógica/dados:** `src/quack_tierlist/projecao.py` (regras, consenso, projeção; funções puras), `src/quack_tierlist/tierlist_banco.py` (banco), `src/quack_tierlist/endpoints_partidas.py` (API do Cartola) · banco `quack_tierlist.db`
-**Site:** páginas `/projecao` e `/projecao/{clube_id}` (ver [site.md](site.md))
+**Lógica/dados:** `src/quack_tierlist/projecao.py` (regras, consenso, projeção; funções puras), `src/quack_tierlist/tierlist_banco.py` (banco), `src/quack_tierlist/endpoints_espn.py` (API da ESPN, fonte dos jogos), `src/utils/clubes_br.py` (clubes por temporada) · bancos `data/quack_bet/quack_bet_{ano}_br_tierlist.db`, **um por temporada** (`bancos.caminho_tierlist(ano)`)
+**Site:** páginas `/projecao` e `/projecao/{clube_id}` (Brasileirão 27) e `/2026/projecao...` (ver [site.md](site.md))
+
+`src/quack_tierlist/endpoints_partidas.py` (API do Cartola, usada até 2026) continua no repositório, mas **não é mais chamada**.
 
 No início do Brasileirão e a cada 10 rodadas, os membros distribuem os 20 times em tiers. A média dos votos forma a **tierlist do servidor**, e uma regra de pontos por partida dá a **projeção** de cada time, comparada com os pontos reais.
+
+## Banco por temporada
+
+Cada ano tem o seu arquivo: `quack_bet_2026_br_tierlist.db` e `quack_bet_2027_br_tierlist.db`, em `data/quack_bet/` (padrão e demais bancos em [arquitetura.md](arquitetura.md#bancos-de-dados)). `bancos.TEMPORADA_TIERLIST` (hoje 2027) é a **temporada ativa**: só o banco dela aceita escrita (sincronização, abrir, votar e fechar votação). Os outros anos são **somente leitura**.
+
+- **2026 está congelada.** O banco de 2026 guarda a tierlist oficial (votação 1, usuário `teste`, `fechada_em` = `2026-01-01`, 20 clubes) e as 380 partidas do Cartola. O bot nunca o altera.
+- **2027** tem votação normal: o `setup_tierlist_database()` cria só o banco da temporada ativa, no start.
+- Outro ano é aberto por `bancos.conectar_somente_leitura`, que nunca cria o arquivo. `salvar_partidas` e `abrir_votacao` de outro ano levantam `ValueError`.
+- `get_tierlist_atual(temporada)` e `contar_votantes(votacao_id, temporada)` devolvem `None` **só** quando o arquivo da temporada não existe. Outro `sqlite3.OperationalError` (ex.: tabela ausente) é impresso (`[tierlist_banco] erro em ...`) e propagado.
+- `votacao_id` reinicia em cada arquivo; use sempre com a temporada.
+- Saíram `get_temporadas`, `get_temporada_atual` e a checagem de ID entre temporadas (com um arquivo por ano, não há mistura).
 
 ## Regras
 
@@ -50,28 +66,52 @@ Sem tierlist fechada, as medidas de projeção ficam `None`; realizado e simula�
 
 **Calendário incompleto** (`completar_calendario`): o Brasileirão é turno e returno, então cada clube recebe cada adversário uma vez. Antes de calcular, os confrontos (casa, fora) que ainda não estão em `partidas` entram como jogos futuros "a definir" (`partida_id`, `rodada` e `partida_data` = `None`, `a_definir: true`, no fim da lista do clube). Assim a projeção final e a simulação valem para os 38 jogos mesmo que o Cartola só publique a rodada atual. Quando a rodada é publicada, o jogo real entra na sincronização e o virtual deixa de ser gerado.
 
-## Jogos (sincronização com o Cartola)
+## Clubes por temporada
 
-`endpoints_partidas.get_todas_partidas()` lê `mercado/status` (temporada) e `partidas/{rodada}` de 1 a 38. Inclui os jogos adiados, que a API marca como `valida: false`, mas que têm placar e contam na tabela. Um jogo é "disputado" quando tem `placar_oficial_mandante` e `placar_oficial_visitante`.
+`src/utils/clubes_br.py`: `TIMES_POR_TEMPORADA` liga cada ano a um JSON e `get_clube(clube_id, temporada)` devolve o clube (`nome`, `abreviacao`, `id`, `emoji`) ou `None`.
 
-`tierlist_banco.salvar_partidas` faz upsert por `partida_id`, atualizando data e placar. Roda:
+| Temporada | Arquivo | IDs |
+|---|---|---|
+| 2026 | `src/data/times_br.json` | Cartola |
+| 2027 | `src/data/times_br_2027.json` | ESPN |
+
+Ano sem entrada usa o mais recente anterior; sem ano (`None`), usa 2026. O JSON é lido uma vez e guardado em `lru_cache`; não há `try/except`, então arquivo ausente ou JSON inválido gera erro. O 2027 usa nomes e siglas de 2026; os 4 promovidos (Fortaleza, Juventude, Novorizontino, Vila Nova) têm `emoji` vazio (`""`), sem escudo no site (o macro `escudo` desenha um escudo vazado tracejado) e sem emoji no Discord, até alguém cadastrar. O Quack Bet continua em `get_clubes_br_por_id` (IDs do Cartola).
+
+## Jogos (sincronização com a ESPN)
+
+`endpoints_espn.get_partidas_espn(temporada)` faz **uma** requisição a `site.api.espn.com/apis/site/v2/sports/soccer/bra.1/scoreboard` (`dates=<ano>`, `limit=500`). Resposta sem jogos levanta `ValueError`. Cada evento vira uma partida:
+
+- `partida_id` e IDs dos clubes são os da ESPN (inteiros);
+- `partida_data`: data UTC convertida para `America/Sao_Paulo`;
+- `rodada` = `None` (a ESPN não informa);
+- placar só entra com `status.type.completed`; jogo não encerrado fica com placar `None`.
+
+`TEMPORADA_TIERLIST` (em `src/utils/bancos.py`, hoje 2027) define a temporada sincronizada, a aberta em `/tierlist_abrir` e o banco com escrita. **Trocar à mão a cada temporada.** Um jogo é "disputado" quando tem placar.
+
+`tierlist_banco.salvar_partidas` faz upsert por `partida_id`, atualizando data e placar. Só grava na temporada ativa (outra → `ValueError`). Como cada ano tem o seu banco, não há mais checagem de `partida_id` entre temporadas. Roda:
 - a cada hora, aos `:15`, pelo agendador (`QuackTierlist.sincronizar_partidas`, que só imprime os erros);
 - em `/tierlist_sincronizar`;
-- em `/tierlist_abrir`, se o banco ainda não tem jogos.
+- em `/tierlist_abrir`, se o banco ainda não tem jogos da `TEMPORADA_TIERLIST`.
+
+`sincronizar()` devolve `(temporada, baixados, total no banco, ids de clubes sem cadastro)`.
 
 Os jogos não vêm da tabela `jogos` do Quack Bet, que só tem a rodada atual e depende do `/registrar_resultado`.
+
+**Rodada atual** (`get_rodada_atual`): com `rodada` nos jogos (2026), é a seguinte à última disputada. Sem rodada (ESPN), estima `disputados // JOGOS_POR_RODADA + 1`, limitada a `RODADAS_TEMPORADA` (constantes 10 e 38 em `tierlist_banco.py`).
 
 ## Comandos
 
 | Comando | Quem | Fluxo |
 |---|---|---|
 | `/tierlist_votar` | todos | Mensagem privada passo a passo: um menu por tier com os clubes que sobraram (`min_values = max_values` = tamanho do tier). O tier 5 é completado sozinho. Botões Voltar, Recomeçar e Confirmar voto. Confirmar valida (`validar_tiers`) e grava, substituindo o voto anterior do usuário na mesma votação. Só quem abriu a view pode usá-la; timeout de 10 min. Exige votação aberta e exatamente 20 clubes na temporada |
-| `/tierlist` | todos | Embed com a última tierlist fechada (escudo, nome, média) e aviso se há votação aberta |
-| `/tierlist_abrir [rodada]` | admin | Abre a votação (só uma aberta por vez). `rodada` padrão = rodada seguinte à última com jogo disputado. Responde com um embed e o repete no canal `ESPORTES_CHANNEL_ID`, se for outro canal |
+| `/tierlist [temporada]` | todos | Embed com a última tierlist fechada da temporada (padrão: `TEMPORADA_TIERLIST`; outro ano, como `temporada:2026`, é só leitura; escudo, nome, média). O aviso de votação aberta só aparece se ela for da mesma temporada, e não mostra a contagem de votos se não conseguir lê-la (sem "(None votos)"). Sem tierlist ou sem o arquivo do ano: "Ainda não há tierlist fechada em {ano}" |
+| `/tierlist_abrir [rodada]` | admin | Abre a votação (só uma aberta por vez). Abre para `TEMPORADA_TIERLIST`; `rodada` padrão = `get_rodada_atual`. Responde com um embed e o repete no canal `ESPORTES_CHANNEL_ID`, se for outro canal |
 | `/tierlist_fechar` | admin | Calcula o consenso, grava em `tierlists` e marca a votação como fechada (`fechada_em` = agora). Sem votos, a votação continua aberta |
-| `/tierlist_sincronizar` | admin | Sincroniza os jogos e responde com o total |
+| `/tierlist_sincronizar` | admin | Sincroniza os jogos pela ESPN e responde com baixados e total da temporada. Avisos: clubes sem cadastro no JSON da temporada (`arquivo_times(temporada)`; aparecem como "Clube ID"); total acima de 380 jogos (`TOTAL_JOGOS_TEMPORADA`), indício de duplicados por troca de ID; `ValueError` → "Sincronização cancelada" |
 
-## Banco `quack_tierlist.db`
+Os títulos dos embeds e da votação trazem o ano ("Tierlist do Brasileirão 2027 · rodada N"). Os clubes mostrados usam o cadastro da temporada da votação/tierlist.
+
+## Tabelas (cada banco `quack_bet_{ano}_br_tierlist.db`)
 
 | Tabela | Colunas |
 |---|---|
@@ -100,15 +140,17 @@ Schema criado no `__init__` do Cog (`setup_tierlist_database`). Datas em `YYYY-M
 
 Sem jogos disputados, não há leituras e o card não aparece.
 
-`consultas_projecao.get_projecao()` lê o banco em modo somente leitura e devolve `None` se ele não existe ou não tem jogos. `montar_grafico(clube)` gera as séries do gráfico: eixo com os jogos disputados (por data) e depois os que faltam. Realizado e projetado vão até o último jogo disputado, e projeção final e simulação final partem dele até o fim. Detalhes das páginas em [site.md](site.md).
+`consultas_projecao.get_projecao(temporada)` abre `caminho_tierlist(temporada)` em modo somente leitura e devolve `None` se o arquivo não existe ou não tem jogos **daquela temporada**. Devolve também `primeira_partida` e `tierlists_fechadas`, usados no estado de pré-temporada. `gerar_leituras` recebe o prefixo da temporada (`""` ou `/2026`) para os links dos adversários. `montar_grafico(clube)` gera as séries do gráfico: eixo com os jogos disputados (por data) e depois os que faltam. Realizado e projetado vão até o último jogo disputado, e projeção final e simulação final partem dele até o fim. Detalhes das páginas em [site.md](site.md).
 
 ---
 
 ## Pontos de atenção
 
 1. **Comandos de admin sem checagem de permissão**, como os outros do bot.
-2. **Temporada nova:** clubes promovidos precisam estar em `src/data/times_br.json` (nome e emoji). Sem isso, aparecem como "Clube {id}", sem escudo no site e sem emoji no menu de votação.
-3. **Temporada = maior `temporada` em `partidas`.** Votação aberta antes da virada continua presa à temporada em que foi aberta.
-4. **Sincronização faz 39 requisições à API do Cartola por hora.** Se a API mudar `partida_id` de um jogo, ele fica duplicado em `partidas` (o antigo não é apagado).
+2. **Temporada nova:** criar o JSON da temporada em `src/data/`, registrá-lo em `TIMES_POR_TEMPORADA` e trocar à mão, juntos na virada, `TEMPORADA_TIERLIST` e `TEMPORADA_QUACK_BET` (`src/utils/bancos.py`), `TEMPORADAS_BRASILEIRAO` e `COMPETICOES` (site). **Feche a votação aberta antes de trocar `TEMPORADA_TIERLIST`:** a votação aberta fica no banco do ano anterior, que passa a ser somente leitura, e não pode mais ser votada nem fechada. Os promovidos de 2027 estão sem emoji; clube fora do JSON aparece como "Clube {id}", sem escudo.
+3. **Temporada padrão do `/tierlist` = `TEMPORADA_TIERLIST`** (fixa no código, não depende do banco). Votação, `/tierlist_votar` e fechamento operam sempre no banco da temporada ativa; trocar `TEMPORADA_TIERLIST` com votação aberta deixa essa votação presa no banco anterior (somente leitura). `/tierlist_votar` usa a temporada gravada na votação aberta.
+4. **Sincronização faz 1 requisição por hora à ESPN**, API **não oficial** (pode mudar sem aviso). Se a ESPN trocar o `partida_id` de um jogo, ele fica duplicado em `partidas` do banco da temporada (o antigo não é apagado) e só gera o aviso de mais de 380 jogos. A ESPN não traz rodada: `rodada` fica `None` e `get_rodada_atual` estima pelo nº de jogos disputados.
 5. **Votação fechada vale a partir do fechamento:** jogos entre a abertura e o fechamento ainda usam a tierlist anterior.
-6. **Votação de teste local:** o `quack_tierlist.db` local tem uma votação com `user_id = 'teste'`, criada com a tierlist 3-5-5-5-2 de 2026 e `fechada_em` ajustado para `2026-01-01`. Ela não existe em produção.
+6. **A tierlist oficial de 2026 é a votação de teste:** a votação 1 de `quack_bet_2026_br_tierlist.db` tem `user_id = 'teste'`, a tierlist 3-5-5-5-2 montada com a tabela final de 2026 e `fechada_em` ajustado para `2026-01-01` (decisão: 2026 fica fixada assim). Esse é o arquivo do banco local, que sobe para produção na migração; o `quack_tierlist.db` antigo da produção (só partidas, sem votação) vira `quack_tierlist.db.bak`.
+7. **Backup e migração antes do deploy:** a versão com um banco por ano exige o roteiro de migração manual de [arquitetura.md](arquitetura.md#bancos-de-dados). O bot só cria o banco da temporada ativa (`quack_bet_2027_br_tierlist.db`); sem o arquivo de 2026 no lugar, `/tierlist temporada:2026` e `/2026/projecao` dizem que não há tierlist, e o bot não o recria.
+8. **Quack Bet 2027 (catalogação)** ainda depende da API do Cartola, que está encerrada; isso não mudou. A tierlist/projeção de 2027 já funciona pela ESPN, sem o banco `quack_bet_2027_br.db`.

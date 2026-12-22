@@ -21,7 +21,7 @@ Features e correções passam pela esteira **`/nova-feature <pedido>`** (skill e
 - A aprovação do plano na esteira cumpre a regra de trabalho acima.
 - Cada etapa faz **só o que foi pedido**. Problemas encontrados fora do pedido vão para a seção "Fora do escopo" e são mostrados ao usuário, sem correção.
 - Cada execução fica registrada em `.claude/esteira/execucoes/`.
-- **Guardião de dados:** o hook `.claude/hooks/guardiao_dados.py` (em `.claude/settings.json`) vale para toda sessão. Ele bloqueia escrita direta em `.db` e pede confirmação antes de mudar schema, nome de banco, `FAIXAS_POR_TEMPORADA` ou `DELETE`, e antes de apagar, mover ou sobrescrever bancos. Não tente contorná-lo.
+- **Guardião de dados:** o hook `.claude/hooks/guardiao_dados.py` (em `.claude/settings.json`) vale para toda sessão. Ele bloqueia escrita direta em `.db` e pede confirmação antes de mudar schema, nome de banco, a temporada ativa de um banco (`TEMPORADA_QUACK_BET`, `TEMPORADA_TIERLIST`, `TEMPORADA_COPA`) ou o padrão do nome (`COMPETICAO_*`, `SUFIXO_TIERLIST`, `PASTA_QUACK_BET`), `FAIXAS_POR_TEMPORADA` ou `DELETE`, e antes de apagar, mover ou sobrescrever bancos. Não tente contorná-lo.
 - **Documentação** (`CLAUDE.md`, `README.md`, `.claude/rules/`, `docs/`) é responsabilidade do agente `documentador`.
 - Regras de qualidade de código: skill `padrao-qualidade-quack`.
 - Detalhes em `.claude/rules/README.md`.
@@ -44,7 +44,7 @@ python main.py
 - `src/` — lógica e acesso a dados, separados por feature (`quack_bet/`, `quack_bet_copa/`, `quack_tierlist/`, `cartola/`, `guess/`, ...).
 - `src/site/` — site de visualização do Quack Bet (aiohttp + Jinja2), servido dentro do processo do bot pelo Cog `commands/site.py`, lendo os bancos em modo somente leitura.
 - `src/schedule.py` — tarefas periódicas com a lib `schedule`, chamando métodos de Cogs via `bot.get_cog("NomeDoCog")`.
-- `src/data/` — JSONs estáticos (ex.: `times_br.json` com clubes, nomes e emojis).
+- `src/data/` — JSONs estáticos (ex.: `times_br.json` com clubes do Cartola, nomes e emojis, e `times_br_2027.json` com os da ESPN).
 - `static/` — imagens, fontes e JSONs da Copa.
 
 ## Quack Bet (Brasileirão)
@@ -74,9 +74,16 @@ O limite entra na faixa mais rara, e se ninguém acertou ninguém pontua. Decis�
 
 ## Banco de dados
 
-SQLite, um arquivo por feature, criado no diretório de trabalho (ignorados pelo git via `*.db`):
-- `quack_bet_br_2026.db` — tabelas `usuarios`, `jogos`, `palpites` (um banco por temporada; nome em `quack_banco.QUACK_BET_DB`)
-- `quack_bet_copa.db`, `quack_tierlist.db`, `game_guess.db`, banco de aniversários
+SQLite em `data/` na raiz do projeto (ignorado pelo git via `*.db`). Todos os caminhos ficam em `src/utils/bancos.py`, usado pelo bot e pelo site; as pastas são criadas na inicialização (`main.py`).
+
+Os bancos do Quack Bet ficam em `data/quack_bet/`, um por ano e competição, no padrão `quack_bet_{ano}_{competicao}[_{sufixo}].db`:
+- `quack_bet_2026_br.db` — tabelas `usuarios`, `jogos`, `palpites` (Brasileirão; o ano ativo é `bancos.TEMPORADA_QUACK_BET`). `quack_bet_2027_br.db` só nasce na virada, quando `TEMPORADA_QUACK_BET` passar a 2027.
+- `quack_bet_2026_br_tierlist.db` (**congelado**, só leitura) e `quack_bet_2027_br_tierlist.db` (ativo, `bancos.TEMPORADA_TIERLIST`) — tierlist, um banco por ano.
+- `quack_bet_2026_copa.db` — Copa do Mundo.
+- Fora de `data/quack_bet/`: `data/guess/game_guess.db` e `data/aniversario/aniversario_bobo.db`.
+- `quack_bet.db` (sem uso) fica na raiz.
+
+Na inicialização, `bancos.avisar_bancos_fora_de_data()` imprime `[bancos] AVISO` no log se encontra um banco com nome ou local antigo (raiz, `data/copa/`, `data/tierlist/` etc.; o bot usaria um banco novo e vazio) ou nos dois lugares. Em produção, a migração é manual: parar o bot, fazer backup, mover/renomear os `.db` com o nome exato, enviar o código sem `data/` nem `*.db` e só então subir. Roteiro em `.claude/rules/arquitetura.md`.
 
 Padrão de acesso: `conn, cursor = get_db_connection()` → SQL cru com parâmetros `?` → `commit()` / `close()`. O schema é criado no `__init__` do Cog (`CREATE TABLE IF NOT EXISTS`). Não há migrations — alterar colunas exige cuidado com o banco de produção existente.
 
@@ -84,7 +91,8 @@ Padrão de acesso: `conn, cursor = get_db_connection()` → SQL cru com parâmet
 
 - Horários usam `ZoneInfo("America/Sao_Paulo")`; `partida_data` é string `YYYY-MM-DD HH:MM:SS` comparada lexicograficamente.
 - O bot assume um único servidor (`bot.guilds[0]`).
-- Clubes: use `get_clubes_br_por_id` (lê `src/data/times_br.json`). `src/quack_bet/times.py` é uma lista antiga.
+- Clubes do Quack Bet: use `get_clubes_br_por_id` (lê `src/data/times_br.json`). Tierlist e projeção usam `get_clube(id, temporada)` de `src/utils/clubes_br.py` (2026 = IDs do Cartola, 2027 = IDs da ESPN). `src/quack_bet/times.py` é uma lista antiga.
+- **Tierlist/projeção (2027):** jogos sincronizados pela ESPN (`src/quack_tierlist/endpoints_espn.py`); a temporada ativa é `bancos.TEMPORADA_TIERLIST`, e a de 2026 está congelada (banco só leitura). O site mostra Brasileirão 27 (sem prefixo) e 26 (`/2026`) pelo seletor do header. Na virada de temporada, trocar à mão e juntos `TEMPORADA_TIERLIST` e `TEMPORADA_QUACK_BET` (em `src/utils/bancos.py`), `TEMPORADAS_BRASILEIRAO` e `COMPETICOES` (site), e fechar antes qualquer votação da tierlist aberta. Detalhes em `.claude/rules/quack_tierlist.md` e `site.md`.
 - Há IDs de canais/emojis fixos no código (ex.: canal em `processar_palpites`, emoji `<:brasileirao:...>`).
 - Embeds usam `get_sort_triples_color()` para a cor.
 - Comandos de admin (catalogar, registrar resultado, listar) não têm checagem de permissão no código. A exceção é `/arquivar_jogo`, restrito ao cargo `quack mod`.

@@ -2,13 +2,14 @@
 paths:
     - 'commands/aniversario_bobo.py'
     - 'src/aniversario_bobo/aniversario_banco.py'
+    - 'src/utils/bancos.py'
 ---
 
 # Aniversários do Bobeira
 
 **Arquivo:** `commands/aniversario_bobo.py` — Cog `AniversarioBobeira`
 **Lógica/dados:** `src/aniversario_bobo/aniversario_banco.py`
-**Banco:** `aniversario_bobo.db`
+**Banco:** `data/aniversario/aniversario_bobo.db` (`bancos.CAMINHO_ANIVERSARIO`)
 
 Cadastro dos aniversários dos membros do servidor. O aviso diário é feito por outro Cog, documentado em [aniversario_alerta.md](aniversario_alerta.md).
 

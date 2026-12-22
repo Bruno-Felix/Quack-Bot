@@ -45,7 +45,7 @@ A esteira passa pelas etapas abaixo, nesta ordem, e para nas aprovações (⛔) 
 | 10 | Revisão | `revisor` | Confere escopo, bugs, regras do projeto e documentação. |
 
 - **Foco no pedido:** problemas encontrados fora do que foi pedido não são corrigidos. Eles aparecem numa lista "Fora do escopo" a cada etapa e no relatório final.
-- **Proteção dos dados:** um hook (`.claude/hooks/guardiao_dados.py`) bloqueia escrita direta nos `.db` e pede confirmação antes de qualquer mudança de schema, de nome de banco, de regra de pontuação ou de remoção de dados.
+- **Proteção dos dados:** um hook (`.claude/hooks/guardiao_dados.py`) bloqueia escrita direta nos `.db` e pede confirmação antes de qualquer mudança de schema, de nome ou temporada ativa de banco, de regra de pontuação ou de remoção de dados.
 - **Registro:** cada execução fica em `.claude/esteira/execucoes/`.
 - **Plugins:** a lista de plugins do Claude Code fica em `.claude/settings.json`, e o Claude Code oferece a instalação ao abrir o projeto. O `pyright-lsp` precisa também de `npm install -g pyright`. Para que serve cada plugin e qual agente usa: [tabela de plugins](.claude/rules/README.md#plugins-do-claude-code).
 
@@ -65,4 +65,6 @@ Para isso é necessário criar um App para teste:
 ```
 python main.py
 ```
+
+Os bancos SQLite ficam em `data/` (as pastas são criadas na inicialização; caminhos em `src/utils/bancos.py`). Os do Quack Bet ficam em `data/quack_bet/` com o nome `quack_bet_{ano}_{competicao}[_{sufixo}].db` (ex.: `quack_bet_2026_br.db`, `quack_bet_2026_copa.db`, `quack_bet_2027_br_tierlist.db`); aniversários em `data/aniversario/` e guess em `data/guess/`. Se o log mostrar `[bancos] AVISO`, há um banco `.db` com nome ou local antigo que o bot não está usando: renomeie/mova-o para o caminho novo indicado na mensagem.
 ![image](https://github.com/user-attachments/assets/fbcfd87c-039b-4a59-ac6b-ad354fcaf987)

@@ -2,6 +2,7 @@
 paths:
     - 'commands/quack_bet_aposta.py'
     - 'src/quack_bet/quack_banco.py'
+    - 'src/utils/bancos.py'
     - 'src/quack_bet/endpoints_get_jogos.py'
     - 'src/quack_bet/times.py'
     - 'src/data/times_br.json'
@@ -13,18 +14,18 @@ paths:
 # Quack Bet (Brasileirão) — Operação e Pontuação
 
 **Arquivo:** `commands/quack_bet_aposta.py` — Cog `QuackBetApostas`
-**Lógica/dados:** `src/quack_bet/quack_banco.py`, `src/quack_bet/endpoints_get_jogos.py` · banco `quack_bet_br_2026.db` (`quack_banco.QUACK_BET_DB`)
+**Lógica/dados:** `src/quack_bet/quack_banco.py`, `src/quack_bet/endpoints_get_jogos.py` · banco `data/quack_bet/quack_bet_2026_br.db` (`bancos.CAMINHO_QUACK_BET`)
 **Variável:** `ESPORTES_CHANNEL_ID`
 
 Os usuários palpitam **vitória do mandante (1)**, **empate (E)** ou **vitória do visitante (2)** reagindo à mensagem de cada jogo. Quem acerta ganha pontos por **faixa de raridade**: quanto menor a fração de palpites que acertou o jogo, mais pontos. As faixas variam por temporada (2026: 200/150/100/50; 2027 em diante: 250/200/150/100).
 
 ## Banco por temporada
 
-O nome do arquivo fica em `quack_banco.QUACK_BET_DB` (`quack_bet_br_2026.db`), usado pelo bot e pelo site. Cada temporada tem o seu banco: em 2027, trocar a constante para `quack_bet_br_2027.db`; o bot cria o banco novo vazio no próximo start e o de 2026 fica intacto no disco.
+O nome segue o padrão `quack_bet_{ano}_br.db` (`bancos.nome_banco`), em `data/quack_bet/`. O ano ativo é `bancos.TEMPORADA_QUACK_BET` (hoje 2026, em `src/utils/bancos.py`) e o caminho é `bancos.CAMINHO_QUACK_BET` (`quack_bet_2026_br.db`), usado pelo bot e pelo site. Cada temporada tem o seu banco: na virada, trocar `TEMPORADA_QUACK_BET` para 2027; o bot cria `quack_bet_2027_br.db` vazio no próximo start e o de 2026 fica intacto no disco (o site lê os dois).
 
-Até 10/12/2026 o arquivo se chamava `quack_bet.db`; foi renomeado para `quack_bet_br_2026.db` em produção.
+Até 10/12/2026 o arquivo se chamava `quack_bet.db`, depois `quack_bet_br_2026.db`. Hoje o nome é `quack_bet_2026_br.db`; o aviso no log (`[bancos] AVISO`) reconhece os nomes antigos. Migração em [arquitetura.md](arquitetura.md#bancos-de-dados).
 
-## Schema (`quack_bet_br_2026.db`)
+## Schema (`quack_bet_2026_br.db`)
 
 ```sql
 usuarios (
@@ -275,6 +276,6 @@ Função de uso único em `quack_banco.py`, com um dicionário fixo `partida_id 
 6. **Clube ausente em `times_br.json`** → `None['emoji']` → exceção em qualquer embed daquele jogo (e o `print` de `processar_palpites` também quebra).
 7. **Sem permissão:** qualquer membro pode catalogar, registrar resultados e listar palpites. `/arquivar_jogo` é o único comando com checagem de cargo (`quack mod`).
 8. **`resultado` é case-sensitive**: `e` minúsculo é rejeitado.
-9. **Banco por temporada depende de trocar a constante:** `usuarios.pontos`/`acertos` são acumulados e `jogos` não tem coluna de temporada. Se `QUACK_BET_DB` não for trocado para `quack_bet_br_2027.db` antes de catalogar 2027, os jogos de 2027 somam em cima dos totais de 2026. Passo a passo em [docs/planejamento_brasileirao_2027.md](../../docs/planejamento_brasileirao_2027.md).
+9. **Banco por temporada depende de trocar a constante:** `usuarios.pontos`/`acertos` são acumulados e `jogos` não tem coluna de temporada. Se `TEMPORADA_QUACK_BET` (em `bancos.py`) não for trocada para 2027 antes de catalogar 2027, os jogos de 2027 somam em cima dos totais de 2026. Passo a passo em [docs/planejamento_brasileirao_2027.md](../../docs/planejamento_brasileirao_2027.md).
 10. **Arquivar é irreversível pelo bot:** não há `/desarquivar_jogo`. Reverter exige editar o banco à mão, e o status anterior só está na linha `[arquivar_jogo]` do log. Fazer backup do `.db` antes de arquivar em produção.
 11. **`/proximos_jogos` lista jogos arquivados com data futura:** o status 4 não entra em `fechar_palpites`, mas `/proximos_jogos` não filtra status.

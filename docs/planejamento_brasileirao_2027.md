@@ -1,6 +1,6 @@
 # Planejamento — Quack Bet Brasileirão 2027
 
-Documento de decisões e pendências para a temporada 2027 do Quack Bet (Brasileirão). Os números vêm do banco do Brasileirão 2026 (`quack_bet_br_2026.db`, antes `quack_bet.db`) em 10/12/2026: 369 jogos finalizados, 43 jogadores, cerca de 25 palpites por jogo.
+Documento de decisões e pendências para a temporada 2027 do Quack Bet (Brasileirão). Os números vêm do banco do Brasileirão 2026 (`quack_bet_2026_br.db`, antes `quack_bet.db`) em 10/12/2026: 369 jogos finalizados, 43 jogadores, cerca de 25 palpites por jogo.
 
 ## Decisões tomadas
 
@@ -73,13 +73,13 @@ Ressalva: a simulação usa os palpites como foram feitos. Com a regra nova, as 
 
 ### 1. Virada de temporada (obrigatório)
 
-**Decidido: um banco por temporada.** O banco de 2026 foi renomeado de `quack_bet.db` para `quack_bet_br_2026.db` (feito em produção em 10/12/2026). O nome fica em `QUACK_BET_DB`, em `src/quack_bet/quack_banco.py`.
+**Decidido: um banco por temporada.** O banco de 2026 foi renomeado de `quack_bet.db` para `quack_bet_br_2026.db` (feito em produção em 10/12/2026) e depois padronizado como `quack_bet_2026_br.db`, em `data/quack_bet/`, no padrão `quack_bet_{ano}_{competicao}[_{sufixo}].db`. O ano ativo fica em `TEMPORADA_QUACK_BET`, em `src/utils/bancos.py`.
 
 O banco não separa temporadas por dentro (`usuarios.pontos` e `acertos` são acumulados, e `jogos` não tem coluna de temporada), então **a troca precisa ser feita antes de catalogar o primeiro jogo de 2027**. Senão os pontos de 2027 somam em cima dos de 2026.
 
 Passo a passo:
-1. Depois do último resultado de 2026, trocar `QUACK_BET_DB` para `"quack_bet_br_2027.db"` e fazer o deploy.
-2. No start, o bot cria `quack_bet_br_2027.db` vazio; `quack_bet_br_2026.db` fica intacto no servidor.
+1. Depois do último resultado de 2026, trocar `TEMPORADA_QUACK_BET` (em `src/utils/bancos.py`) para `2027` e fazer o deploy. Decidido fazer isso depois, junto com a catalogação de 2027 pela ESPN.
+2. No start, o bot cria `data/quack_bet/quack_bet_2027_br.db` vazio; `quack_bet_2026_br.db` fica intacto no servidor.
 3. A regra de 2027 (250/200/150/100) já vale pela data dos jogos; nada a mudar em `FAIXAS_POR_TEMPORADA`.
 
 Consequência: o site passa a mostrar só 2027. Para consultar 2026 no site, seria preciso um seletor de temporada que leia o banco arquivado (ideia em avaliação abaixo).
@@ -90,11 +90,11 @@ Consequência: o site passa a mostrar só 2027. Para consultar 2026 no site, ser
 - **7 jogos cadastrados e nunca postados** (status 0, de 25/02 a 24/11). Ninguém palpitou neles, então não afetam pontos. Avaliar se devem ser apagados para não aparecerem no site.
 - Os jogos de status 0 vencidos também geram o erro `erro JOGO 34/346335 ... Flamengo x Mirassol` no log a cada :00/:30, porque `processar_palpites` tenta ler uma mensagem que não existe.
 
-**Solução adotada: status 4 (Arquivado).** O comando `/arquivar_jogo partida_id` (só cargo `quack mod`) encerra o jogo sem resultado: ele sai do fechamento de palpites, os palpites ficam guardados e ninguém pontua. O site mostra os arquivados no filtro de `/jogos` e num card com link. A ação **ainda não foi executada em produção**. Plano: fazer backup do `quack_bet_br_2026.db`, arquivar os 11 jogos e conferir cada status 4 com `/listar_jogos`. Não há comando para desarquivar: o único rastro do status anterior é o `print` de `arquivar_jogo` no log do bot.
+**Solução adotada: status 4 (Arquivado).** O comando `/arquivar_jogo partida_id` (só cargo `quack mod`) encerra o jogo sem resultado: ele sai do fechamento de palpites, os palpites ficam guardados e ninguém pontua. O site mostra os arquivados no filtro de `/jogos` e num card com link. A ação **ainda não foi executada em produção**. Plano: fazer backup do `quack_bet_2026_br.db`, arquivar os 11 jogos e conferir cada status 4 com `/listar_jogos`. Não há comando para desarquivar: o único rastro do status anterior é o `print` de `arquivar_jogo` no log do bot.
 
 ### 3. Recálculo de 2026 em produção ✅
 
-Concluído em 10/12/2026: banco renomeado para `quack_bet_br_2026.db` e pontos de 2026 recalculados com 200/150/100/50. O comando temporário `/recalcular_pontos` e a migração do nome foram removidos depois; a lógica está no histórico do git, se precisar recalcular de novo.
+Concluído em 10/12/2026: banco renomeado (hoje `quack_bet_2026_br.db`) e pontos de 2026 recalculados com 200/150/100/50. O comando temporário `/recalcular_pontos` e a migração do nome foram removidos depois; a lógica está no histórico do git, se precisar recalcular de novo.
 
 ## Ideias em avaliação (não decididas)
 

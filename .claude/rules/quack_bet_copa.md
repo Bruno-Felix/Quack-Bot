@@ -2,6 +2,7 @@
 paths:
     - 'commands/quack_bet_copa.py'
     - 'src/quack_bet_copa/quack_copa_banco.py'
+    - 'src/utils/bancos.py'
     - 'src/quack_bet_copa/palpite_views.py'
     - 'static/quack_bet/selecoes_copa.json'
     - 'static/quack_bet/jogos_grupos.json'
@@ -16,7 +17,7 @@ paths:
 # Quack Bet da Copa do Mundo 2026
 
 **Arquivos:** `commands/quack_bet_copa.py` (Cog `QuackBetCopa` + views de ranking), `src/quack_bet_copa/palpite_views.py` (painel de palpite), `src/quack_bet_copa/quack_copa_banco.py` (lógica e banco)
-**Banco:** `quack_bet_copa.db`
+**Banco:** `data/quack_bet/quack_bet_2026_copa.db` (`bancos.CAMINHO_COPA`, `bancos.TEMPORADA_COPA` = 2026)
 **Dados estáticos:** `static/quack_bet/*.json`
 **Variável:** `ESPORTES_CHANNEL_ID`
 
@@ -27,7 +28,7 @@ A feature tem **dois jogos independentes**:
 Os dados também aparecem no site, em `/copa` (ver [site.md](site.md#páginas-da-copa)).
 2. **Aposta da fase de grupos**: cada usuário monta uma aposta única com Líderes, Classificados e Lanternas pelo painel `/palpite_copa`. O ranking é por número de acertos, comparado com a classificação final dos grupos.
 
-## Schema (`quack_bet_copa.db`)
+## Schema (`quack_bet_2026_copa.db`)
 
 ```sql
 usuarios (

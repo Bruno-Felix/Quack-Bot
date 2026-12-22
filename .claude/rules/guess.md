@@ -3,6 +3,7 @@ paths:
     - 'commands/guess.py'
     - 'src/guess/guess_logic.py'
     - 'src/guess/users.py'
+    - 'src/utils/bancos.py'
     - 'src/guess/guess_idols.py'
     - 'src/data/guess_idols.json'
     - 'src/schedule.py'
@@ -14,7 +15,7 @@ paths:
 
 **Arquivo:** `commands/guess.py` — Cog `Guess`, modal `GuessModal`
 **Lógica:** `src/guess/guess_logic.py`, `src/guess/users.py`, `src/guess/guess_idols.py`
-**Banco:** `game_guess.db`
+**Banco:** `data/guess/game_guess.db` (`bancos.CAMINHO_GUESS`)
 **Dados:** `src/data/guess_idols.json`
 
 Há dois modos:

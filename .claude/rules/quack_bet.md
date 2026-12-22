@@ -2,6 +2,7 @@
 paths:
     - 'commands/quack_bet.py'
     - 'src/quack_bet/quack_banco.py'
+    - 'src/utils/bancos.py'
     - 'src/data/times_br.json'
     - 'src/utils/triples_colors.py'
     - 'src/data/triples_colors.json'
@@ -10,7 +11,7 @@ paths:
 # Quack Bet (Brasileirão) — Consulta
 
 **Arquivo:** `commands/quack_bet.py` — Cog `QuackBet`
-**Lógica/dados:** `src/quack_bet/quack_banco.py` · banco `quack_bet_br_2026.db` (`quack_banco.QUACK_BET_DB`)
+**Lógica/dados:** `src/quack_bet/quack_banco.py` · banco `data/quack_bet/quack_bet_2026_br.db` (`bancos.CAMINHO_QUACK_BET`)
 
 Este Cog expõe os comandos de **consulta** do Quack Bet. A operação (catalogar, postar, fechar, pontuar) está em [quack_bet_aposta.md](quack_bet_aposta.md), que também descreve o fluxo completo e o schema.
 

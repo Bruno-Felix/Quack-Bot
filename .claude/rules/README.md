@@ -33,7 +33,7 @@ Os arquivos estão em `.claude/rules/`. Cada um tem um frontmatter `paths:` com 
 | [message.md](message.md) | Reações automáticas por palavra-chave | listener `on_message` |
 | [social_links.md](social_links.md) | Correção de links de redes sociais | listener `on_message` + botões |
 | [quack_tierlist.md](quack_tierlist.md) | Tierlist dos times e projeção de pontos do Brasileirão | `/tierlist_votar`, `/tierlist`, `/tierlist_abrir`, `/tierlist_fechar`, `/tierlist_sincronizar` + sincronização automática |
-| [site.md](site.md) | Site de visualização do Quack Bet (Brasileirão e Copa do Mundo) | servidor web `aiohttp` no processo do bot |
+| [site.md](site.md) | Site de visualização do Quack Bet (Brasileirão 2027 e 2026, e Copa do Mundo) | servidor web `aiohttp` no processo do bot |
 
 ## Visão rápida
 
@@ -62,7 +62,7 @@ planejador → guardiao-dados (plano) → ⛔ aprovação do plano
 
 - **Foco no pedido:** cada agente lista o que encontrar fora do escopo na seção "Fora do escopo", sem corrigir. O orquestrador mostra esses itens a cada etapa e no relatório final.
 - **Registro:** cada execução fica em `.claude/esteira/execucoes/AAAA-MM-DD-<slug>.md`.
-- **Guardião de dados:** além do agente, o hook `.claude/hooks/guardiao_dados.py` (em `.claude/settings.json`) vale para qualquer sessão. Ele bloqueia escrita direta em `.db` e pede confirmação antes de mudar schema, nome de banco, `FAIXAS_POR_TEMPORADA` ou `DELETE`, e antes de comandos que apaguem, movam ou sobrescrevam bancos (cópias no scratchpad são livres).
+- **Guardião de dados:** além do agente, o hook `.claude/hooks/guardiao_dados.py` (em `.claude/settings.json`) vale para qualquer sessão. Ele bloqueia escrita direta em `.db` e pede confirmação antes de mudar schema, nome de banco, a temporada ativa de um banco (`TEMPORADA_QUACK_BET`, `TEMPORADA_TIERLIST`, `TEMPORADA_COPA`) ou o padrão do nome (`COMPETICAO_*`, `SUFIXO_TIERLIST`, `PASTA_QUACK_BET`), `FAIXAS_POR_TEMPORADA` ou `DELETE`, e antes de comandos que apaguem, movam ou sobrescrevam bancos (cópias no scratchpad são livres).
 - **Limites por agente:** `.claude/hooks/restringir_escrita.py`, no frontmatter de cada agente, define onde ele pode escrever (dev-bot: bot; dev-site: `src/site/`; documentador: `CLAUDE.md`, `README.md`, `.claude/rules/*.md` e `docs/*.md`; testador: só fora do projeto).
 - **Documentação:** `CLAUDE.md`, `README.md` (raiz), `.claude/rules/` e `docs/` são responsabilidade do `documentador`, que confere o `CLAUDE.md` e o `README.md` em toda execução.
 - **Qualidade:** as regras de Clean Code e SOLID ficam na skill `.claude/skills/padrao-qualidade-quack/SKILL.md`.
