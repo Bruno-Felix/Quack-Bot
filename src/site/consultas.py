@@ -5,6 +5,9 @@ from datetime import date, timedelta
 
 from src.quack_bet.quack_banco import calcular_pontos_por_acerto, get_clubes_br_por_id, temporada_do_jogo
 from src.utils import bancos
+from src.utils.clubes_br import get_clube
+
+TABELAS_QUACK_BET = ("usuarios", "jogos", "palpites")
 
 STATUS_NOMES = {
     0: "Cadastrado",
@@ -27,15 +30,45 @@ JOGOS_POR_RODADA = 10
 EMOJI_ID =re.compile(r"<a?:\w+:(\d+)>")
 
 
-def get_db_connection():
-    # Somente leitura: o site nunca escreve no banco do bot.
-    conn = bancos.conectar_somente_leitura(bancos.CAMINHO_QUACK_BET)
+def _abrir_somente_leitura(temporada):
+    # Somente leitura: o site nunca escreve (nem cria) o banco do bot. Sem o
+    # mode=ro, o SQLite criaria um arquivo vazio para uma temporada sem banco.
+    return bancos.conectar_somente_leitura(bancos.caminho_brasileirao(temporada))
+
+
+def get_db_connection(temporada):
+    conn = _abrir_somente_leitura(temporada)
     conn.row_factory = sqlite3.Row
     return conn, conn.cursor()
 
 
-def montar_clube(clube_id):
-    clube = get_clubes_br_por_id(clube_id) or {}
+def existe_banco(temporada):
+    """True se o banco da temporada existe e tem as tabelas do Quack Bet."""
+    try:
+        conn = _abrir_somente_leitura(temporada)
+    except sqlite3.OperationalError:
+        return False
+
+    try:
+        marcas = ",".join("?" * len(TABELAS_QUACK_BET))
+        tabelas = conn.execute(
+            f"SELECT COUNT(*) FROM sqlite_master WHERE type = 'table' AND name IN ({marcas})",
+            TABELAS_QUACK_BET,
+        ).fetchone()[0]
+    except sqlite3.DatabaseError:
+        return False
+    finally:
+        conn.close()
+
+    return tabelas == len(TABELAS_QUACK_BET)
+
+
+def montar_clube(clube_id, temporada=None):
+    """Clube com escudo. Sem temporada usa o cadastro do Quack Bet (IDs do Cartola)."""
+    if temporada is None:
+        clube = get_clubes_br_por_id(clube_id) or {}
+    else:
+        clube = get_clube(clube_id, temporada) or {}
     match = EMOJI_ID.match(clube.get("emoji", ""))
 
     return {
@@ -85,8 +118,8 @@ def montar_jogo(row):
 
 # ----------------------------------------------------------------------------------
 
-def listar_jogos(status=None, clube_id=None):
-    conn, cursor = get_db_connection()
+def listar_jogos(temporada, status=None, clube_id=None):
+    conn, cursor = get_db_connection(temporada)
 
     filtros, parametros = [], []
     if status is not None:
@@ -109,16 +142,16 @@ def listar_jogos(status=None, clube_id=None):
     return jogos
 
 
-def listar_clubes():
-    conn, cursor = get_db_connection()
+def listar_clubes(temporada):
+    conn, cursor = get_db_connection(temporada)
     cursor.execute("SELECT clube_casa FROM jogos UNION SELECT clube_visitante FROM jogos")
     clubes = [montar_clube(row[0]) for row in cursor.fetchall()]
     conn.close()
     return sorted(clubes, key=lambda c: c["nome"])
 
 
-def get_jogo(partida_id):
-    conn, cursor = get_db_connection()
+def get_jogo(temporada, partida_id):
+    conn, cursor = get_db_connection(temporada)
 
     cursor.execute("SELECT * FROM jogos WHERE partida_id = ?", (partida_id,))
     row = cursor.fetchone()
@@ -149,11 +182,11 @@ def get_jogo(partida_id):
     return jogo
 
 
-def get_ranking(tipo="acertos"):
+def get_ranking(temporada, tipo="acertos"):
     """Retorna (ranking, total de jogos finalizados)."""
     ordem = TIPOS_RANKING.get(tipo, TIPOS_RANKING["acertos"])
 
-    conn, cursor = get_db_connection()
+    conn, cursor = get_db_connection(temporada)
 
     cursor.execute("SELECT COUNT(*) FROM jogos WHERE status IN (2, 3)")
     jogos_encerrados = cursor.fetchone()[0]
@@ -192,9 +225,9 @@ def get_ranking(tipo="acertos"):
     return ranking, jogos_finalizados
 
 
-def get_resumo_resultados():
+def get_resumo_resultados(temporada):
     """Totais da temporada para o topo de /jogos (não mudam com os filtros)."""
-    conn, cursor = get_db_connection()
+    conn, cursor = get_db_connection(temporada)
     cursor.execute("""
         SELECT COUNT(*) AS total,
                COALESCE(SUM(status = 3), 0) AS com_resultado,
@@ -207,9 +240,9 @@ def get_resumo_resultados():
     return {chave: row[chave] for chave in ("total", "com_resultado", "em_andamento", "arquivados")}
 
 
-def get_evolucao(user_ids, tipo="pontos"):
+def get_evolucao(temporada, user_ids, tipo="pontos"):
     """Pontos (ou acertos) acumulados por dia, recalculados a partir de jogos + palpites."""
-    conn, cursor = get_db_connection()
+    conn, cursor = get_db_connection(temporada)
 
     cursor.execute("SELECT * FROM jogos WHERE status = 3")
     pontos_jogo = {row["id"]: pontos_por_acertador(row) for row in cursor.fetchall()}
@@ -242,8 +275,8 @@ def get_evolucao(user_ids, tipo="pontos"):
     return {"dias": dias, "series": series}
 
 
-def get_jogador(user_id):
-    conn, cursor = get_db_connection()
+def get_jogador(temporada, user_id):
+    conn, cursor = get_db_connection(temporada)
 
     cursor.execute("SELECT id, pontos, acertos FROM usuarios WHERE id = ?", (user_id,))
     usuario = cursor.fetchone()
@@ -326,7 +359,7 @@ def get_jogador(user_id):
 CORES_LIDERES = ["#5b8ff0", "#f08a52", "#e8a400", "#9b6be0", "#1aa3a3", "#d6408f", "#6b8e23", "#c23b3b"]
 
 
-def get_liderancas(tipo="acertos", hoje=None):
+def get_liderancas(temporada, tipo="acertos", hoje=None):
     """Quem esteve na liderança e por quantos dias, a partir do placar acumulado
     por dia de jogo (mesma base do gráfico de evolução).
 
@@ -335,7 +368,7 @@ def get_liderancas(tipo="acertos", hoje=None):
     Um período é um trecho seguido na frente, sozinho ou empatado.
     """
     hoje = hoje or date.today()
-    conn, cursor = get_db_connection()
+    conn, cursor = get_db_connection(temporada)
 
     cursor.execute("SELECT * FROM jogos WHERE status = 3")
     jogos = {row["id"]: row for row in cursor.fetchall()}

@@ -13,6 +13,17 @@
 {% endblock %}
 
 {% block conteudo %}
+  {% set pre = prefixo | default('') %}
+  {% if sem_quack_bet %}
+  <div class="card hero">
+    <h1>Os jogos de {{ temporada }} ainda não foram catalogados</h1>
+    <p>Quando o Quack Bet {{ temporada }} começar, os jogos e os palpites aparecem aqui. Enquanto isso, veja os jogos da temporada passada ou a projeção.</p>
+    <div class="acoes">
+      <a class="botao" href="/{{ temporada_anterior }}/jogos">Ver os jogos de {{ temporada_anterior }}</a>
+      <a class="botao secundario" href="{{ pre }}/projecao">Projeção {{ temporada }}</a>
+    </div>
+  </div>
+  {% else %}
   <h1>Jogos</h1>
   <p class="sub">{{ resumo.total }} jogos na temporada · {{ resumo.com_resultado }} com resultado · {{ resumo.total - resumo.com_resultado }} sem resultado</p>
 
@@ -28,7 +39,7 @@
       <div class="detalhe">{{ 'aguardando resultado' if resumo.em_andamento else 'nenhum jogo aberto' }}</div>
     </div>
     {% if resumo.arquivados %}
-    <a class="metrica" href="/jogos?status=4">
+    <a class="metrica" href="{{ pre }}/jogos?status=4">
       <div class="rotulo">Arquivados</div>
       <div class="valor">{{ resumo.arquivados }}</div>
       <div class="detalhe">adiados, sem resultado</div>
@@ -43,7 +54,7 @@
   </div>
 
   <div class="card">
-  <form class="filtros barra-filtros" method="get" action="/jogos">
+  <form class="filtros barra-filtros" method="get" action="{{ pre }}/jogos">
     <label>Status
       <select name="status">
         <option value="">Todos</option>
@@ -81,7 +92,7 @@
           {% for jogo in jogos %}
           <tr>
             <td>{{ jogo.partida_data | data }}</td>
-            <td>{{ confronto(jogo) }}</td>
+            <td>{{ confronto(jogo, pre) }}</td>
             <td>{{ resultado(jogo) }}</td>
             <td class="num">{{ jogo.palpites['1'] }}</td>
             <td class="num">{{ jogo.palpites['E'] }}</td>
@@ -95,4 +106,5 @@
       </table>
     </div>
   </div>
+  {% endif %}
 {% endblock %}

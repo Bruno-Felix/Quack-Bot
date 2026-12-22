@@ -27,12 +27,12 @@
       <div class="valor">{{ jogador.melhor_sequencia }}</div>
       <div class="detalhe">jogos seguidos acertando</div>
     </div>
-    {% if not pre %}
+    {% if campeonato | default('brasileirao') != 'copa' %}
     <div class="metrica">
       <div class="rotulo">Maior zebra</div>
       {% if jogador.maior_zebra %}
         <div class="valor">+{{ jogador.maior_zebra.pontos_ganhos | numero(0) }}</div>
-        <div class="detalhe">{{ confronto(jogador.maior_zebra.jogo) }}</div>
+        <div class="detalhe">{{ confronto(jogador.maior_zebra.jogo, pre) }}</div>
       {% else %}
         <div class="valor">-</div>
       {% endif %}
@@ -67,7 +67,7 @@
           {% for h in jogador.historico %}
           <tr>
             <td>{{ h.jogo.partida_data | data }}</td>
-            <td>{{ confronto(h.jogo) }}</td>
+            <td>{{ confronto(h.jogo, pre) }}</td>
             <td>{{ h.palpite }} · {{ rotulos[h.palpite] }}</td>
             <td>{{ resultado(h.jogo) }}</td>
             <td class="num">

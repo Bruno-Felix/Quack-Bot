@@ -45,15 +45,16 @@
 {%- endmacro %}
 
 {% block conteudo %}
+  {% set pre = prefixo | default('') %}
   {% set C = clube %}
   <div class="topo-clube">
     <div>
       <h1>{{ escudo(C.clube) }}{{ C.clube.nome }}</h1>
-      <p class="sub">Brasileirão {{ dados.temporada }} · {{ C.posicao }}º na tabela{% if C.tier %} · tier {{ C.tier }} ({{ dados.nomes_tiers[C.tier] }}){% endif %} · <a href="/projecao">ver tabela</a></p>
+      <p class="sub">Brasileirão {{ dados.temporada }} · {{ C.posicao }}º na tabela{% if C.tier %} · tier {{ C.tier }} ({{ dados.nomes_tiers[C.tier] }}){% endif %} · <a href="{{ pre }}/projecao">ver tabela</a></p>
     </div>
     <label class="filtros" style="flex-direction: column; gap: 4px; color: var(--suave); font-size: 13px">
       Equipe
-      <select onchange="location.href = '/projecao/' + this.value">
+      <select onchange="location.href = '{{ pre }}/projecao/' + this.value">
         {% for o in opcoes %}
         <option value="{{ o.id }}" {{ 'selected' if o.id == C.clube.id }}>{{ o.nome }}</option>
         {% endfor %}
@@ -136,7 +137,7 @@
           <tr class="{{ 'futuro' if not j.jogado }}">
             <td>{{ 'a definir' if j.a_definir else j.partida_data | data }}</td>
             <td class="num">{{ j.rodada or '-' }}</td>
-            <td><a class="confronto" href="/projecao/{{ j.adversario.id }}">{{ escudo(j.adversario) }}<span>{{ j.adversario.nome }} ({{ j.mando }})</span></a></td>
+            <td><a class="confronto" href="{{ pre }}/projecao/{{ j.adversario.id }}">{{ escudo(j.adversario) }}<span>{{ j.adversario.nome }} ({{ j.mando }})</span></a></td>
             <td class="num">{{ marca_tier(j.tier) }} x {{ marca_tier(j.tier_adversario) }}</td>
             <td class="num">{{ j.gols_pro ~ ' x ' ~ j.gols_contra if j.jogado else '-' }}</td>
             <td class="num">{{ selo_resultado(j.previsto) }}</td>

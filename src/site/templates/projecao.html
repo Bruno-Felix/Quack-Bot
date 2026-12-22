@@ -18,6 +18,18 @@
   .dif-neg { color: var(--erro); font-weight: 600; }
   .dif-zero { color: var(--destaque); font-weight: 600; }
   .seta-pos { font-size: 11px; margin-left: 4px; }
+
+  /* Pré-temporada: convite para montar a tierlist */
+  .pre .abertura { text-align: center; padding: 8px 0 20px; }
+  .pre .abertura h2 { font-size: 24px; margin: 0 0 6px; }
+  .pre .abertura p { color: var(--suave); margin: 0 auto 16px; max-width: 520px; }
+  .pre .comando { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; justify-content: center; }
+  .pre code { padding: 7px 12px; border-radius: 8px; background: var(--bg); border: 1px solid var(--borda); font-size: 14px; }
+  .pre .copiado { color: var(--acerto); font-size: 13px; font-weight: 600; min-width: 60px; }
+  .passos { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; counter-reset: passo; }
+  .passos li { counter-increment: passo; background: var(--card); border: 1px solid var(--borda); border-radius: 12px; padding: 14px 14px 14px 52px; position: relative; color: var(--suave); font-size: 14px; }
+  .passos li::before { content: counter(passo); position: absolute; left: 14px; top: 14px; width: 26px; height: 26px; border-radius: 50%; background: var(--destaque-fundo); color: var(--texto); font-weight: 700; text-align: center; line-height: 26px; }
+  .passos li strong { display: block; color: var(--texto); }
 </style>
 {% endblock %}
 
@@ -42,9 +54,76 @@
 {%- endmacro %}
 
 {% block conteudo %}
+  {% set pre = prefixo | default('') %}
   {% if not dados %}
-  <h1>Projeção do Brasileirão</h1>
-  <div class="card"><p class="vazio">🦆 Ainda não há jogos sincronizados. Use /tierlist_sincronizar no Discord.</p></div>
+  <div class="card hero calmo">
+    <h1>Projeção do Brasileirão {{ temporada }}</h1>
+    <p>Ainda não há jogos de {{ temporada }} sincronizados. Use /tierlist_sincronizar no Discord.</p>
+  </div>
+  {% elif dados.jogos_disputados == 0 and not dados.tierlist %}
+  {% set D = dados %}
+  <h1>Projeção do Brasileirão {{ D.temporada }}</h1>
+  <p class="sub">Pré-temporada · a tabela e a projeção aparecem depois que a tierlist do servidor for fechada.</p>
+
+  <div class="card pre">
+    <div class="abertura">
+      {% if D.primeira_partida %}<h2>O Brasileirão {{ D.temporada }} começa em {{ D.primeira_partida[:10] | dia }}</h2>{% else %}<h2>O Brasileirão {{ D.temporada }} ainda não começou</h2>{% endif %}
+      <p>Antes da primeira rodada, o servidor monta a tierlist dos 20 times: a média dos votos vira a projeção de pontos de cada um.</p>
+      <div class="comando">
+        <code>/tierlist_votar</code>
+        <button type="button" class="botao" id="copiar-comando" data-comando="/tierlist_votar">Copiar comando</button>
+        <span class="copiado" id="copiado" role="status"></span>
+      </div>
+    </div>
+  </div>
+
+  <div class="metricas">
+    <div class="metrica">
+      <div class="rotulo">Jogos disputados</div>
+      <div class="valor">{{ D.jogos_disputados }} de {{ D.total_jogos }}</div>
+    </div>
+    <div class="metrica">
+      <div class="rotulo">Times</div>
+      <div class="valor">{{ D.clubes | length }}</div>
+    </div>
+    <div class="metrica">
+      <div class="rotulo">Tierlists fechadas</div>
+      <div class="valor">{{ D.tierlists_fechadas }}</div>
+    </div>
+  </div>
+
+  <ol class="passos" style="margin-bottom: 20px">
+    <li><strong>Abrir a votação</strong>Um admin usa /tierlist_abrir no Discord.</li>
+    <li><strong>Votar</strong>Cada um distribui os times em 3-5-5-5-2 tiers com /tierlist_votar.</li>
+    <li><strong>Fechar</strong>Com /tierlist_fechar a tierlist do servidor aparece aqui e a projeção é calculada.</li>
+  </ol>
+
+  <div class="card">
+    <div class="tabela-wrap">
+      {% set colunas = [('#', 'posicao', ''), ('Time', 'texto', ''), ('J', 'num', 'num'), ('Pts', 'num', 'num')] %}
+      {% set coluna_inicial = 3 %}
+      <table class="ordenavel">
+        <thead>
+          <tr>
+            {% for rotulo, tipo_coluna, classe in colunas %}
+            <th class="{{ classe }} {{ 'ordem' if loop.index0 == coluna_inicial }}" data-tipo="{{ tipo_coluna }}"
+                tabindex="0" aria-sort="{{ 'descending' if loop.index0 == coluna_inicial else 'none' }}">{{ rotulo }}<span class="seta">{{ ' ↓' if loop.index0 == coluna_inicial else ' ↕' }}</span></th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for c in D.tabela %}
+          <tr>
+            <td data-valor="{{ c.posicao }}">{{ c.posicao }}</td>
+            <td data-valor="{{ c.clube.nome }}"><a class="confronto" href="{{ pre }}/projecao/{{ c.clube.id }}">{{ escudo(c.clube) }}<span>{{ c.clube.nome }}</span></a></td>
+            <td class="num" data-valor="{{ c.jogos_disputados }}">{{ c.jogos_disputados }}</td>
+            <td class="num" data-valor="{{ c.pontos }}"><strong>{{ c.pontos }}</strong></td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
   {% else %}
   {% set D = dados %}
   <h1>Projeção do Brasileirão {{ D.temporada }}</h1>
@@ -63,7 +142,7 @@
         <div class="tier-nome" style="background: var(--tier{{ t.tier }})">Tier {{ t.tier }}<small>{{ t.nome }}</small></div>
         <div class="tier-clubes">
           {% for c in t.clubes %}
-          <a class="chip-clube" href="/projecao/{{ c.id }}">{{ escudo(c) }}<span>{{ c.nome }}</span>{% if c.media is not none %}<small>{{ c.media | numero }}</small>{% endif %}</a>
+          <a class="chip-clube" href="{{ pre }}/projecao/{{ c.id }}">{{ escudo(c) }}<span>{{ c.nome }}</span>{% if c.media is not none %}<small>{{ c.media | numero }}</small>{% endif %}</a>
           {% endfor %}
         </div>
       </div>
@@ -105,7 +184,7 @@
           {% for c in D.tabela %}
           <tr>
             <td data-valor="{{ c.posicao }}">{{ c.posicao }}</td>
-            <td data-valor="{{ c.clube.nome }}"><a class="confronto" href="/projecao/{{ c.clube.id }}">{{ escudo(c.clube) }}<span>{{ c.clube.nome }}</span></a></td>
+            <td data-valor="{{ c.clube.nome }}"><a class="confronto" href="{{ pre }}/projecao/{{ c.clube.id }}">{{ escudo(c.clube) }}<span>{{ c.clube.nome }}</span></a></td>
             <td class="num" data-valor="{{ c.tier or '' }}">{{ marca_tier(c.tier) }}</td>
             <td class="num" data-valor="{{ c.jogos_disputados }}">{{ c.jogos_disputados }}</td>
             <td class="num" data-valor="{{ c.pontos }}"><strong>{{ c.pontos }}</strong></td>
@@ -144,4 +223,21 @@
 
 {% block scripts %}
 {% if dados %}{% include "_ordenavel.html" %}{% endif %}
+{% if dados and dados.jogos_disputados == 0 and not dados.tierlist %}
+<script>
+  (() => {
+    const botao = document.getElementById("copiar-comando");
+    const aviso = document.getElementById("copiado");
+    botao.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(botao.dataset.comando);
+        aviso.textContent = "Copiado!";
+      } catch (erro) {
+        aviso.textContent = "Copie à mão";
+      }
+      setTimeout(() => { aviso.textContent = ""; }, 2500);
+    });
+  })();
+</script>
+{% endif %}
 {% endblock %}

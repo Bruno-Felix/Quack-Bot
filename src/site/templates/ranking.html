@@ -3,14 +3,25 @@
 {% block titulo %}Ranking · Quack Bet{% endblock %}
 
 {% block conteudo %}
+  {% set pre = prefixo | default('') %}
+  {% if sem_quack_bet %}
+  <div class="card hero">
+    <h1>O Quack Bet {{ temporada }} ainda não começou</h1>
+    <p>Os palpites do Brasileirão {{ temporada }} abrem quando os jogos forem catalogados. Enquanto isso, veja o ranking da temporada passada ou monte a tierlist da projeção.</p>
+    <div class="acoes">
+      <a class="botao" href="/{{ temporada_anterior }}">Ver o ranking de {{ temporada_anterior }}</a>
+      <a class="botao secundario" href="{{ pre }}/projecao">Projeção {{ temporada }}</a>
+    </div>
+  </div>
+  {% else %}
   {% set por_acertos = tipo == 'acertos' %}
   <h1>Ranking por {{ 'Acertos' if por_acertos else 'Pontos' }}</h1>
-  <p class="sub">Brasileirão · {{ ranking | length }} jogadores · {{ total_jogos }} jogos finalizados</p>
+  <p class="sub">Brasileirão {{ temporada }} · {{ ranking | length }} jogadores · {{ total_jogos }} jogos finalizados</p>
 
   {% set seletor %}
   <div class="seletor" role="group" aria-label="Ordenar ranking">
-    <a href="/" class="{{ 'ativo' if por_acertos }}" {{ 'aria-current="page"' | safe if por_acertos }}>Acertos</a>
-    <a href="/?tipo=pontos" class="{{ 'ativo' if not por_acertos }}" {{ 'aria-current="page"' | safe if not por_acertos }}>Pontos</a>
+    <a href="{{ pre or '/' }}" class="{{ 'ativo' if por_acertos }}" {{ 'aria-current="page"' | safe if por_acertos }}>Acertos</a>
+    <a href="{{ pre or '/' }}?tipo=pontos" class="{{ 'ativo' if not por_acertos }}" {{ 'aria-current="page"' | safe if not por_acertos }}>Pontos</a>
   </div>
   {% endset %}
 
@@ -84,7 +95,7 @@
           <tr>
             <td>
               <div class="jogador-lider">
-                <a class="pessoa anel" style="--cor: {{ j.cor }}" href="/jogador/{{ j.user_id }}">{{ avatar(j.membro) }}<span>{{ j.membro.nome }}</span></a>
+                <a class="pessoa anel" style="--cor: {{ j.cor }}" href="{{ pre }}/jogador/{{ j.user_id }}">{{ avatar(j.membro) }}<span>{{ j.membro.nome }}</span></a>
                 {% if j.user_id in L.atual.user_ids %}<span class="selo destaque">Líder atual</span>{% endif %}
               </div>
             </td>
@@ -136,7 +147,7 @@
           {% for linha in ranking %}
           <tr>
             <td data-valor="{{ linha.posicao }}">{{ {1: '👑', 2: '🥈', 3: '🥉'}.get(linha.posicao, linha.posicao) }}</td>
-            <td data-valor="{{ linha.membro.nome }}">{{ pessoa(linha.user_id, linha.membro) }}</td>
+            <td data-valor="{{ linha.membro.nome }}">{{ pessoa(linha.user_id, linha.membro, pre) }}</td>
             <td class="num" data-valor="{{ linha.acertos }}">{% if por_acertos %}<strong>{{ linha.acertos }}</strong>{% else %}{{ linha.acertos }}{% endif %}</td>
             <td class="num" data-valor="{{ linha.pontos }}">{% if not por_acertos %}<strong>{{ linha.pontos | numero(0) }}</strong>{% else %}{{ linha.pontos | numero(0) }}{% endif %}</td>
             <td class="num" data-valor="{{ linha.palpites }}">{{ linha.palpites }}</td>
@@ -152,10 +163,11 @@
     </div>
   </div>
   <p class="sub">Clique no nome de uma coluna para ordenar. Taxa de acerto considera só jogos finalizados. Acertos por rodada é acertos ÷ (jogos finalizados ÷ 10). Participação é a fração dos jogos com palpites encerrados em que o jogador palpitou.</p>
+  {% endif %}
 {% endblock %}
 
 {% block scripts %}
-{% include "_ordenavel.html" %}
+{% if not sem_quack_bet %}{% include "_ordenavel.html" %}{% endif %}
 {% if grafico.dias %}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
 <script>

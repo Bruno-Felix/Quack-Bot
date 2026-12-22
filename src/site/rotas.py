@@ -1,4 +1,5 @@
 import asyncio
+from collections.abc import Awaitable, Callable
 from datetime import date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
@@ -10,11 +11,35 @@ from aiohttp import web
 from src.quack_bet import quack_banco
 from src.site import consultas, consultas_copa, consultas_projecao
 from src.site.protecao import Cache, criar_limitador
+from src.utils import bancos
 
 TEMPLATES_PATH = Path(__file__).parent / "templates"
 TOP_EVOLUCAO = 10
 
 ROTULOS_PALPITE = {"1": "Casa", "E": "Empate", "2": "Visitante"}
+
+# Temporadas do Brasileirão no site. A primeira é a padrão (URLs sem prefixo); as
+# outras usam /{ano}. Trocar a ordem a cada temporada. Anos fora daqui dão 404 antes
+# de qualquer nome de banco ser montado.
+TEMPORADAS_BRASILEIRAO = (2027, 2026)
+TEMPORADA_PADRAO = TEMPORADAS_BRASILEIRAO[0]
+TEMPORADA_ANTERIOR = TEMPORADAS_BRASILEIRAO[1]
+
+# Texto do menu de competições (header). Fixo: atualizar à mão quando a situação mudar.
+COMPETICOES = {
+    ("brasileirao", 2027): {
+        "nome": "Brasileirão 27", "situacao": "Pré-temporada · temporada atual", "atual": True, "encerrado": False,
+    },
+    ("brasileirao", 2026): {
+        "nome": "Brasileirão 26", "situacao": "Encerrado", "atual": False, "encerrado": True,
+    },
+    ("copa", bancos.TEMPORADA_COPA): {
+        "nome": "Copa do Mundo 26", "situacao": "Encerrada", "atual": False, "encerrado": False,
+    },
+}
+
+# Seção do Brasileirão de cada página (páginas de detalhe contam como a lista delas).
+SECOES_BRASILEIRAO = {"ranking": "", "jogos": "/jogos", "projecao": "/projecao"}
 
 
 def formatar_data(valor):
@@ -39,6 +64,72 @@ def formatar_porcentagem(valor, casas=0):
     return f"{valor * 100:.{casas}f}%".replace(".", ",")
 
 
+def prefixo_brasileirao(temporada):
+    return "" if temporada == TEMPORADA_PADRAO else f"/{temporada}"
+
+
+def contexto_brasileirao(temporada):
+    return {"campeonato": "brasileirao", "temporada": temporada, "prefixo": prefixo_brasileirao(temporada)}
+
+
+def montar_menu_competicoes(campeonato, temporada, pagina):
+    """Menu de competições do header: item atual e itens agrupados com o destino de cada um.
+
+    Entre temporadas do Brasileirão mantém a seção (detalhe → lista); de e para a
+    Copa vai ao Ranking.
+    """
+    na_copa = campeonato == "copa"
+    secao = "" if na_copa else SECOES_BRASILEIRAO.get(pagina, "")
+
+    def item(chave, href):
+        dados = COMPETICOES[chave]
+        return {**dados, "href": href, "selecionado": chave == (campeonato, temporada)}
+
+    brasileirao = [
+        item(("brasileirao", ano), (prefixo_brasileirao(ano) + secao) or "/")
+        for ano in TEMPORADAS_BRASILEIRAO
+    ]
+    grupos = [
+        {"titulo": "Brasileirão", "itens": brasileirao},
+        {"titulo": "Copa do Mundo", "itens": [item(("copa", bancos.TEMPORADA_COPA), "/copa")]},
+    ]
+    itens = [i for grupo in grupos for i in grupo["itens"]]
+    return {"atual": next(i for i in itens if i["selecionado"]), "grupos": grupos}
+
+
+def get_temporada(request):
+    """Temporada da URL (padrão sem prefixo), ou None se não for uma temporada do site."""
+    bruto = request.match_info.get("temporada")
+    if bruto is None:
+        return TEMPORADA_PADRAO
+
+    temporada = int(bruto)
+    return temporada if temporada in TEMPORADAS_BRASILEIRAO else None
+
+
+def _com_temporada(resposta_404: Callable[[web.Request], web.StreamResponse]):
+    """Decorador: valida a temporada da URL e a entrega ao handler.
+
+    Ano desconhecido → `resposta_404(request)`, antes de qualquer consulta.
+    """
+    def decorador(handler) -> Callable[[web.Request], Awaitable[web.StreamResponse]]:
+        async def envolvido(request: web.Request) -> web.StreamResponse:
+            temporada = get_temporada(request)
+            if temporada is None:
+                return resposta_404(request)
+            return await handler(request, temporada)
+
+        envolvido.__name__ = handler.__name__
+        return envolvido
+    return decorador
+
+
+pagina_brasileirao = _com_temporada(lambda request: nao_encontrado(request, "Página não encontrada."))
+api_brasileirao = _com_temporada(
+    lambda request: web.json_response({"erro": "Temporada não encontrada."}, status=404)
+)
+
+
 def criar_app(bot):
     app = web.Application(middlewares=[criar_limitador()])
     app["bot"] = bot
@@ -54,20 +145,27 @@ def criar_app(bot):
     env.filters["dia"] = formatar_dia
     env.filters["porcentagem"] = formatar_porcentagem
     env.globals["rotulos"] = ROTULOS_PALPITE
+    env.globals["menu_competicoes"] = montar_menu_competicoes
+
+    # Brasileirão: a temporada padrão não tem prefixo e as outras usam /{ano}
+    # (páginas) e /api/{ano} (API). O ano é validado por get_temporada.
+    for prefixo, prefixo_api in (("", "/api"), ("/{temporada:\\d{4}}", "/api/{temporada:\\d{4}}")):
+        app.add_routes([
+            web.get(prefixo or "/", pagina_ranking),
+            web.get(f"{prefixo}/jogador/{{user_id}}", pagina_jogador),
+            web.get(f"{prefixo}/jogos", pagina_jogos),
+            web.get(f"{prefixo}/jogo/{{partida_id}}", pagina_jogo),
+            web.get(f"{prefixo}/projecao", pagina_projecao),
+            web.get(f"{prefixo}/projecao/{{clube_id}}", pagina_projecao_clube),
+            web.get(f"{prefixo_api}/ranking", api_ranking),
+            web.get(f"{prefixo_api}/jogador/{{user_id}}", api_jogador),
+            web.get(f"{prefixo_api}/jogos", api_jogos),
+            web.get(f"{prefixo_api}/jogo/{{partida_id}}", api_jogo),
+            web.get(f"{prefixo_api}/projecao", api_projecao),
+            web.get(f"{prefixo_api}/projecao/{{clube_id}}", api_projecao_clube),
+        ])
 
     app.add_routes([
-        web.get("/", pagina_ranking),
-        web.get("/jogador/{user_id}", pagina_jogador),
-        web.get("/jogos", pagina_jogos),
-        web.get("/jogo/{partida_id}", pagina_jogo),
-        web.get("/api/ranking", api_ranking),
-        web.get("/api/jogador/{user_id}", api_jogador),
-        web.get("/api/jogos", api_jogos),
-        web.get("/api/jogo/{partida_id}", api_jogo),
-        web.get("/projecao", pagina_projecao),
-        web.get("/projecao/{clube_id}", pagina_projecao_clube),
-        web.get("/api/projecao", api_projecao),
-        web.get("/api/projecao/{clube_id}", api_projecao_clube),
         web.get("/copa", pagina_copa_ranking),
         web.get("/copa/jogos", pagina_copa_jogos),
         web.get("/copa/jogo/{partida_id}", pagina_copa_jogo),
@@ -112,9 +210,11 @@ def parse_int(valor):
         return None
 
 
-def nao_encontrado(request, mensagem, campeonato="brasileirao"):
+def nao_encontrado(request, mensagem, contexto=None):
+    """404 com o header e o "Voltar" do campeonato/temporada da página (padrão: Brasileirão atual)."""
+    contexto = contexto or contexto_brasileirao(TEMPORADA_PADRAO)
     return aiohttp_jinja2.render_template(
-        "erro.html", request, {"mensagem": mensagem, "campeonato": campeonato}, status=404
+        "erro.html", request, {"mensagem": mensagem, **contexto}, status=404
     )
 
 
@@ -129,14 +229,35 @@ def get_tipo_ranking(request):
     return tipo if tipo in consultas.TIPOS_RANKING else "acertos"
 
 
-async def dados_ranking(request, tipo):
+async def tem_quack_bet(temporada):
+    """False se o banco do Quack Bet da temporada não existe (ou está sem tabelas)."""
+    return await asyncio.to_thread(consultas.existe_banco, temporada)
+
+
+def ranking_sem_quack_bet(tipo):
+    return {
+        "tipo": tipo,
+        "ranking": [],
+        "total_jogos": 0,
+        "grafico": {"dias": [], "series": []},
+        "lideranca": None,
+        "sem_quack_bet": True,
+        "temporada_anterior": TEMPORADA_ANTERIOR,
+    }
+
+
+async def dados_ranking(request, temporada, tipo):
+    # O estado vazio fica fora do cache: quando o banco aparecer, o site passa a mostrá-lo.
+    if not await tem_quack_bet(temporada):
+        return ranking_sem_quack_bet(tipo)
+
     async def produzir():
         bot = request.app["bot"]
-        ranking, total_jogos = await asyncio.to_thread(consultas.get_ranking, tipo)
+        ranking, total_jogos = await asyncio.to_thread(consultas.get_ranking, temporada, tipo)
         ranking = com_membros(bot, ranking)
 
         top = [linha["user_id"] for linha in ranking[:TOP_EVOLUCAO]]
-        evolucao = await asyncio.to_thread(consultas.get_evolucao, top, tipo)
+        evolucao = await asyncio.to_thread(consultas.get_evolucao, temporada, top, tipo)
 
         grafico = {
             "dias": [formatar_dia(dia) for dia in evolucao["dias"]],
@@ -147,7 +268,7 @@ async def dados_ranking(request, tipo):
         }
 
         hoje = datetime.now(ZoneInfo("America/Sao_Paulo")).date()
-        lideranca = await asyncio.to_thread(consultas.get_liderancas, tipo, hoje)
+        lideranca = await asyncio.to_thread(consultas.get_liderancas, temporada, tipo, hoje)
         if lideranca:
             lideranca = com_nomes_lideranca(bot, lideranca)
 
@@ -159,7 +280,7 @@ async def dados_ranking(request, tipo):
             "lideranca": lideranca,
         }
 
-    return await request.app["cache"].obter(("ranking", tipo), produzir)
+    return await request.app["cache"].obter(("ranking", temporada, tipo), produzir)
 
 
 def com_nomes_lideranca(bot, lideranca):
@@ -188,18 +309,34 @@ def datas_em_texto(valor):
     return valor
 
 
-async def dados_clubes(request):
+async def dados_clubes(request, temporada):
     return await request.app["cache"].obter(
-        ("clubes",), lambda: asyncio.to_thread(consultas.listar_clubes)
+        ("clubes", temporada), lambda: asyncio.to_thread(consultas.listar_clubes, temporada)
     )
 
 
-async def dados_jogos(request):
+def jogos_sem_quack_bet():
+    return {
+        "jogos": [],
+        "resumo": {"total": 0, "com_resultado": 0, "em_andamento": 0, "arquivados": 0},
+        "clubes": [],
+        "status_nomes": consultas.STATUS_NOMES,
+        "filtro_status": None,
+        "filtro_clube": None,
+        "sem_quack_bet": True,
+        "temporada_anterior": TEMPORADA_ANTERIOR,
+    }
+
+
+async def dados_jogos(request, temporada):
+    if not await tem_quack_bet(temporada):
+        return jogos_sem_quack_bet()
+
     status = parse_int(request.query.get("status"))
     if status not in consultas.STATUS_NOMES:
         status = None
 
-    clubes = await dados_clubes(request)
+    clubes = await dados_clubes(request, temporada)
 
     # Só aceita clubes que existem, para que valores aleatórios não gerem
     # consultas e entradas de cache novas.
@@ -208,12 +345,13 @@ async def dados_jogos(request):
         clube = None
 
     jogos = await request.app["cache"].obter(
-        ("jogos", status, clube),
-        lambda: asyncio.to_thread(consultas.listar_jogos, status, clube),
+        ("jogos", temporada, status, clube),
+        lambda: asyncio.to_thread(consultas.listar_jogos, temporada, status, clube),
     )
 
     resumo = await request.app["cache"].obter(
-        ("resumo_jogos",), lambda: asyncio.to_thread(consultas.get_resumo_resultados)
+        ("resumo_jogos", temporada),
+        lambda: asyncio.to_thread(consultas.get_resumo_resultados, temporada),
     )
 
     return {
@@ -226,18 +364,21 @@ async def dados_jogos(request):
     }
 
 
-async def dados_jogo(request):
+async def dados_jogo(request, temporada):
     partida_id = parse_int(request.match_info["partida_id"])
-    if partida_id is None:
+    if partida_id is None or not await tem_quack_bet(temporada):
         return None
 
+    # As reações do Discord só valem para o banco que o bot está usando.
+    banco_do_bot = temporada == bancos.TEMPORADA_QUACK_BET
+
     async def produzir():
-        jogo = await asyncio.to_thread(consultas.get_jogo, partida_id)
+        jogo = await asyncio.to_thread(consultas.get_jogo, temporada, partida_id)
         if not jogo:
             return None
 
         message_id = jogo.pop("message_id")
-        jogo["palpites_abertos"] = jogo["status"] in (0, 1) and bool(message_id)
+        jogo["palpites_abertos"] = banco_do_bot and jogo["status"] in (0, 1) and bool(message_id)
         jogo["erro_leitura"] = False
 
         if jogo["palpites_abertos"]:
@@ -246,7 +387,7 @@ async def dados_jogo(request):
         com_membros(request.app["bot"], jogo["lista_palpites"])
         return jogo
 
-    return await request.app["cache"].obter(("jogo", partida_id), produzir)
+    return await request.app["cache"].obter(("jogo", temporada, partida_id), produzir)
 
 
 async def preencher_palpites_abertos(bot, jogo, message_id):
@@ -274,26 +415,27 @@ async def preencher_palpites_abertos(bot, jogo, message_id):
     ]
 
 
-async def dados_jogador(request):
+async def dados_jogador(request, temporada):
     user_id = request.match_info["user_id"]
-    if not user_id.isdigit():
+    if not user_id.isdigit() or not await tem_quack_bet(temporada):
         return None
 
     async def produzir():
-        jogador = await asyncio.to_thread(consultas.get_jogador, user_id)
+        jogador = await asyncio.to_thread(consultas.get_jogador, temporada, user_id)
         if jogador:
             jogador["membro"] = get_membro(request.app["bot"], user_id)
         return jogador
 
-    return await request.app["cache"].obter(("jogador", user_id), produzir)
+    return await request.app["cache"].obter(("jogador", temporada, user_id), produzir)
 
 
-async def dados_projecao(request):
+async def dados_projecao(request, temporada):
     async def produzir():
-        dados = await asyncio.to_thread(consultas_projecao.get_projecao)
+        dados = await asyncio.to_thread(consultas_projecao.get_projecao, temporada)
         if not dados:
             return None
 
+        prefixo = prefixo_brasileirao(temporada)
         clubes = dados["clubes"]
         acerto_medio = consultas_projecao.acerto_medio_regra(clubes)
         return {
@@ -307,17 +449,17 @@ async def dados_projecao(request):
                 clube_id: consultas_projecao.montar_grafico(c) for clube_id, c in clubes.items()
             },
             "leituras": {
-                clube_id: consultas_projecao.gerar_leituras(c, dados["nomes_tiers"], acerto_medio)
+                clube_id: consultas_projecao.gerar_leituras(c, dados["nomes_tiers"], acerto_medio, prefixo)
                 for clube_id, c in clubes.items()
             },
         }
 
-    return await request.app["cache"].obter(("projecao",), produzir)
+    return await request.app["cache"].obter(("projecao", temporada), produzir)
 
 
-async def dados_projecao_clube(request):
+async def dados_projecao_clube(request, temporada):
     """(dados gerais, clube) ou (dados, None) se o clube não existe."""
-    dados = await dados_projecao(request)
+    dados = await dados_projecao(request, temporada)
     clube_id = request.match_info["clube_id"]
 
     if not dados or clube_id not in dados["clubes"]:
@@ -334,76 +476,89 @@ async def dados_projecao_clube(request):
 # Páginas
 # Os dados vêm do cache: as páginas criam um contexto novo em vez de alterá-los.
 
-async def pagina_ranking(request):
-    dados = await dados_ranking(request, get_tipo_ranking(request))
+@pagina_brasileirao
+async def pagina_ranking(request, temporada):
+    dados = await dados_ranking(request, temporada, get_tipo_ranking(request))
     return aiohttp_jinja2.render_template(
-        "ranking.html", request, {**dados, "pagina": "ranking"}
+        "ranking.html", request, {**dados, **contexto_brasileirao(temporada), "pagina": "ranking"}
     )
 
 
-async def pagina_jogos(request):
-    dados = await dados_jogos(request)
+@pagina_brasileirao
+async def pagina_jogos(request, temporada):
+    dados = await dados_jogos(request, temporada)
     return aiohttp_jinja2.render_template(
-        "jogos.html", request, {**dados, "pagina": "jogos"}
+        "jogos.html", request, {**dados, **contexto_brasileirao(temporada), "pagina": "jogos"}
     )
 
 
-async def pagina_jogo(request):
-    jogo = await dados_jogo(request)
+@pagina_brasileirao
+async def pagina_jogo(request, temporada):
+    jogo = await dados_jogo(request, temporada)
+    contexto = contexto_brasileirao(temporada)
 
     if not jogo:
-        return nao_encontrado(request, "Jogo não encontrado.")
+        return nao_encontrado(request, "Jogo não encontrado.", contexto)
 
     return aiohttp_jinja2.render_template(
-        "jogo.html", request, {"jogo": jogo, "pagina": "jogos"}
+        "jogo.html", request, {"jogo": jogo, **contexto, "pagina": "jogos"}
     )
 
 
-async def pagina_jogador(request):
-    jogador = await dados_jogador(request)
+@pagina_brasileirao
+async def pagina_jogador(request, temporada):
+    jogador = await dados_jogador(request, temporada)
+    contexto = contexto_brasileirao(temporada)
 
     if not jogador:
-        return nao_encontrado(request, "Jogador não encontrado.")
+        return nao_encontrado(request, "Jogador não encontrado.", contexto)
 
     return aiohttp_jinja2.render_template(
-        "jogador.html", request, {"jogador": jogador, "pagina": "ranking"}
+        "jogador.html", request, {"jogador": jogador, **contexto, "pagina": "ranking"}
     )
 
 
-async def pagina_projecao(request):
-    dados = await dados_projecao(request)
+@pagina_brasileirao
+async def pagina_projecao(request, temporada):
+    dados = await dados_projecao(request, temporada)
     return aiohttp_jinja2.render_template(
-        "projecao.html", request, {"dados": dados, "pagina": "projecao"}
+        "projecao.html", request,
+        {"dados": dados, **contexto_brasileirao(temporada), "pagina": "projecao"},
     )
 
 
-async def pagina_projecao_clube(request):
-    dados, clube = await dados_projecao_clube(request)
+@pagina_brasileirao
+async def pagina_projecao_clube(request, temporada):
+    dados, clube = await dados_projecao_clube(request, temporada)
+    contexto = contexto_brasileirao(temporada)
 
     if not clube:
-        return nao_encontrado(request, "Time não encontrado.")
+        return nao_encontrado(request, "Time não encontrado.", contexto)
 
     opcoes = sorted((c["clube"] for c in dados["tabela"]), key=lambda c: c["nome"])
     return aiohttp_jinja2.render_template(
         "projecao_clube.html", request,
-        {"dados": dados, "clube": clube, "opcoes": opcoes, "pagina": "projecao"},
+        {"dados": dados, "clube": clube, "opcoes": opcoes, **contexto, "pagina": "projecao"},
     )
 
 
 # ----------------------------------------------------------------------------------
 # API (JSON)
 
-async def api_ranking(request):
-    return web.json_response(await dados_ranking(request, get_tipo_ranking(request)))
+@api_brasileirao
+async def api_ranking(request, temporada):
+    return web.json_response(await dados_ranking(request, temporada, get_tipo_ranking(request)))
 
 
-async def api_jogos(request):
-    dados = await dados_jogos(request)
+@api_brasileirao
+async def api_jogos(request, temporada):
+    dados = await dados_jogos(request, temporada)
     return web.json_response({"jogos": dados["jogos"], "resumo": dados["resumo"]})
 
 
-async def api_jogo(request):
-    jogo = await dados_jogo(request)
+@api_brasileirao
+async def api_jogo(request, temporada):
+    jogo = await dados_jogo(request, temporada)
 
     if not jogo:
         return web.json_response({"erro": "Jogo não encontrado."}, status=404)
@@ -411,8 +566,9 @@ async def api_jogo(request):
     return web.json_response(jogo)
 
 
-async def api_jogador(request):
-    jogador = await dados_jogador(request)
+@api_brasileirao
+async def api_jogador(request, temporada):
+    jogador = await dados_jogador(request, temporada)
 
     if not jogador:
         return web.json_response({"erro": "Jogador não encontrado."}, status=404)
@@ -420,8 +576,9 @@ async def api_jogador(request):
     return web.json_response(jogador)
 
 
-async def api_projecao(request):
-    dados = await dados_projecao(request)
+@api_brasileirao
+async def api_projecao(request, temporada):
+    dados = await dados_projecao(request, temporada)
 
     if not dados:
         return web.json_response({"erro": "Ainda não há jogos sincronizados."}, status=404)
@@ -429,8 +586,9 @@ async def api_projecao(request):
     return web.json_response({k: v for k, v in dados.items() if k not in ("clubes", "graficos", "leituras")})
 
 
-async def api_projecao_clube(request):
-    _, clube = await dados_projecao_clube(request)
+@api_brasileirao
+async def api_projecao_clube(request, temporada):
+    _, clube = await dados_projecao_clube(request, temporada)
 
     if not clube:
         return web.json_response({"erro": "Time não encontrado."}, status=404)
@@ -443,7 +601,7 @@ async def api_projecao_clube(request):
 # Mesmas proteções do Brasileirão: consultas em outra thread, cache por página e
 # filtros validados. As chaves de cache começam com "copa".
 
-COPA = {"campeonato": "copa", "prefixo": "/copa"}
+COPA = {"campeonato": "copa", "temporada": bancos.TEMPORADA_COPA, "prefixo": "/copa"}
 ABAS_RANKING_COPA = ("palpites", "grupos")
 
 
@@ -574,7 +732,7 @@ async def pagina_copa_jogo(request):
     jogo = await dados_copa_jogo(request)
 
     if not jogo:
-        return nao_encontrado(request, "Jogo não encontrado.", "copa")
+        return nao_encontrado(request, "Jogo não encontrado.", COPA)
 
     return aiohttp_jinja2.render_template(
         "jogo.html", request, {"jogo": jogo, **COPA, "pagina": "jogos"}
@@ -585,7 +743,7 @@ async def pagina_copa_jogador(request):
     jogador = await dados_copa_jogador(request)
 
     if not jogador:
-        return nao_encontrado(request, "Jogador não encontrado.", "copa")
+        return nao_encontrado(request, "Jogador não encontrado.", COPA)
 
     return aiohttp_jinja2.render_template(
         "jogador.html", request, {"jogador": jogador, **COPA, "pagina": "ranking"}

@@ -9,35 +9,32 @@ from src.site.consultas import montar_clube
 from src.utils import bancos
 
 
-def get_db_connection():
-    # Somente leitura: o site nunca escreve no banco do bot.
-    conn = bancos.conectar_somente_leitura(bancos.caminho_tierlist(2026))
+def get_db_connection(temporada):
+    # Somente leitura: o site nunca escreve (nem cria) o banco da tierlist.
+    conn = bancos.conectar_somente_leitura(bancos.caminho_tierlist(temporada))
     conn.row_factory = sqlite3.Row
     return conn, conn.cursor()
 
 
-def get_projecao():
-    """Tabela dos clubes e jogos de cada um, com realizado, projeção e simulação.
+def get_projecao(temporada):
+    """Tabela dos clubes e jogos de cada um na temporada, com realizado, projeção e simulação.
 
-    Retorna None se o banco ainda não existe ou não tem jogos.
+    Retorna None se o banco ainda não existe ou não tem jogos da temporada.
     """
     try:
-        conn, cursor = get_db_connection()
+        conn, cursor = get_db_connection(temporada)
     except sqlite3.OperationalError:
         return None
 
     try:
-        cursor.execute("SELECT MAX(temporada) FROM partidas")
-        temporada = cursor.fetchone()[0]
-        if not temporada:
-            return None
-
         cursor.execute("""
             SELECT partida_id, rodada, partida_data, clube_casa_id, clube_visitante_id,
                    placar_casa, placar_visitante, atualizado_em
             FROM partidas WHERE temporada = ?
         """, (temporada,))
         partidas = [dict(row) for row in cursor.fetchall()]
+        if not partidas:
+            return None
 
         cursor.execute("""
             SELECT id, rodada_referencia, fechada_em FROM votacoes
@@ -67,7 +64,7 @@ def get_projecao():
         conn.close()
 
     clubes = calcular_projecao(partidas, tierlists)
-    escudos = {clube_id: montar_clube(clube_id) for clube_id in clubes}
+    escudos = {clube_id: montar_clube(clube_id, temporada) for clube_id in clubes}
 
     for clube_id, dados in clubes.items():
         dados["clube"] = escudos[clube_id]
@@ -99,6 +96,8 @@ def get_projecao():
         "atualizado_em": max((p["atualizado_em"] or "" for p in partidas), default=None),
         "jogos_disputados": sum(1 for p in partidas if p["placar_casa"] is not None),
         "total_jogos": len(partidas),
+        "primeira_partida": min((p["partida_data"] for p in partidas if p["partida_data"]), default=None),
+        "tierlists_fechadas": len(tierlists),
         "tierlist": tierlist,
         "nomes_tiers": NOMES_TIERS,
         # Chaves em texto para o JSON e para a URL.
@@ -202,9 +201,9 @@ def _b(texto):
     return Markup("<strong>{}</strong>").format(texto)
 
 
-def _jogo(j):
-    return Markup('<a href="/projecao/{}">{}</a> ({}) {} x {}').format(
-        j["adversario"]["id"], j["adversario"]["nome"], j["mando"], j["gols_pro"], j["gols_contra"]
+def _jogo(j, prefixo=""):
+    return Markup('<a href="{}/projecao/{}">{}</a> ({}) {} x {}').format(
+        prefixo, j["adversario"]["id"], j["adversario"]["nome"], j["mando"], j["gols_pro"], j["gols_contra"]
     )
 
 
@@ -225,14 +224,18 @@ def acerto_medio_regra(clubes):
     return sum(j["pontos"] == j["previsto"] for j in jogos) / len(jogos) if jogos else None
 
 
-def gerar_leituras(clube, nomes_tiers, acerto_medio):
-    """Frases sobre o desempenho do clube em relação à projeção (lista de {titulo, texto})."""
+def gerar_leituras(clube, nomes_tiers, acerto_medio, prefixo=""):
+    """Frases sobre o desempenho do clube em relação à projeção (lista de {titulo, texto}).
+
+    `prefixo` é o da temporada na URL ("" ou "/2026"), usado nos links dos adversários.
+    """
     jogados = [j for j in clube["jogos"] if j["jogado"]]
     if not jogados:
         return []
 
     leituras = []
     adicionar = lambda titulo, texto: leituras.append({"titulo": titulo, "texto": Markup(texto)})
+    link_jogo = lambda j: _jogo(j, prefixo)
 
     tem_projecao = clube["projetado_ate_agora"] is not None
     encerrado = clube["jogos_disputados"] == clube["total_jogos"]
@@ -287,14 +290,14 @@ def gerar_leituras(clube, nomes_tiers, acerto_medio):
         # 4. Surpresas
         surpresas = [j for j in jogados if j["previsto"] == 0 and j["pontos"] == 3]
         if surpresas:
-            adicionar("Surpresas", Markup("Venceu onde a regra previa derrota: {}.").format(_lista(map(_jogo, surpresas))))
+            adicionar("Surpresas", Markup("Venceu onde a regra previa derrota: {}.").format(_lista(map(link_jogo, surpresas))))
         else:
             adicionar("Surpresas", "Nenhuma vitória em jogo com derrota prevista.")
 
         # 5. Tropeços
         tropecos = [j for j in jogados if j["previsto"] == 3 and j["pontos"] == 0]
         if tropecos:
-            adicionar("Tropeços", Markup("Perdeu onde a regra previa vitória: {}.").format(_lista(map(_jogo, tropecos))))
+            adicionar("Tropeços", Markup("Perdeu onde a regra previa vitória: {}.").format(_lista(map(link_jogo, tropecos))))
         else:
             adicionar("Tropeços", "Não perdeu nenhum jogo em que a regra previa vitória.")
 
@@ -319,7 +322,7 @@ def gerar_leituras(clube, nomes_tiers, acerto_medio):
 
             def momento(valor, j):
                 quando = f", em {j['partida_data'][8:10]}/{j['partida_data'][5:7]}" if j["partida_data"] else ""
-                return Markup("{} após {}{}").format(_b(_sinal(valor)), _jogo(j), quando)
+                return Markup("{} após {}{}").format(_b(_sinal(valor)), link_jogo(j), quando)
 
             adicionar("Melhor e pior momento", Markup("Maior vantagem sobre a projeção: {}. Maior desvantagem: {}.").format(
                 momento(*pico), momento(*vale)))

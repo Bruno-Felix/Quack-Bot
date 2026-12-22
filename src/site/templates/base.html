@@ -71,7 +71,7 @@
     }
     .marca { font-weight: 700; font-size: 18px; }
     .marca span { color: var(--destaque); }
-    nav { display: flex; gap: 4px; }
+    nav { display: flex; gap: 4px; order: 1; }
     nav a {
       padding: 6px 12px;
       border-radius: 8px;
@@ -80,6 +80,53 @@
     }
     nav a:hover { text-decoration: none; background: var(--bg); }
     nav a.ativo { color: var(--texto); background: var(--destaque-fundo); }
+
+    /* Menu de competições: botão + menu agrupado (<details>, funciona sem JavaScript). */
+    details.comp { position: relative; margin-left: auto; order: 2; }
+    details.comp summary {
+      display: inline-flex; align-items: center; gap: 8px;
+      padding: 7px 12px; border-radius: 10px; cursor: pointer; list-style: none;
+      border: 1px solid var(--borda); background: var(--card); font-weight: 600; white-space: nowrap;
+    }
+    details.comp summary::-webkit-details-marker { display: none; }
+    details.comp summary::after { content: "▾"; color: var(--suave); font-size: 12px; }
+    details.comp[open] summary { border-color: var(--suave); }
+    details.comp.encerrado summary { border-style: dashed; }
+    details.comp .menu {
+      position: absolute; right: 0; top: calc(100% + 6px); z-index: 10; width: 290px; max-width: calc(100vw - 32px);
+      background: var(--card); border: 1px solid var(--borda); border-radius: 12px; padding: 6px;
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+    }
+    .menu .grupo-titulo { padding: 8px 10px 4px; font-size: 12px; font-weight: 600; color: var(--suave); text-transform: uppercase; letter-spacing: 0.04em; }
+    .menu .item { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border-radius: 8px; }
+    .menu .item:hover { text-decoration: none; background: var(--bg); }
+    .menu .item.sel { background: var(--destaque-fundo); }
+    .menu .item .linha-item { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+    .menu .item small { color: var(--suave); font-size: 12px; }
+    details.comp summary .selo { font-weight: 500; }
+
+    @media (max-width: 640px) {
+      .topo { gap: 10px 12px; }
+      details.comp { order: 1; }
+      nav { order: 2; flex-basis: 100%; gap: 0; border-bottom: 1px solid var(--borda); margin: 0 -16px -14px; padding: 0 16px; }
+      nav a { flex: 1; text-align: center; padding: 10px 4px; border-radius: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+      nav a:hover { background: none; }
+      nav a.ativo { background: none; border-bottom-color: var(--destaque); }
+    }
+
+    /* Blocos de estado vazio e botões de ação */
+    .botao {
+      display: inline-block; padding: 9px 16px; border-radius: 10px; border: 1px solid var(--destaque);
+      background: var(--destaque); color: #1b1400; font-weight: 600; cursor: pointer; font: inherit; font-weight: 600;
+    }
+    .botao:hover { text-decoration: none; filter: brightness(0.96); }
+    .botao.secundario { background: var(--card); border-color: var(--borda); color: var(--texto); }
+    .hero { text-align: center; padding: 40px 20px; }
+    .hero h1 { font-size: 28px; margin: 0 0 8px; }
+    .hero p { color: var(--suave); max-width: 520px; margin: 0 auto 20px; }
+    .hero .acoes { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+    .hero.calmo { padding: 28px 20px; }
+    .hero.calmo h1 { font-size: 22px; }
 
     main { max-width: 1080px; margin: 0 auto; padding: 24px 16px 48px; }
     h1 { font-size: 24px; margin: 0 0 4px; }
@@ -107,7 +154,7 @@
     .bandeira { display: inline-block; width: 22px; font-size: 18px; line-height: 22px; text-align: center; vertical-align: middle; }
     .bandeira[hidden] { display: none; }
     .escudo.bandeira-img { width: 24px; height: 18px; object-fit: cover; border-radius: 3px; box-shadow: 0 0 0 1px var(--borda); }
-    .campeonato { font-weight: 600; margin-left: auto; }
+    svg.escudo-vazio { fill: none; stroke: var(--suave); stroke-width: 1.4; stroke-dasharray: 2.4 1.8; }
     .confronto { display: inline-flex; align-items: center; gap: 8px; }
 
     .selo {
@@ -211,27 +258,51 @@
   <header>
     <div class="topo">
       {% set copa = campeonato is defined and campeonato == 'copa' %}
-      <a class="marca" href="{{ '/copa' if copa else '/' }}">🦆 Quack <span>Bet</span></a>
+      {% set pre = prefixo | default('') %}
+      {% set menu = menu_competicoes(campeonato | default('brasileirao'), temporada, pagina | default(none)) %}
+      <a class="marca" href="{{ pre or '/' }}">🦆 Quack <span>Bet</span></a>
       <nav>
         {% if copa %}
         <a href="/copa" class="{{ 'ativo' if pagina == 'ranking' }}">Ranking</a>
         <a href="/copa/jogos" class="{{ 'ativo' if pagina == 'jogos' }}">Jogos</a>
         {% else %}
-        <a href="/" class="{{ 'ativo' if pagina == 'ranking' }}">Ranking</a>
-        <a href="/jogos" class="{{ 'ativo' if pagina == 'jogos' }}">Jogos</a>
-        <a href="/projecao" class="{{ 'ativo' if pagina == 'projecao' }}">Projeção</a>
+        <a href="{{ pre or '/' }}" class="{{ 'ativo' if pagina == 'ranking' }}">Ranking</a>
+        <a href="{{ pre }}/jogos" class="{{ 'ativo' if pagina == 'jogos' }}">Jogos</a>
+        <a href="{{ pre }}/projecao" class="{{ 'ativo' if pagina == 'projecao' }}">Projeção</a>
         {% endif %}
       </nav>
-      <select class="campeonato" aria-label="Campeonato" onchange="location.href = this.value">
-        <option value="/" {{ 'selected' if not copa }}>Brasileirão</option>
-        <option value="/copa" {{ 'selected' if copa }}>Copa do Mundo 2026</option>
-      </select>
+      <details class="comp {{ 'encerrado' if menu.atual.encerrado }}">
+        <summary aria-label="Trocar de competição">
+          <span>{{ menu.atual.nome }}</span>
+          {% if menu.atual.encerrado %}<span class="selo">encerrado</span>{% endif %}
+        </summary>
+        <div class="menu">
+          {% for grupo in menu.grupos %}
+          <div class="grupo-titulo">{{ grupo.titulo }}</div>
+          {% for item in grupo.itens %}
+          <a class="item {{ 'sel' if item.selecionado }}" href="{{ item.href }}" {{ 'aria-current="true"' | safe if item.selecionado }}>
+            <span class="linha-item">{{ item.nome }}{% if item.atual %}<span class="selo destaque">Atual</span>{% endif %}</span>
+            <small>{{ item.situacao }}</small>
+          </a>
+          {% endfor %}
+          {% endfor %}
+        </div>
+      </details>
     </div>
   </header>
   <main>
     {% block conteudo %}{% endblock %}
   </main>
   <footer>Quack Bot · Bobeira</footer>
+  <script>
+    // Fecha o menu de competições com clique fora ou Esc.
+    (() => {
+      const menu = document.querySelector("details.comp");
+      if (!menu) return;
+      document.addEventListener("click", (e) => { if (!menu.contains(e.target)) menu.open = false; });
+      document.addEventListener("keydown", (e) => { if (e.key === "Escape") menu.open = false; });
+    })();
+  </script>
   {% block scripts %}{% endblock %}
 </body>
 </html>
