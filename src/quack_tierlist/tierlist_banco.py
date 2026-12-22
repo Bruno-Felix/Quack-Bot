@@ -2,19 +2,48 @@ import sqlite3
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from src.quack_bet.quack_banco import get_clubes_br_por_id
 from src.quack_tierlist.projecao import TAMANHOS_TIERS, calcular_consenso
 from src.utils import bancos
-
-DB_PATH = bancos.caminho_tierlist(2026)
+from src.utils.clubes_br import get_clube
 
 VOTACAO_ABERTA = "aberta"
 VOTACAO_FECHADA = "fechada"
 
+RODADAS_TEMPORADA = 38
+JOGOS_POR_RODADA = 10
 
-def get_db_connection():
-    conn = sqlite3.connect(DB_PATH)
+
+def _temporada_ativa():
+    return bancos.TEMPORADA_TIERLIST
+
+
+def _exigir_ativa(temporada):
+    if int(temporada) != _temporada_ativa():
+        raise ValueError(
+            f"A tierlist de {temporada} é somente leitura; só a de {_temporada_ativa()} aceita alterações."
+        )
+
+
+def get_db_connection(temporada=None):
+    """Conexão do banco da temporada: leitura e escrita só na ativa.
+
+    Outras temporadas abrem em modo somente leitura (nunca cria nem altera o arquivo)
+    e levantam sqlite3.OperationalError se o arquivo não existir.
+    """
+    if temporada is None or int(temporada) == _temporada_ativa():
+        conn = sqlite3.connect(bancos.caminho_tierlist(_temporada_ativa()))
+    else:
+        conn = bancos.conectar_somente_leitura(bancos.caminho_tierlist(temporada))
     return conn, conn.cursor()
+
+
+def _banco_existe(temporada):
+    temporada = _temporada_ativa() if temporada is None else temporada
+    return bancos.caminho_tierlist(temporada).exists()
+
+
+def _registrar_erro(contexto, erro):
+    print(f"[tierlist_banco] erro em {contexto}: {erro}")
 
 
 def agora():
@@ -74,8 +103,13 @@ def setup_tierlist_database():
 # Partidas
 
 def salvar_partidas(temporada, partidas):
-    """Insere ou atualiza as partidas da temporada (data e placar podem mudar)."""
+    """Insere ou atualiza as partidas da temporada ativa (data e placar podem mudar).
+
+    Levanta ValueError para outra temporada: o banco dela é somente leitura.
+    """
+    _exigir_ativa(temporada)
     conn, cursor = get_db_connection()
+
     atualizado_em = agora()
 
     cursor.executemany("""
@@ -105,17 +139,17 @@ def salvar_partidas(temporada, partidas):
     return len(partidas)
 
 
-def get_temporada_atual():
-    conn, cursor = get_db_connection()
-    cursor.execute("SELECT MAX(temporada) FROM partidas")
-    temporada = cursor.fetchone()[0]
+def contar_partidas(temporada):
+    conn, cursor = get_db_connection(temporada)
+    cursor.execute("SELECT COUNT(*) FROM partidas WHERE temporada = ?", (temporada,))
+    total = cursor.fetchone()[0]
     conn.close()
-    return temporada
+    return total
 
 
 def get_clubes_temporada(temporada):
     """Clubes da temporada, ordenados por nome: [(clube_id, nome, emoji)]."""
-    conn, cursor = get_db_connection()
+    conn, cursor = get_db_connection(temporada)
     cursor.execute("""
         SELECT clube_casa_id FROM partidas WHERE temporada = ?
         UNION
@@ -126,22 +160,28 @@ def get_clubes_temporada(temporada):
 
     clubes = []
     for clube_id in ids:
-        clube = get_clubes_br_por_id(clube_id) or {}
+        clube = get_clube(clube_id, temporada) or {}
         clubes.append((clube_id, clube.get("nome", f"Clube {clube_id}"), clube.get("emoji")))
 
     return sorted(clubes, key=lambda c: c[1])
 
 
 def get_rodada_atual(temporada):
-    """Rodada seguinte à última com jogo disputado (1 se nenhum jogo terminou)."""
-    conn, cursor = get_db_connection()
+    """Rodada seguinte à última com jogo disputado (1 se nenhum jogo terminou).
+
+    Sem rodada nos jogos (ESPN), estima por JOGOS_POR_RODADA jogos disputados por rodada.
+    """
+    conn, cursor = get_db_connection(temporada)
     cursor.execute(
-        "SELECT MAX(rodada) FROM partidas WHERE temporada = ? AND placar_casa IS NOT NULL",
+        "SELECT MAX(rodada), COUNT(*) FROM partidas WHERE temporada = ? AND placar_casa IS NOT NULL",
         (temporada,),
     )
-    ultima = cursor.fetchone()[0]
+    ultima, disputados = cursor.fetchone()
     conn.close()
-    return min((ultima or 0) + 1, 38)
+
+    if ultima:
+        return min(ultima + 1, RODADAS_TEMPORADA)
+    return min(disputados // JOGOS_POR_RODADA + 1, RODADAS_TEMPORADA)
 
 
 # ----------------------------------------------------------------------------------
@@ -163,6 +203,7 @@ def get_votacao_aberta():
 
 
 def abrir_votacao(temporada, rodada_referencia):
+    _exigir_ativa(temporada)
     if get_votacao_aberta():
         raise ValueError("Já existe uma votação aberta. Feche-a antes de abrir outra.")
 
@@ -208,12 +249,27 @@ def usuario_ja_votou(votacao_id, user_id):
     return votou
 
 
-def contar_votantes(votacao_id):
-    conn, cursor = get_db_connection()
+def _contar_votantes(cursor, votacao_id):
     cursor.execute("SELECT COUNT(DISTINCT user_id) FROM votos WHERE votacao_id = ?", (votacao_id,))
-    total = cursor.fetchone()[0]
-    conn.close()
-    return total
+    return cursor.fetchone()[0]
+
+
+def contar_votantes(votacao_id, temporada=None):
+    """Votantes da votação; None só se o arquivo do banco da temporada não existe.
+
+    Qualquer outro erro do SQLite (inclusive tabela ausente) é impresso e propagado.
+    """
+    if not _banco_existe(temporada):
+        return None
+
+    conn, cursor = get_db_connection(temporada)
+    try:
+        return _contar_votantes(cursor, votacao_id)
+    except sqlite3.OperationalError as erro:
+        _registrar_erro("contar_votantes", erro)
+        raise
+    finally:
+        conn.close()
 
 
 def fechar_votacao():
@@ -254,31 +310,43 @@ def fechar_votacao():
 
 
 def get_tierlist_atual(temporada):
-    """Última tierlist fechada da temporada, ou None."""
-    conn, cursor = get_db_connection()
-    cursor.execute("""
-        SELECT id, rodada_referencia, fechada_em FROM votacoes
-        WHERE temporada = ? AND status = ?
-        ORDER BY fechada_em DESC LIMIT 1
-    """, (temporada, VOTACAO_FECHADA))
-    votacao = cursor.fetchone()
+    """Última tierlist fechada da temporada, ou None.
 
-    if not votacao:
-        conn.close()
+    Devolve None se não há tierlist fechada ou se o arquivo da temporada não existe
+    (nunca é criado). Banco sem tabelas não é tratado como ausente: o erro do SQLite
+    é impresso e propagado, porque indica arquivo corrompido ou fora do padrão.
+    """
+    if not _banco_existe(temporada):
         return None
 
-    cursor.execute(
-        "SELECT clube_id, tier, media, posicao FROM tierlists WHERE votacao_id = ? ORDER BY posicao",
-        (votacao[0],),
-    )
-    clubes = [{"clube_id": r[0], "tier": r[1], "media": r[2], "posicao": r[3]} for r in cursor.fetchall()]
-    conn.close()
+    conn, cursor = get_db_connection(temporada)
+    try:
+        cursor.execute("""
+            SELECT id, rodada_referencia, fechada_em FROM votacoes
+            WHERE temporada = ? AND status = ?
+            ORDER BY fechada_em DESC LIMIT 1
+        """, (temporada, VOTACAO_FECHADA))
+        votacao = cursor.fetchone()
+        if not votacao:
+            return None
+
+        cursor.execute(
+            "SELECT clube_id, tier, media, posicao FROM tierlists WHERE votacao_id = ? ORDER BY posicao",
+            (votacao[0],),
+        )
+        clubes = [{"clube_id": r[0], "tier": r[1], "media": r[2], "posicao": r[3]} for r in cursor.fetchall()]
+        votantes = _contar_votantes(cursor, votacao[0])
+    except sqlite3.OperationalError as erro:
+        _registrar_erro("get_tierlist_atual", erro)
+        raise
+    finally:
+        conn.close()
 
     return {
         "votacao_id": votacao[0],
         "rodada_referencia": votacao[1],
         "fechada_em": votacao[2],
-        "votantes": contar_votantes(votacao[0]),
+        "votantes": votantes,
         "clubes": clubes,
     }
 

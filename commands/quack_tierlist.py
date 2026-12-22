@@ -6,23 +6,25 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from src.quack_bet.quack_banco import get_clubes_br_por_id
 from src.quack_tierlist import tierlist_banco
-from src.quack_tierlist.endpoints_partidas import get_todas_partidas
+from src.quack_tierlist.endpoints_espn import get_partidas_espn
 from src.quack_tierlist.projecao import NOMES_TIERS, TAMANHOS_TIERS, TOTAL_CLUBES
+from src.utils.bancos import TEMPORADA_TIERLIST
+from src.utils.clubes_br import arquivo_times, clubes_sem_cadastro, get_clube
 from src.utils.triples_colors import get_sort_triples_color
 
 ESPORTES_CHANNEL_ID = os.getenv('ESPORTES_CHANNEL_ID')
 EMOJI_BRASILEIRAO = "<:brasileirao:1417954810803523795>"
+TOTAL_JOGOS_TEMPORADA = tierlist_banco.RODADAS_TEMPORADA * tierlist_banco.JOGOS_POR_RODADA
 
 
-def texto_clube(clube_id):
-    clube = get_clubes_br_por_id(clube_id) or {}
+def texto_clube(clube_id, temporada=None):
+    clube = get_clube(clube_id, temporada) or {}
     emoji = clube.get("emoji", "")
     return f"{emoji} {clube.get('nome', f'Clube {clube_id}')}".strip()
 
 
-def embed_tierlist(titulo, clubes, descricao=None):
+def embed_tierlist(titulo, clubes, descricao=None, temporada=None):
     """clubes: lista de {"clube_id", "tier", "media"} já ordenada por posição."""
     embed = discord.Embed(title=titulo, description=descricao, color=get_sort_triples_color())
 
@@ -32,7 +34,7 @@ def embed_tierlist(titulo, clubes, descricao=None):
             if c["tier"] != tier:
                 continue
             media = f" · média {c['media']:.2f}".replace(".", ",") if c.get("media") is not None else ""
-            linhas.append(f"{texto_clube(c['clube_id'])}{media}")
+            linhas.append(f"{texto_clube(c['clube_id'], temporada)}{media}")
 
         embed.add_field(
             name=f"Tier {tier} · {NOMES_TIERS[tier]}",
@@ -117,7 +119,7 @@ class VotoTierlistView(discord.ui.View):
 
     def embed(self):
         embed = discord.Embed(
-            title=f"Tierlist do Brasileirão · rodada {self.votacao['rodada_referencia']} {EMOJI_BRASILEIRAO}",
+            title=f"Tierlist do Brasileirão {self.votacao['temporada']} · rodada {self.votacao['rodada_referencia']} {EMOJI_BRASILEIRAO}",
             description=(
                 "Distribua os times nos tiers. O último tier é completado com os times que sobrarem."
                 + ("\n\n⚠️ Você já votou nesta votação: o novo voto substitui o anterior." if self.ja_votou else "")
@@ -125,13 +127,14 @@ class VotoTierlistView(discord.ui.View):
             color=get_sort_triples_color(),
         )
 
+        temporada = self.votacao["temporada"]
         tiers = self.tiers_finais()
         atual = None if self.completo() else len(self.escolhas) + 1
 
         for tier, tamanho in enumerate(TAMANHOS_TIERS, start=1):
             ids = [c for c, t in tiers.items() if t == tier]
             if ids:
-                valor = "\n".join(texto_clube(c) for c in sorted(ids, key=lambda c: texto_clube(c)))
+                valor = "\n".join(texto_clube(c, temporada) for c in sorted(ids, key=lambda c: texto_clube(c, temporada)))
             elif tier == atual:
                 valor = f"👉 Escolha {tamanho} times no menu abaixo"
             else:
@@ -187,10 +190,18 @@ class QuackTierlist(commands.Cog):
         super().__init__()
 
     async def sincronizar(self):
-        """Baixa o calendário e os placares da temporada (API do Cartola)."""
-        temporada, partidas = await asyncio.to_thread(get_todas_partidas)
+        """Baixa o calendário e os placares da temporada (API da ESPN).
+
+        Devolve (temporada, jogos baixados, total da temporada no banco, ids de clubes sem cadastro).
+        Só a temporada ativa (TEMPORADA_TIERLIST) é gravada; as outras ficam somente leitura.
+        """
+        temporada, partidas = await asyncio.to_thread(get_partidas_espn, TEMPORADA_TIERLIST)
         await asyncio.to_thread(tierlist_banco.salvar_partidas, temporada, partidas)
-        return temporada, len(partidas)
+
+        ids_clubes = {p["clube_casa_id"] for p in partidas} | {p["clube_visitante_id"] for p in partidas}
+        sem_cadastro = clubes_sem_cadastro(ids_clubes, temporada)
+        total = await asyncio.to_thread(tierlist_banco.contar_partidas, temporada)
+        return temporada, len(partidas), total, sem_cadastro
 
     async def sincronizar_partidas(self):
         """Usada pelo agendador: erros só vão para o log."""
@@ -220,26 +231,29 @@ class QuackTierlist(commands.Cog):
         await interaction.response.send_message(embed=view.embed(), view=view, ephemeral=True)
 
     @app_commands.command(name="tierlist", description="Mostra a tierlist atual do servidor")
-    async def tierlist(self, interaction: discord.Interaction):
+    @app_commands.describe(temporada="Ano da temporada (padrão: a temporada ativa; outros anos só leitura)")
+    async def tierlist(self, interaction: discord.Interaction, temporada: Optional[int] = None):
         await interaction.response.defer()
 
-        temporada = tierlist_banco.get_temporada_atual()
+        temporada = temporada or TEMPORADA_TIERLIST
         votacao = tierlist_banco.get_votacao_aberta()
         aviso = ""
-        if votacao:
+        if votacao and votacao["temporada"] == temporada:
             votantes = tierlist_banco.contar_votantes(votacao["id"])
-            aviso = f"\n\n🗳️ Votação da rodada {votacao['rodada_referencia']} aberta ({votantes} votos). Use /tierlist_votar."
+            contagem = f" ({votantes} votos)" if votantes is not None else ""
+            aviso = f"\n\n🗳️ Votação da rodada {votacao['rodada_referencia']} aberta{contagem}. Use /tierlist_votar."
 
-        tierlist = tierlist_banco.get_tierlist_atual(temporada) if temporada else None
+        tierlist = tierlist_banco.get_tierlist_atual(temporada)
         if not tierlist:
-            await interaction.followup.send(f"Ainda não há tierlist fechada nesta temporada.{aviso}")
+            await interaction.followup.send(f"Ainda não há tierlist fechada em {temporada}.{aviso}")
             return
 
         embed = embed_tierlist(
-            f"Tierlist do servidor · {temporada} {EMOJI_BRASILEIRAO}",
+            f"Tierlist do servidor · Brasileirão {temporada} {EMOJI_BRASILEIRAO}",
             tierlist["clubes"],
             f"Votação da rodada {tierlist['rodada_referencia']} · {tierlist['votantes']} votantes. "
             f"A projeção de pontos está no site, na página Projeção.{aviso}",
+            temporada,
         )
         await interaction.followup.send(embed=embed)
 
@@ -248,10 +262,10 @@ class QuackTierlist(commands.Cog):
     async def tierlist_abrir(self, interaction: discord.Interaction, rodada: Optional[int] = None):
         await interaction.response.defer()
 
-        temporada = tierlist_banco.get_temporada_atual()
-        if not temporada:
+        temporada = TEMPORADA_TIERLIST
+        if not tierlist_banco.contar_partidas(temporada):
             try:
-                temporada, _ = await self.sincronizar()
+                await self.sincronizar()
             except Exception as error:
                 await interaction.followup.send(f"❌ Não consegui sincronizar os jogos: {error}")
                 return
@@ -265,7 +279,7 @@ class QuackTierlist(commands.Cog):
             return
 
         embed = discord.Embed(
-            title=f"🗳️ Tierlist do Brasileirão · rodada {rodada} {EMOJI_BRASILEIRAO}",
+            title=f"🗳️ Tierlist do Brasileirão {temporada} · rodada {rodada} {EMOJI_BRASILEIRAO}",
             description=(
                 "A votação da tierlist está aberta! Use **/tierlist_votar** e distribua os times:\n"
                 + "\n".join(
@@ -294,23 +308,36 @@ class QuackTierlist(commands.Cog):
             return
 
         embed = embed_tierlist(
-            f"Tierlist fechada · rodada {resultado['rodada_referencia']} {EMOJI_BRASILEIRAO}",
+            f"Tierlist fechada · Brasileirão {resultado['temporada']} · rodada {resultado['rodada_referencia']} {EMOJI_BRASILEIRAO}",
             resultado["consenso"],
             f"{resultado['votantes']} votantes. A partir de agora, esta tierlist vale para a projeção dos jogos.",
+            temporada=resultado["temporada"],
         )
         await interaction.followup.send(embed=embed)
 
-    @app_commands.command(name="tierlist_sincronizar", description="Sincroniza os jogos do Brasileirão com o Cartola (admin)")
+    @app_commands.command(name="tierlist_sincronizar", description="Sincroniza os jogos do Brasileirão com a ESPN (admin)")
     async def tierlist_sincronizar(self, interaction: discord.Interaction):
         await interaction.response.defer()
 
         try:
-            temporada, total = await self.sincronizar()
+            temporada, baixados, total, sem_cadastro = await self.sincronizar()
+        except ValueError as error:
+            await interaction.followup.send(f"❌ Sincronização cancelada: {error}")
+            return
         except Exception as error:
             await interaction.followup.send(f"❌ Erro ao sincronizar: {error}")
             return
 
-        await interaction.followup.send(f"✅ {total} jogos da temporada {temporada} sincronizados.")
+        mensagem = f"✅ {baixados} jogos da temporada {temporada} sincronizados ({total} no total da temporada)."
+        if sem_cadastro:
+            ids = ", ".join(str(c) for c in sem_cadastro)
+            mensagem += f"\n⚠️ Clubes sem cadastro em {arquivo_times(temporada)} (aparecem como \"Clube ID\"): {ids}."
+        if total > TOTAL_JOGOS_TEMPORADA:
+            mensagem += (
+                f"\n⚠️ A temporada tem {total} jogos, mais que os {TOTAL_JOGOS_TEMPORADA} esperados: "
+                "pode haver jogos duplicados (ID trocado pela ESPN)."
+            )
+        await interaction.followup.send(mensagem)
 
 
 async def setup(bot):
