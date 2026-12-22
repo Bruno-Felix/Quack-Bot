@@ -6,13 +6,12 @@ from markupsafe import Markup
 
 from src.quack_tierlist.projecao import NOMES_TIERS, calcular_projecao
 from src.site.consultas import montar_clube
-
-# Somente leitura: o site nunca escreve no banco do bot.
-DB_URI = "file:quack_tierlist.db?mode=ro"
+from src.utils import bancos
 
 
 def get_db_connection():
-    conn = sqlite3.connect(DB_URI, uri=True)
+    # Somente leitura: o site nunca escreve no banco do bot.
+    conn = bancos.conectar_somente_leitura(bancos.caminho_tierlist(2026))
     conn.row_factory = sqlite3.Row
     return conn, conn.cursor()
 

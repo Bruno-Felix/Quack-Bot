@@ -1,8 +1,10 @@
 import sqlite3
 from datetime import date
 
+from src.utils import bancos
+
 def get_db_connection():
-    conn = sqlite3.connect("game_guess.db")
+    conn = sqlite3.connect(bancos.CAMINHO_GUESS)
     return conn, conn.cursor()
 
 def setup_users_database():

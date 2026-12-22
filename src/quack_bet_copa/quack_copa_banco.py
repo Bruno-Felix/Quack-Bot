@@ -6,11 +6,13 @@ import discord
 from zoneinfo import ZoneInfo
 from pathlib import Path
 
+from src.utils import bancos
+
 ESPORTES_CHANNEL_ID = os.getenv('ESPORTES_CHANNEL_ID')
 PRAZO_PALPITE_COPA = datetime(2026, 6, 11, 21, 0, tzinfo=ZoneInfo("America/Sao_Paulo"))
 
 def get_db_copa_connection():
-    conn = sqlite3.connect("quack_bet_copa.db")
+    conn = sqlite3.connect(bancos.CAMINHO_COPA)
     return conn, conn.cursor()
 
 def setup_quack_bet_copa_database():

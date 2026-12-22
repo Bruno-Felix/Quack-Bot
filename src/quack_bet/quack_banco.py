@@ -7,13 +7,14 @@ import discord
 from zoneinfo import ZoneInfo
 from pathlib import Path
 
+from src.utils.bancos import CAMINHO_QUACK_BET
+
 from .endpoints_get_jogos import get_lista_jogos
 
 ESPORTES_CHANNEL_ID = os.getenv('ESPORTES_CHANNEL_ID')
 
-# Um banco por temporada: em 2027, trocar para "quack_bet_br_2027.db" (o bot cria
-# o banco novo vazio e o de 2026 fica intacto no disco).
-QUACK_BET_DB = "quack_bet_br_2026.db"
+# Um banco por temporada: a virada (2027) é feita em src/utils/bancos.py
+# (TEMPORADA_QUACK_BET); o bot cria o banco novo vazio e o de 2026 fica intacto.
 
 # Pontos por acerto conforme a raridade, por temporada (ano de partida_data):
 # (fração máxima de acertadores, pontos). O limite entra na faixa mais rara:
@@ -46,7 +47,7 @@ def get_clubes_br_por_id(clube_id):
     return next((clube for clube in clubes_serie_a if str(clube.get('id')) == str(clube_id)), None)
 
 def get_db_connection():
-    conn = sqlite3.connect(QUACK_BET_DB)
+    conn = sqlite3.connect(CAMINHO_QUACK_BET)
     return conn, conn.cursor()
 
 

@@ -6,9 +6,8 @@ from datetime import datetime
 from pathlib import Path
 
 from src.site.consultas import STATUS_NOMES_COPA as STATUS_NOMES
+from src.utils import bancos
 
-# Somente leitura: o site nunca escreve no banco do bot.
-DB_URI = "file:quack_bet_copa.db?mode=ro"
 CLASSIFICACAO_PATH = Path(__file__).resolve().parents[2] / "static" / "quack_bet" / "classificacao_grupos_copa.json"
 
 # Pontos por acerto em cada rodada. Não estão no banco: o valor foi mudando no
@@ -35,7 +34,8 @@ TAG_FIM = 0xE007F
 
 
 def get_db_connection():
-    conn = sqlite3.connect(DB_URI, uri=True)
+    # Somente leitura: o site nunca escreve no banco do bot.
+    conn = bancos.conectar_somente_leitura(bancos.CAMINHO_COPA)
     conn.row_factory = sqlite3.Row
     return conn, conn.cursor()
 

@@ -2,7 +2,9 @@ import os
 import re
 import sqlite3
 
-DB_PATH = "aniversario_bobo.db"
+from src.utils import bancos
+
+DB_PATH = bancos.CAMINHO_ANIVERSARIO
 
 
 def normalize_discord_user_id(user_id):

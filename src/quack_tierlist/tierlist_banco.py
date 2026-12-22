@@ -4,8 +4,9 @@ from zoneinfo import ZoneInfo
 
 from src.quack_bet.quack_banco import get_clubes_br_por_id
 from src.quack_tierlist.projecao import TAMANHOS_TIERS, calcular_consenso
+from src.utils import bancos
 
-DB_PATH = "quack_tierlist.db"
+DB_PATH = bancos.caminho_tierlist(2026)
 
 VOTACAO_ABERTA = "aberta"
 VOTACAO_FECHADA = "fechada"

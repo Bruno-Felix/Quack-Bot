@@ -5,9 +5,13 @@ from dotenv import load_dotenv
 from discord.ext import commands
 
 from src.schedule import scheduler_tasks
+from src.utils import bancos
 
 dotenv_path = join(dirname(__file__), '.env')
 load_dotenv(dotenv_path)
+
+bancos.avisar_bancos_fora_de_data()
+bancos.preparar_pastas()
 
 DISCORD_TOKEN = os.environ.get('DISCORD_TOKEN')
 

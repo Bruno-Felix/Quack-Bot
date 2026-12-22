@@ -3,10 +3,8 @@ import sqlite3
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 
-from src.quack_bet.quack_banco import QUACK_BET_DB, calcular_pontos_por_acerto, get_clubes_br_por_id, temporada_do_jogo
-
-# Somente leitura: o site nunca escreve no banco do bot.
-DB_URI = f"file:{QUACK_BET_DB}?mode=ro"
+from src.quack_bet.quack_banco import calcular_pontos_por_acerto, get_clubes_br_por_id, temporada_do_jogo
+from src.utils import bancos
 
 STATUS_NOMES = {
     0: "Cadastrado",
@@ -30,7 +28,8 @@ EMOJI_ID =re.compile(r"<a?:\w+:(\d+)>")
 
 
 def get_db_connection():
-    conn = sqlite3.connect(DB_URI, uri=True)
+    # Somente leitura: o site nunca escreve no banco do bot.
+    conn = bancos.conectar_somente_leitura(bancos.CAMINHO_QUACK_BET)
     conn.row_factory = sqlite3.Row
     return conn, conn.cursor()
 
