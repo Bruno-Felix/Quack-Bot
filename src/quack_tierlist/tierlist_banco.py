@@ -4,7 +4,7 @@ from zoneinfo import ZoneInfo
 
 from src.quack_tierlist.projecao import TAMANHOS_TIERS, calcular_consenso
 from src.utils import bancos
-from src.utils.clubes_br import get_clube
+from src.utils.clubes_br import clubes_da_temporada
 
 VOTACAO_ABERTA = "aberta"
 VOTACAO_FECHADA = "fechada"
@@ -148,21 +148,12 @@ def contar_partidas(temporada):
 
 
 def get_clubes_temporada(temporada):
-    """Clubes da temporada, ordenados por nome: [(clube_id, nome, emoji)]."""
-    conn, cursor = get_db_connection(temporada)
-    cursor.execute("""
-        SELECT clube_casa_id FROM partidas WHERE temporada = ?
-        UNION
-        SELECT clube_visitante_id FROM partidas WHERE temporada = ?
-    """, (temporada, temporada))
-    ids = [row[0] for row in cursor.fetchall()]
-    conn.close()
+    """Clubes da temporada, ordenados por nome: [(clube_id, nome, emoji)].
 
-    clubes = []
-    for clube_id in ids:
-        clube = get_clube(clube_id, temporada) or {}
-        clubes.append((clube_id, clube.get("nome", f"Clube {clube_id}"), clube.get("emoji")))
-
+    Vêm do JSON de clubes da temporada (clubes_br), não dos jogos: a votação
+    não depende da sincronização com a ESPN.
+    """
+    clubes = [(int(c["id"]), c["nome"], c.get("emoji")) for c in clubes_da_temporada(temporada)]
     return sorted(clubes, key=lambda c: c[1])
 
 

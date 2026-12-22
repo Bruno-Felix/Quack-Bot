@@ -32,6 +32,11 @@ def get_clube(clube_id, temporada=None):
     return _carregar_clubes(arquivo_times(temporada)).get(str(clube_id))
 
 
+def clubes_da_temporada(temporada):
+    """Todos os clubes cadastrados no JSON da temporada (dicts com nome, abreviacao, id, emoji)."""
+    return list(_carregar_clubes(arquivo_times(temporada)).values())
+
+
 def clubes_sem_cadastro(ids_clubes, temporada):
     """IDs (ordenados) que não existem no cadastro de clubes da temporada."""
     return sorted(c for c in set(ids_clubes) if not get_clube(c, temporada))

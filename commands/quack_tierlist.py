@@ -221,7 +221,7 @@ class QuackTierlist(commands.Cog):
         if len(clubes) != TOTAL_CLUBES:
             await interaction.response.send_message(
                 f"❌ Encontrei {len(clubes)} clubes na temporada {votacao['temporada']} (esperado {TOTAL_CLUBES}). "
-                "Peça para um admin usar /tierlist_sincronizar.",
+                f"Confira o cadastro em src/data/{arquivo_times(votacao['temporada'])}.",
                 ephemeral=True,
             )
             return
@@ -263,12 +263,18 @@ class QuackTierlist(commands.Cog):
         await interaction.response.defer()
 
         temporada = TEMPORADA_TIERLIST
+        # Os jogos só servem para estimar a rodada e para a projeção; a votação usa o
+        # cadastro de clubes da temporada, então uma falha aqui não impede a abertura.
+        aviso_jogos = ""
         if not tierlist_banco.contar_partidas(temporada):
             try:
                 await self.sincronizar()
             except Exception as error:
-                await interaction.followup.send(f"❌ Não consegui sincronizar os jogos: {error}")
-                return
+                print(f"Tierlist: erro ao sincronizar partidas na abertura: {error}")
+                aviso_jogos = (
+                    f"\n\n⚠️ Não consegui baixar os jogos da ESPN ({error}). A votação abriu mesmo assim; "
+                    "a projeção de pontos aparece quando a sincronização funcionar (/tierlist_sincronizar)."
+                )
 
         rodada = rodada or tierlist_banco.get_rodada_atual(temporada)
 
@@ -291,7 +297,10 @@ class QuackTierlist(commands.Cog):
             color=get_sort_triples_color(),
         )
 
-        await interaction.followup.send(embed=embed)
+        if aviso_jogos:
+            await interaction.followup.send(content=aviso_jogos.strip(), embed=embed)
+        else:
+            await interaction.followup.send(embed=embed)
 
         canal = self.bot.guilds[0].get_channel(int(ESPORTES_CHANNEL_ID)) if ESPORTES_CHANNEL_ID else None
         if canal and canal.id != interaction.channel_id:
