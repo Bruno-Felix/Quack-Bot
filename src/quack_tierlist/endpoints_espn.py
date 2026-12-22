@@ -3,7 +3,20 @@ from zoneinfo import ZoneInfo
 
 import requests
 
-URL_SCOREBOARD = "https://site.api.espn.com/apis/site/v2/sports/soccer/bra.1/scoreboard"
+CAMINHO_SCOREBOARD = "/apis/site/v2/sports/soccer/bra.1/scoreboard"
+# O segundo host devolve o mesmo JSON; é tentado quando o primeiro recusa (403).
+HOSTS_ESPN = ("https://site.api.espn.com", "https://site.web.api.espn.com")
+
+# A CDN da ESPN pode recusar (403) requisições sem cabeçalhos de navegador,
+# principalmente vindas de servidores (ex.: Square Cloud).
+CABECALHOS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
+        "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+    ),
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "pt-BR,pt;q=0.9,en;q=0.8",
+}
 
 FUSO_BRASIL = ZoneInfo("America/Sao_Paulo")
 
@@ -33,6 +46,22 @@ def _montar_partida(evento):
     }
 
 
+def _buscar_scoreboard(temporada):
+    """JSON do scoreboard da temporada. Tenta o próximo host só quando a ESPN responde 403."""
+    for host in HOSTS_ESPN:
+        response = requests.get(
+            host + CAMINHO_SCOREBOARD,
+            params={"dates": temporada, "limit": 500},
+            headers=CABECALHOS,
+            timeout=15,
+        )
+        if response.status_code != 403:
+            response.raise_for_status()
+            return response.json()
+
+    raise RuntimeError("a ESPN recusou a conexão (403) a partir deste servidor, nos dois endereços da API.")
+
+
 def get_partidas_espn(temporada):
     """Calendário e placares da temporada pela API da ESPN.
 
@@ -40,14 +69,7 @@ def get_partidas_espn(temporada):
     A ESPN não informa a rodada, então ela fica None. O placar só vale com o jogo
     encerrado. Chamada bloqueante: use em asyncio.to_thread.
     """
-    response = requests.get(
-        URL_SCOREBOARD,
-        params={"dates": temporada, "limit": 500},
-        timeout=15,
-    )
-    response.raise_for_status()
-
-    eventos = response.json().get("events", [])
+    eventos = _buscar_scoreboard(temporada).get("events", [])
     if not eventos:
         raise ValueError(f"A ESPN não devolveu jogos para {temporada}.")
 
