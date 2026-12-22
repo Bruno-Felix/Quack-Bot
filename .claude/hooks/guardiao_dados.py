@@ -24,6 +24,11 @@ PADROES_SENSIVEIS = [
     (re.compile(r"\b(CREATE|ALTER|DROP)\s+TABLE\b", re.I), "schema de tabela"),
     (re.compile(r"\bDELETE\s+FROM\b", re.I), "DELETE de dados"),
     (re.compile(r"\b\w*_DB\s*=\s*['\"][^'\"]*\.db['\"]"), "nome do arquivo de banco"),
+    # Nome do banco montado por partes em src/utils/bancos.py (quack_bet_{ano}_{competicao}[_{sufixo}].db):
+    # trocar qualquer uma delas troca o arquivo que o bot abre (ex.: a virada de temporada).
+    (re.compile(r"\bTEMPORADA_(QUACK_BET|TIERLIST|COPA)\s*=(?!=)"), "temporada ativa de banco"),
+    (re.compile(r"\b(COMPETICAO_\w+|SUFIXO_TIERLIST|PASTA_QUACK_BET)\s*=(?!=)"), "nome/pasta do banco"),
+    (re.compile(r"\bpartes\s*=\s*\[\s*['\"]quack_bet['\"]"), "padrão do nome do arquivo de banco"),
     (re.compile(r"\bFAIXAS_POR_TEMPORADA\b"), "regra de pontuação"),
 ]
 
