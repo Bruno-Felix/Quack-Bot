@@ -1,0 +1,22 @@
+[
+  {"nome": "Mirassol", "abreviacao": "MIR", "id": 9169, "emoji": "<:time_mirassol:1466201647116976255>"},
+  {"nome": "Flamengo", "abreviacao": "FLA", "id": 819, "emoji": "<:time_fla:1417997897588543498>"},
+  {"nome": "Corinthians", "abreviacao": "COR", "id": 874, "emoji": "<:time_corinthians:1419112044178968577>"},
+  {"nome": "Bahia", "abreviacao": "BAH", "id": 9967, "emoji": "<:time_bahia:1466201108325077013>"},
+  {"nome": "Fluminense", "abreviacao": "FLU", "id": 3445, "emoji": "<:time_flu:1418032651679432754>"},
+  {"nome": "Vasco", "abreviacao": "VAS", "id": 3454, "emoji": "<:time_vasco:1466201828453515410>"},
+  {"nome": "Palmeiras", "abreviacao": "PAL", "id": 2029, "emoji": "<:time_palmeiras:1417979275943870594>"},
+  {"nome": "São Paulo", "abreviacao": "SAO", "id": 2026, "emoji": "<:time_saopaulo:1466201764599566397>"},
+  {"nome": "Santos", "abreviacao": "SAN", "id": 2674, "emoji": "<:time_santos:1417984745869934784>"},
+  {"nome": "Bragantino", "abreviacao": "RBB", "id": 6079, "emoji": "<:time_braga:1466201239682420897>"},
+  {"nome": "Atlético-MG", "abreviacao": "CAM", "id": 7632, "emoji": "<:time_cam:1466201298008543272>"},
+  {"nome": "Cruzeiro", "abreviacao": "CRU", "id": 2022, "emoji": "<:time_cruzeiro:1466201538644152423>"},
+  {"nome": "Grêmio", "abreviacao": "GRE", "id": 6273, "emoji": "<:time_gremio:1466201595917373472>"},
+  {"nome": "Vitória", "abreviacao": "VIT", "id": 3457, "emoji": "<:time_vitoria:1466495671434608727>"},
+  {"nome": "Athletico-PR", "abreviacao": "CAP", "id": 3458, "emoji": "<:time_cap:1466201363074781285>"},
+  {"nome": "Coritiba", "abreviacao": "CFC", "id": 3456, "emoji": "<:time_coritiba:1466201483900096543>"},
+  {"nome": "Fortaleza", "abreviacao": "FOR", "id": 6272, "emoji": ""},
+  {"nome": "Juventude", "abreviacao": "JUV", "id": 6270, "emoji": ""},
+  {"nome": "Novorizontino", "abreviacao": "NOV", "id": 18127, "emoji": ""},
+  {"nome": "Vila Nova", "abreviacao": "VIL", "id": 9973, "emoji": ""}
+]
