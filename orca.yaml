@@ -1,0 +1,8 @@
+# Configuração do Orca: prepara a worktree e inicia a esteira a partir de uma issue.
+# No Windows, o setup roda com sintaxe .cmd.
+scripts:
+  setup: |
+    python .claude\esteira\preparar_worktree.py
+setupAgentStartupPolicy: wait-for-setup
+issueCommand: |
+  /nova-feature {{issue}}

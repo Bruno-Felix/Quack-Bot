@@ -14,15 +14,20 @@ Código, mensagens, comandos e commits são em **português**.
 
 ## Esteira de desenvolvimento
 
-Features e correções passam pela esteira **`/nova-feature <pedido>`** (skill em `.claude/skills/nova-feature/`). A conversa principal orquestra subagentes de `.claude/agents/` em sequência:
+Features e correções passam pela esteira **`/nova-feature <nº da issue ou pedido>`** (skill em `.claude/skills/nova-feature/`). A conversa principal orquestra os subagentes de `.claude/agents/`, escolhe só os que a task precisa e termina abrindo um PR para a `develop`:
 
-`planejador` → `guardiao-dados` → ⛔ plano → `designer-site` (3 opções em artefatos, só se mudar o site) → ⛔ design → `dev-bot` → `dev-site` → `guardiao-dados` (diff) → `analista-qualidade` → ⛔ sugestões → `testador` → `documentador` → `revisor`
+- **Só docs:** `planejador` → ⛔ plano → `documentador` → `revisor` → PR
+- **Bot e/ou site:** `planejador` → `guardiao-dados` → ⛔ plano → `designer-site` e ⛔ design (só se a aparência do site mudar) → `dev-bot` e/ou `dev-site` → `guardiao-dados` (diff), `analista-qualidade` e `testador` em paralelo → `documentador` → `revisor` → PR
+
+O usuário aprova o plano, o design e qualquer mudança de dados. Merge e deploy são sempre dele.
 
 - A aprovação do plano na esteira cumpre a regra de trabalho acima.
 - Cada etapa faz **só o que foi pedido**. Problemas encontrados fora do pedido vão para a seção "Fora do escopo" e são mostrados ao usuário, sem correção.
-- Cada execução fica registrada em `.claude/esteira/execucoes/`.
+- Cada execução fica registrada em `.claude/esteira/execucoes/`, com o estado de cada etapa, para poder ser retomada.
+- **Orca:** o `orca.yaml` prepara a worktree (`.claude/esteira/preparar_worktree.py`) e inicia a esteira com o número da issue. A worktree recebe cópias dos bancos, nunca o `.env`.
+- Mudanças na própria esteira (agentes, hooks, skills, `orca.yaml`) são feitas fora dela, com plano aprovado.
 - **Guardião de dados:** o hook `.claude/hooks/guardiao_dados.py` (em `.claude/settings.json`) vale para toda sessão. Ele bloqueia escrita direta em `.db` e pede confirmação antes de mudar schema, nome de banco, a temporada ativa de um banco (`TEMPORADA_QUACK_BET`, `TEMPORADA_TIERLIST`, `TEMPORADA_COPA`) ou o padrão do nome (`COMPETICAO_*`, `SUFIXO_TIERLIST`, `PASTA_QUACK_BET`), `FAIXAS_POR_TEMPORADA` ou `DELETE`, e antes de apagar, mover ou sobrescrever bancos. Não tente contorná-lo.
-- **Documentação** (`CLAUDE.md`, `README.md`, `.claude/rules/`, `docs/`) é responsabilidade do agente `documentador`.
+- **Documentação** (`CLAUDE.md`, `README.md`, `.claude/rules/`, `docs/`, `.github/*.md`) é responsabilidade do agente `documentador`.
 - Regras de qualidade de código: skill `padrao-qualidade-quack`.
 - Detalhes em `.claude/rules/README.md`.
 

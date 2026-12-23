@@ -50,22 +50,29 @@ static/    → imagens, gifs, templates e JSONs da Copa
 
 ## Esteira de desenvolvimento (`/nova-feature`)
 
-Pipeline sequencial de subagentes coordenado pela skill `.claude/skills/nova-feature/SKILL.md`. A conversa principal é o orquestrador; os agentes ficam em `.claude/agents/`.
+Recebe o número de uma issue ou um pedido em texto e termina num PR para a `develop`. É coordenada pela skill `.claude/skills/nova-feature/SKILL.md`: a conversa principal é o orquestrador e escolhe a rota pelas áreas que o `planejador` indica. Os agentes ficam em `.claude/agents/`.
 
 ```
-planejador → guardiao-dados (plano) → ⛔ aprovação do plano
-→ designer-site (3 opções em artefatos, só se mudar o site) → ⛔ escolha do design
-→ dev-bot → dev-site → guardiao-dados (diff)
-→ analista-qualidade → ⛔ escolha das sugestões → dev aplica
-→ testador → documentador → revisor → relatório final
+só docs:        planejador → ⛔ plano → documentador → revisor → PR
+
+bot e/ou site:  planejador → guardiao-dados (plano) → ⛔ plano e dados
+                → designer-site → ⛔ design (só se a aparência do site mudar)
+                → dev-bot → dev-site
+                → [ guardiao-dados (diff) | analista-qualidade | testador ] em paralelo
+                → correções numa lista única (no máximo 2 voltas)
+                → documentador → revisor → PR
 ```
 
+- **Aprovações:** plano, design e mudanças de dados. Merge e deploy são sempre do usuário.
+- **Orca:** o `orca.yaml` roda `.claude/esteira/preparar_worktree.py` em cada worktree nova, espera ele terminar e inicia `/nova-feature <nº da issue>`. O script copia os bancos de `data/` (originais em somente leitura) e o `.claude/settings.local.json`. Ele não sobrescreve o que já existe e nunca copia o `.env`. Também não instala dependências, porque as worktrees usam o mesmo Python do projeto principal.
+- **Mudanças na própria esteira** (agentes, hooks, skills, `orca.yaml`) são feitas fora dela, com plano aprovado.
 - **Foco no pedido:** cada agente lista o que encontrar fora do escopo na seção "Fora do escopo", sem corrigir. O orquestrador mostra esses itens a cada etapa e no relatório final.
-- **Registro:** cada execução fica em `.claude/esteira/execucoes/AAAA-MM-DD-<slug>.md`.
+- **Registro:** cada execução fica em `.claude/esteira/execucoes/AAAA-MM-DD-<slug>.md`, com o estado de cada etapa. Rodar de novo para a mesma issue continua da primeira etapa não concluída.
 - **Guardião de dados:** além do agente, o hook `.claude/hooks/guardiao_dados.py` (em `.claude/settings.json`) vale para qualquer sessão. Ele bloqueia escrita direta em `.db` e pede confirmação antes de mudar schema, nome de banco, a temporada ativa de um banco (`TEMPORADA_QUACK_BET`, `TEMPORADA_TIERLIST`, `TEMPORADA_COPA`) ou o padrão do nome (`COMPETICAO_*`, `SUFIXO_TIERLIST`, `PASTA_QUACK_BET`), `FAIXAS_POR_TEMPORADA` ou `DELETE`, e antes de comandos que apaguem, movam ou sobrescrevam bancos (cópias no scratchpad são livres).
-- **Limites por agente:** `.claude/hooks/restringir_escrita.py`, no frontmatter de cada agente, define onde ele pode escrever (dev-bot: bot; dev-site: `src/site/`; documentador: `CLAUDE.md`, `README.md`, `.claude/rules/*.md` e `docs/*.md`; testador: só fora do projeto).
-- **Documentação:** `CLAUDE.md`, `README.md` (raiz), `.claude/rules/` e `docs/` são responsabilidade do `documentador`, que confere o `CLAUDE.md` e o `README.md` em toda execução.
-- **Qualidade:** as regras de Clean Code e SOLID ficam na skill `.claude/skills/padrao-qualidade-quack/SKILL.md`.
+- **Limites por agente:** `.claude/hooks/restringir_escrita.py`, no frontmatter de cada agente, define onde ele pode escrever (dev-bot: bot; dev-site: `src/site/`; documentador: `CLAUDE.md`, `README.md`, `.claude/rules/*.md`, `docs/*.md` e `.github/*.md`; testador: só fora do projeto).
+- **Documentação:** `CLAUDE.md`, `README.md` (raiz), `.claude/rules/`, `docs/` e os `.md` de `.github/` são responsabilidade do `documentador`, que confere o `CLAUDE.md` e o `README.md` em toda execução.
+- **Qualidade:** as regras de Clean Code e SOLID ficam na skill `.claude/skills/padrao-qualidade-quack/SKILL.md`. Sugestões que não mudam o comportamento são aplicadas sem perguntar; as outras vão listadas no PR.
+
 ### Plugins do Claude Code
 
 A **lista oficial** fica em `.claude/settings.json`: `enabledPlugins` diz quais plugins o projeto usa e `extraKnownMarketplaces` diz de onde baixar os que não vêm do diretório da Anthropic. Ao abrir o projeto, o Claude Code oferece a instalação. Esta tabela explica o uso e **deve listar exatamente os mesmos plugins** que o `enabledPlugins`. Plugins pessoais vão em `.claude/settings.local.json` e não entram aqui.
@@ -82,7 +89,7 @@ A **lista oficial** fica em `.claude/settings.json`: `enabledPlugins` diz quais 
 
 Não são plugins: `simplify` e `code-review` vêm com o Claude Code, e `graphify` é uma skill do usuário (`~/.claude/skills/`) com CLI Python, instalada por cada pessoa.
 
-**Manutenção:** ao adicionar ou remover um plugin do `enabledPlugins`, o `documentador` atualiza esta tabela. A Etapa 0 do `/nova-feature` compara a tabela com o `settings.json` e avisa se estiverem diferentes.
+**Manutenção:** ao adicionar ou remover um plugin do `enabledPlugins`, o `documentador` atualiza esta tabela. A preparação do `/nova-feature` compara a tabela com o `settings.json` e avisa se estiverem diferentes.
 
 ## Rodando
 

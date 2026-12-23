@@ -23,30 +23,30 @@
 O desenvolvimento usa uma esteira de subagentes do [Claude Code](https://code.claude.com/docs/en/sub-agents). Com o Claude Code aberto no projeto, rode:
 
 ```
-/nova-feature <o que você quer fazer>
+/nova-feature <número da issue ou o que você quer fazer>
 ```
 
-A esteira passa pelas etapas abaixo, nesta ordem, e para nas aprovações (⛔) até você responder:
+O orquestrador escolhe os agentes de que a task precisa e para nas aprovações (⛔) até você responder:
 
-| # | Etapa | Agente | O que faz |
+| Etapa | Agente | Quando entra | O que faz |
 |---|---|---|---|
-| 1 | Planejamento | `planejador` | Monta o plano: arquivos, mudanças, impacto em banco e comandos. Decide se o site muda. |
-| 2 | Dados | `guardiao-dados` | Avalia o impacto do plano nos bancos SQLite. |
-| ⛔ | | | Você aprova o plano. |
-| 3 | Design | `designer-site` | Só se o site mudar: publica 3 opções de design como artefatos do Claude. |
-| ⛔ | | | Você escolhe uma opção ou pede alterações. |
-| 4 | Bot | `dev-bot` | Implementa a parte do bot (`commands/`, `src/`). |
-| 5 | Site | `dev-site` | Implementa a parte do site (`src/site/`) seguindo o design escolhido. |
-| 6 | Dados | `guardiao-dados` | Revisa o diff procurando alteração de dados não autorizada. |
-| 7 | Qualidade | `analista-qualidade` | Sugere até 7 melhorias (Clean Code e SOLID). |
-| ⛔ | | | Você escolhe quais sugestões aplicar. |
-| 8 | Testes | `testador` | Testa em cópias dos bancos, sem conectar ao Discord. |
-| 9 | Documentação | `documentador` | Atualiza `CLAUDE.md`, `README.md`, `.claude/rules/` e `docs/`. |
-| 10 | Revisão | `revisor` | Confere escopo, bugs, regras do projeto e documentação. |
+| Planejamento | `planejador` | Sempre | Monta o plano e indica as áreas afetadas (bot, site, docs). |
+| Dados | `guardiao-dados` | Bot ou site | Avalia o impacto do plano nos bancos SQLite. |
+| ⛔ Plano | | Sempre | Você aprova o plano e, à parte, qualquer mudança de dados. |
+| Design | `designer-site` | A aparência do site muda | Publica 3 opções de design como artefatos do Claude. |
+| ⛔ Design | | A aparência do site muda | Você escolhe uma opção ou pede alterações. |
+| Bot | `dev-bot` | Bot | Implementa a parte do bot (`commands/`, `src/`). |
+| Site | `dev-site` | Site | Implementa a parte do site (`src/site/`). |
+| Conferências, em paralelo | `guardiao-dados`, `analista-qualidade`, `testador` | Bot ou site | Procuram alteração de dados não autorizada, sugerem melhorias e testam em cópias dos bancos. |
+| Documentação | `documentador` | Sempre | Atualiza `CLAUDE.md`, `README.md`, `.claude/rules/`, `docs/` e os `.md` de `.github/`. |
+| Revisão | `revisor` | Sempre | Confere escopo, bugs, regras do projeto e documentação. |
+| PR | | Sempre | Commit, push e PR para a `develop`. O merge e o deploy são seus. |
 
+- **Pelo Orca:** ao criar uma worktree a partir de uma issue, o `orca.yaml` copia os bancos de `data/` e inicia a esteira com o número da issue. O `.env` não é copiado, então o bot não roda na worktree.
+- **Qualidade:** melhorias que não mudam o comportamento são aplicadas direto; as outras são listadas no PR.
 - **Foco no pedido:** problemas encontrados fora do que foi pedido não são corrigidos. Eles aparecem numa lista "Fora do escopo" a cada etapa e no relatório final.
 - **Proteção dos dados:** um hook (`.claude/hooks/guardiao_dados.py`) bloqueia escrita direta nos `.db` e pede confirmação antes de qualquer mudança de schema, de nome ou temporada ativa de banco, de regra de pontuação ou de remoção de dados.
-- **Registro:** cada execução fica em `.claude/esteira/execucoes/`.
+- **Registro:** cada execução fica em `.claude/esteira/execucoes/`. Se ela for interrompida, rode o mesmo comando para continuar de onde parou.
 - **Plugins:** a lista de plugins do Claude Code fica em `.claude/settings.json`, e o Claude Code oferece a instalação ao abrir o projeto. O `pyright-lsp` precisa também de `npm install -g pyright`. Para que serve cada plugin e qual agente usa: [tabela de plugins](.claude/rules/README.md#plugins-do-claude-code).
 
 Detalhes técnicos em [`.claude/rules/README.md`](.claude/rules/README.md).

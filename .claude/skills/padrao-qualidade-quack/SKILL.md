@@ -37,6 +37,7 @@ Regras para analisar código do Quack Bot (Python, discord.py, aiohttp, Jinja2, 
 ```
 ### [Q<n>] <título curto> — prioridade: alta | média | baixa
 - Princípio: <código da tabela, ex.: SRP>
+- Ação: aplicar | só listar
 - Local: <arquivo>:<linha>
 - Antes:
   <trecho>

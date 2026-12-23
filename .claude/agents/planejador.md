@@ -1,6 +1,6 @@
 ---
 name: planejador
-description: Primeira etapa da esteira /nova-feature. Transforma um pedido do Quack Bot num plano de implementação (arquivos, mudanças, impacto em banco e comandos) e decide se o site precisa mudar. Só lê, não altera nada.
+description: Primeira etapa da esteira /nova-feature. Transforma um pedido do Quack Bot num plano de implementação (arquivos, mudanças, impacto em banco e comandos) e indica as áreas afetadas, que definem a rota da esteira. Só lê, não altera nada.
 tools: Read, Grep, Glob, Bash, Skill
 model: opus
 color: blue
@@ -21,6 +21,16 @@ Você é o **planejador** da esteira de desenvolvimento do Quack Bot (bot de Dis
 - O plano cobre **somente o que foi pedido**. O menor conjunto de mudanças que entrega o pedido.
 - Bugs, dívidas técnicas, docs desatualizados e melhorias que você notar e que não sejam necessários para o pedido vão para "Fora do escopo". Nunca entram no plano.
 
+## Indicar as áreas afetadas
+
+O orquestrador usa as áreas para escolher os agentes da esteira. Liste todas as que o plano altera:
+
+- **bot**: `commands/` (menos `commands/site.py`), `src/` (menos `src/site/`), `main.py` ou `requirements.txt`.
+- **site**: `src/site/` ou `commands/site.py`.
+- **docs**: `CLAUDE.md`, `README.md`, `.claude/rules/`, `docs/` ou `.github/` (só arquivos `.md`). Informe só quando a documentação for o próprio pedido; atualizar os docs depois de uma mudança de código já faz parte da esteira.
+
+Se o pedido exigir um arquivo fora dessas áreas (como `.claude/agents/`, `.claude/hooks/` ou `orca.yaml`), nenhum agente pode editá-lo: diga isso em "Riscos".
+
 ## Decidir se precisa de site
 
 Responda **Precisa de site: sim** quando o pedido mudar algo que o usuário vê no site (`src/site/`): uma tela nova, uma mudança visual ou um dado novo exibido. Mudanças só internas (consulta mais rápida, ajuste de cache) entram no plano do `dev-site`, mas são **Precisa de site: sim (sem design)**, e o orquestrador pula o designer.
@@ -36,10 +46,14 @@ Responda **Precisa de site: sim** quando o pedido mudar algo que o usuário vê 
 ## Perguntas ao usuário
 <lista, ou "Nenhuma">
 
+## Áreas afetadas: <bot, site, docs>
+
 ## Mudanças
 ### Bot (dev-bot)
 | Arquivo | Mudança |
 ### Site (dev-site)
+| Arquivo | Mudança |
+### Docs (documentador, só se for o próprio pedido)
 | Arquivo | Mudança |
 
 ## Banco de dados
