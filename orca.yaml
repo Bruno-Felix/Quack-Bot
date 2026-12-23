@@ -4,5 +4,6 @@ scripts:
   setup: |
     python .claude\esteira\preparar_worktree.py
 setupAgentStartupPolicy: wait-for-setup
+# Roda como comando num terminal da worktree. O "claude" não está no PATH, então quem o abre é o Orca.
 issueCommand: |
-  /nova-feature {{issue}}
+  orca agent launch --agent claude --focus --prompt "/nova-feature {{issue}}"

@@ -69,7 +69,7 @@ Chame o `planejador` com o pedido e o caminho do registro. Se ele devolver pergu
 
 Quando a rota tiver o `guardiao-dados`, passe a ele o pedido e o plano. Ele devolve o veredito (`LIBERADO`, `LIBERADO COM CONDIÇÕES` ou `BLOQUEADO`), o impacto e as condições.
 
-**⛔ Plano e dados.** Mostre o plano resumido, a rota (agentes que entram e os que ficam de fora), o veredito e as condições. Opções: aprovar, ajustar (volta ao `planejador`) ou cancelar. Se o guardião listar algo em "Precisa de autorização explícita do usuário", faça uma pergunta separada para isso: aprovar o plano não autoriza a mudança de dados. Registre as respostas, crie na tabela as linhas da rota e siga.
+**⛔ Plano e dados.** Antes de perguntar, envie na conversa principal, como mensagem, o **plano completo** do `planejador`, sem resumir nem cortar: o usuário não vê o relatório do subagente. Na mesma mensagem, inclua a rota (agentes que entram e os que ficam de fora), o veredito e as condições. Só depois abra a pergunta. A prévia de uma opção não substitui essa mensagem. Opções: aprovar, ajustar (volta ao `planejador`) ou cancelar. Se o guardião listar algo em "Precisa de autorização explícita do usuário", faça uma pergunta separada para isso: aprovar o plano não autoriza a mudança de dados. Registre as respostas, crie na tabela as linhas da rota e siga.
 
 ## 3. Design (só com "Precisa de site: sim")
 
