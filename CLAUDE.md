@@ -12,6 +12,16 @@ Código, mensagens, comandos e commits são em **português**.
 
 **Sempre crie um plano antes de implementar.** Antes de alterar qualquer código, apresente um plano (arquivos afetados, mudanças propostas, impacto no banco/comandos) e aguarde aprovação. Só implemente depois do OK.
 
+## Tasks
+
+Toda task é uma issue do GitHub criada com o template **Task** (`.github/ISSUE_TEMPLATE/task.md`), com estas seções, nesta ordem:
+
+1. **Descrição:** o que deve ser feito e por quê.
+2. **Tarefas:** os passos, em caixas `- [ ]`.
+3. **Critérios de Aceitação:** como conferir que ficou pronto, em caixas `- [ ]`.
+
+Ao criar uma issue pela linha de comando, siga a mesma estrutura.
+
 ## Esteira de desenvolvimento
 
 Features e correções passam pela esteira **`/nova-feature <nº da issue ou pedido>`** (skill em `.claude/skills/nova-feature/`). A conversa principal orquestra os subagentes de `.claude/agents/`, escolhe só os que a task precisa e termina abrindo um PR para a `develop`:
