@@ -41,5 +41,14 @@ Você é o **desenvolvedor do site** do Quack Bet (aiohttp + Jinja2, servido den
 <URLs e o que conferir em cada uma>
 
 ## Fora do escopo
-| Arquivo | Problema | Gravidade (alta/média/baixa) |
+<"Nada", ou um bloco por achado:>
+### <o problema, em uma frase>
+- Tipo: bug | risco | melhoria | dívida técnica | documentação
+- Gravidade: alta | média | baixa
+- Onde: `<arquivo>`, <função ou trecho>
+
+**O que acontece:** <comportamento atual>
+**Quando acontece:** <condição ou passos para reproduzir>
+**Impacto:** <quem é afetado e como>
+**Sugestão:** <caminho provável>
 ```

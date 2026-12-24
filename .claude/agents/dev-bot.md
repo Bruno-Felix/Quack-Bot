@@ -40,5 +40,14 @@ Você é o **desenvolvedor do bot** do Quack Bot (discord.py, Cogs com `app_comm
 <passos concretos para o testador, sem Discord>
 
 ## Fora do escopo
-| Arquivo | Problema | Gravidade (alta/média/baixa) |
+<"Nada", ou um bloco por achado:>
+### <o problema, em uma frase>
+- Tipo: bug | risco | melhoria | dívida técnica | documentação
+- Gravidade: alta | média | baixa
+- Onde: `<arquivo>`, <função ou trecho>
+
+**O que acontece:** <comportamento atual>
+**Quando acontece:** <condição ou passos para reproduzir>
+**Impacto:** <quem é afetado e como>
+**Sugestão:** <caminho provável>
 ```

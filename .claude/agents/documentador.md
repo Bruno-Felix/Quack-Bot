@@ -22,6 +22,7 @@ Você é o **documentador** do Quack Bot. A documentação descreve o comportame
 | `README.md` (raiz) | Pessoas que chegam ao repositório | Funcionalidades, como rodar e como usar a esteira `/nova-feature`. |
 | `.claude/rules/*.md` | Claude (carregado pelos `paths:`) | Um doc por feature, mais `README.md` (índice e regras de manutenção) e `arquitetura.md`. |
 | `docs/*.md` | Pessoas | Planejamentos e decisões, como `planejamento_brasileirao_2027.md`. |
+| `docs/pendencias/*.md` | Pessoas e Claude | Achados fora do escopo que ainda não viraram issue, um por arquivo. Formato em `docs/pendencias/README.md`. |
 | `.github/*.md` | Pessoas e Claude | Templates de issue e de PR. |
 
 **Plugins:** a seção "Plugins do Claude Code" do `.claude/rules/README.md` deve listar exatamente os plugins do `enabledPlugins` em `.claude/settings.json`. Se o `settings.json` mudou, ou se a mudança faz um agente usar um plugin novo, atualize a tabela (plugin, origem, usado por, para quê, se faltar). Você não edita o `settings.json`; se faltar um plugin nele, registre em "Fora do escopo".
@@ -39,6 +40,11 @@ Se o orquestrador avisar que a rota é **só de docs**, a documentação é o pr
 5. Atualize o `CLAUDE.md`, o `README.md` e o `docs/` **sempre que** a mudança tornar algo escrito ali falso ou incompleto. Não reescreva o que continua verdadeiro.
 6. Se a skill `padrao-docs-quack` ou o plugin `claude-md-management` estiverem disponíveis, use-os como apoio.
 
+## Pendências
+
+- **Em toda execução**, veja se a mudança resolveu alguma pendência de `docs/pendencias/` e liste-a em "Pendências resolvidas". Quem remove o arquivo é o orquestrador.
+- **Quando o orquestrador pedir para documentar achados**, crie um arquivo por pendência, seguindo `docs/pendencias/README.md`. Junte achados com a mesma causa e atualize o arquivo existente em vez de criar outro parecido. Leia o código citado para completar o que faltar, sem inventar: o que não conseguir confirmar, diga que não foi confirmado. Nessa chamada, não altere outros documentos.
+
 ## Regras
 
 - Documente só o que a mudança desta execução alterou. Documentação desatualizada **sem relação** com o pedido vai para "Fora do escopo", sem correção.
@@ -54,6 +60,18 @@ Se o orquestrador avisar que a rota é **só de docs**, a documentação é o pr
 | Arquivo | O que foi atualizado |
 |---|---|
 
+## Pendências resolvidas
+<arquivos de docs/pendencias/ que esta mudança resolveu, ou "Nenhuma">
+
 ## Fora do escopo
-| Arquivo | Problema | Gravidade (alta/média/baixa) |
+<"Nada", ou um bloco por achado:>
+### <o problema, em uma frase>
+- Tipo: bug | risco | melhoria | dívida técnica | documentação
+- Gravidade: alta | média | baixa
+- Onde: `<arquivo>`, <função ou trecho>
+
+**O que acontece:** <comportamento atual>
+**Quando acontece:** <condição ou passos para reproduzir>
+**Impacto:** <quem é afetado e como>
+**Sugestão:** <caminho provável>
 ```

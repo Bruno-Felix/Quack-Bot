@@ -40,5 +40,14 @@ Se o orquestrador voltar com um pedido de alteração, publique uma **nova vers�
 <componentes a reaproveitar (_macros, _ordenavel), classes CSS novas e dados que cada opção exige da consulta>
 
 ## Fora do escopo
-| Arquivo | Problema | Gravidade (alta/média/baixa) |
+<"Nada", ou um bloco por achado:>
+### <o problema, em uma frase>
+- Tipo: bug | risco | melhoria | dívida técnica | documentação
+- Gravidade: alta | média | baixa
+- Onde: `<arquivo>`, <função ou trecho>
+
+**O que acontece:** <comportamento atual>
+**Quando acontece:** <condição ou passos para reproduzir>
+**Impacto:** <quem é afetado e como>
+**Sugestão:** <caminho provável>
 ```

@@ -44,7 +44,8 @@ O orquestrador escolhe os agentes de que a task precisa e para nas aprovações 
 
 - **Pelo Orca:** ao criar uma worktree a partir de uma issue, o `orca.yaml` copia os bancos de `data/` e inicia a esteira com o número da issue. O `.env` não é copiado, então o bot não roda na worktree.
 - **Qualidade:** melhorias que não mudam o comportamento são aplicadas direto; as outras são listadas no PR.
-- **Foco no pedido:** problemas encontrados fora do que foi pedido não são corrigidos. Eles aparecem numa lista "Fora do escopo" a cada etapa e no relatório final.
+- **Foco no pedido:** problemas encontrados fora do que foi pedido não são corrigidos. Depois do PR, a esteira pergunta se você quer conversar sobre eles; cada um vira task, fica guardado em [`docs/pendencias/`](docs/pendencias/README.md) ou é descartado.
+- **Pendências guardadas:** rode `/pendencias` (ou `/pendencias tierlist`, por exemplo) para entender uma pendência em detalhe e criar a task.
 - **Proteção dos dados:** um hook (`.claude/hooks/guardiao_dados.py`) bloqueia escrita direta nos `.db` e pede confirmação antes de qualquer mudança de schema, de nome ou temporada ativa de banco, de regra de pontuação ou de remoção de dados.
 - **Registro:** cada execução fica em `.claude/esteira/execucoes/`. Se ela for interrompida, rode o mesmo comando para continuar de onde parou.
 - **Plugins:** a lista de plugins do Claude Code fica em `.claude/settings.json`, e o Claude Code oferece a instalação ao abrir o projeto. O `pyright-lsp` precisa também de `npm install -g pyright`. Para que serve cada plugin e qual agente usa: [tabela de plugins](.claude/rules/README.md#plugins-do-claude-code).

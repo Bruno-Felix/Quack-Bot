@@ -14,7 +14,7 @@ Você (a conversa principal) é o **orquestrador**. Você não escreve código d
 ## Regras
 
 1. **Foco total no pedido.** Nada fora do plano aprovado é corrigido, refatorado ou melhorado.
-2. **Fora do escopo.** Todo agente termina o relatório com `## Fora do escopo`. Depois de cada etapa, mostre os itens novos (uma linha cada) e acrescente-os ao registro.
+2. **Fora do escopo.** Todo agente termina o relatório com `## Fora do escopo`. Depois de cada etapa, mostre só os títulos novos (uma linha cada) e copie o bloco completo para o registro, com `Etapa` e `Destino: a tratar`. A conversa sobre eles fica para a etapa 8, sem interromper o desenvolvimento.
 3. **Subagentes não têm o histórico da conversa.** Cada chamada leva tudo de que o agente precisa: pedido, plano aprovado completo, design escolhido, arquivos alterados e caminho do registro.
 4. **Aprovações (⛔)** usam `AskUserQuestion` e esperam a resposta. Sem resposta, nada avança.
 5. **Dados.** Mudança de banco, schema, nome de banco ou regra de pontuação só acontece com autorização explícita do usuário nesta conversa. O hook `guardiao_dados.py` também pede confirmação; não o contorne.
@@ -48,8 +48,9 @@ Você (a conversa principal) é o **orquestrador**. Você não escreve código d
 ## Testes
 ## Revisão
 ## Fora do escopo
-| Etapa | Arquivo | Problema | Gravidade |
-|---|---|---|---|
+<um bloco por achado, como o agente devolveu, mais as linhas:>
+- Etapa: <agente>
+- Destino: a tratar
 ```
 
 Estados: `pendente`, `em andamento`, `concluída`. Atualize a tabela ao começar e ao terminar cada etapa, porque a retomada depende dela. Aprovações do usuário também são linhas da tabela.
@@ -105,8 +106,8 @@ Se a lista estiver vazia, siga. Se não, envie-a ao dev responsável e depois re
 
 ## 6. Documentação e revisão
 
-1. `documentador`: passe o plano, os arquivos alterados e o resumo das mudanças. Na rota de docs, é ele quem implementa o plano.
-2. `revisor`: passe o pedido, o plano, o design, as sugestões de qualidade aplicadas e os arquivos alterados. Diga a ele que o registro da execução é esperado no diff.
+1. `documentador`: passe o plano, os arquivos alterados e o resumo das mudanças. Na rota de docs, é ele quem implementa o plano. Remova com `git rm` os arquivos que ele listar em "Pendências resolvidas".
+2. `revisor`: passe o pedido, o plano, o design, as sugestões de qualidade aplicadas e os arquivos alterados. Diga a ele que o registro da execução e a remoção das pendências resolvidas são esperados no diff.
 
 Se o `revisor` reprovar, devolva ao agente responsável. Se a correção mudar código, repita o `testador` e o `guardiao-dados` antes de voltar ao `revisor`. Vale o mesmo limite de voltas.
 
@@ -131,10 +132,23 @@ Closes #<nº>   <!-- só se houver issue -->
 ## Antes do deploy
 <condições do guardião, como backup, ou "Nada">
 ## Fora do escopo
+<só os títulos, com a gravidade>
 ```
 
 Se o push ou o PR falhar, mostre o erro e pare. Não force push.
 
-## Relatório final
+## 8. Resultado e pendências
 
-Mostre o link do PR, o que foi feito, o que passou nos testes, o que não foi testado, as sugestões de qualidade aplicadas, a tabela "Fora do escopo" ordenada por gravidade e o que falta: revisar e fazer o merge, as condições de deploy e os critérios de aceitação da issue que só dá para conferir depois do merge.
+Mostre o link do PR, o que foi feito, o que passou nos testes, o que não foi testado, as sugestões de qualidade aplicadas e o que falta: revisar e fazer o merge, as condições de deploy e os critérios de aceitação da issue que só dá para conferir depois do merge.
+
+Depois, cuide dos achados **desta execução**:
+
+1. Junte os repetidos. Os que já estão em `docs/pendencias/` ou numa issue aberta recebem esse destino no registro e não entram na pergunta. Se não sobrar nenhum, diga isso e encerre.
+2. **Pergunte** com `AskUserQuestion`: "Encontrei N pendências nesta implementação (x altas, y médias, z baixas). Quer conversar sobre elas agora?" Mostre antes os títulos, por gravidade.
+   - **Agora não:** documente todas.
+   - **Conversar:** pergunte sobre quais e siga as seções 2 e 3 de `.claude/skills/pendencias/SKILL.md`. Fale só das pendências desta execução. Cada uma vira task, é documentada ou é descartada. As que o usuário não quiser discutir são documentadas.
+3. **Documentar** é com o `documentador`: numa chamada só, passe os blocos completos, a origem (issue ou título, e a data) e peça os arquivos em `docs/pendencias/`.
+4. Atualize o `Destino` de cada achado no registro: `task #<nº>`, `documentada em docs/pendencias/<arquivo>` ou `descartada: <motivo>`.
+5. Faça um commit `docs:` só com o registro e as pendências. Veja o PR com `gh pr view --json state`: se estiver aberto, envie para a mesma branch; se já foi mergeado, crie `docs/pendencias-<slug>` a partir de `origin/develop` e abra outro PR.
+
+Se o usuário não responder, os achados continuam como `a tratar` no registro, que já está no PR, e a `/pendencias` os encontra.

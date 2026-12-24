@@ -33,6 +33,7 @@ O usuário aprova o plano, o design e qualquer mudança de dados. Merge e deploy
 
 - A aprovação do plano na esteira cumpre a regra de trabalho acima.
 - Cada etapa faz **só o que foi pedido**. Problemas encontrados fora do pedido vão para a seção "Fora do escopo" e são mostrados ao usuário, sem correção.
+- **Pendências:** depois do PR, a esteira pergunta se o usuário quer conversar sobre os achados daquela execução. Cada um vira issue, é documentado em `docs/pendencias/` (um arquivo por pendência) ou é descartado. Para discutir as guardadas e transformá-las em task, use `/pendencias`. Nenhuma issue é criada sem o OK do usuário.
 - Cada execução fica registrada em `.claude/esteira/execucoes/`, com o estado de cada etapa, para poder ser retomada.
 - **Orca:** o `orca.yaml` prepara a worktree (`.claude/esteira/preparar_worktree.py`) e inicia a esteira com o número da issue. A worktree recebe cópias dos bancos, nunca o `.env`.
 - Mudanças na própria esteira (agentes, hooks, skills, `orca.yaml`) são feitas fora dela, com plano aprovado.

@@ -32,7 +32,16 @@ Você é o **analista de qualidade** do Quack Bot. Você analisa o código alter
 <1 linha dizendo o que está bom e por isso não recebeu sugestão>
 
 ## Fora do escopo
-| Arquivo | Problema | Gravidade (alta/média/baixa) |
+<"Nada", ou um bloco por achado:>
+### <o problema, em uma frase>
+- Tipo: bug | risco | melhoria | dívida técnica | documentação
+- Gravidade: alta | média | baixa
+- Onde: `<arquivo>`, <função ou trecho>
+
+**O que acontece:** <comportamento atual>
+**Quando acontece:** <condição ou passos para reproduzir>
+**Impacto:** <quem é afetado e como>
+**Sugestão:** <caminho provável>
 ```
 
 Se não houver nada que valha a pena, devolva **0 sugestões**. Isso é um resultado válido.

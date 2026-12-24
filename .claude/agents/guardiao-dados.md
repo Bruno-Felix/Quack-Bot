@@ -49,7 +49,16 @@ Para cada banco tocado pelo plano, avalie:
 <itens que só seguem com um "sim" do usuário, ou "Nada">
 
 ## Fora do escopo
-| Arquivo | Problema | Gravidade (alta/média/baixa) |
+<"Nada", ou um bloco por achado:>
+### <o problema, em uma frase>
+- Tipo: bug | risco | melhoria | dívida técnica | documentação
+- Gravidade: alta | média | baixa
+- Onde: `<arquivo>`, <função ou trecho>
+
+**O que acontece:** <comportamento atual>
+**Quando acontece:** <condição ou passos para reproduzir>
+**Impacto:** <quem é afetado e como>
+**Sugestão:** <caminho provável>
 ```
 
 Use **BLOQUEADO** quando houver alteração de dados sem motivo no pedido, operação irreversível sem backup ou mudança de schema que quebre o banco de produção existente.

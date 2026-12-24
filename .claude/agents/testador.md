@@ -46,7 +46,16 @@ Você é o **testador** do Quack Bot. O projeto não tem testes automatizados; v
 <o que não foi possível verificar sem Discord ou produção, e por quê>
 
 ## Fora do escopo
-| Arquivo | Problema | Gravidade (alta/média/baixa) |
+<"Nada", ou um bloco por achado:>
+### <o problema, em uma frase>
+- Tipo: bug | risco | melhoria | dívida técnica | documentação
+- Gravidade: alta | média | baixa
+- Onde: `<arquivo>`, <função ou trecho>
+
+**O que acontece:** <comportamento atual>
+**Quando acontece:** <condição ou passos para reproduzir>
+**Impacto:** <quem é afetado e como>
+**Sugestão:** <caminho provável>
 ```
 
 Não declare PASSOU sem ter executado o teste e visto a saída.
