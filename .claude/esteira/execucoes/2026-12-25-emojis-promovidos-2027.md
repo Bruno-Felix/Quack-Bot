@@ -20,7 +20,8 @@
 | testador | concluída | PASSOU |
 | documentador | concluída | 3 trechos em `.claude/rules/` |
 | revisor | concluída | APROVADO |
-| PR | em andamento | |
+| PR | concluída | https://github.com/Bruno-Felix/Quack-Bot/pull/31 |
+| Pendências | concluída | 2 tasks criadas, 1 documentada |
 
 ## Plano aprovado
 - `src/data/times_br_2027.json`, linhas 18 a 21: preencher só o campo `emoji` com os 4 valores do pedido.
@@ -67,7 +68,7 @@ APROVADO, sem problemas. Conferir o acesso do bot aos emojis após o deploy.
 **Impacto:** Quem trocar o emoji seguindo o doc pode esquecer os títulos da tierlist.
 **Sugestão:** Acrescentar `quack_tierlist.py` à linha, junto da pendência já existente `docs/pendencias/documentacao-desatualizada.md`.
 - Etapa: planejador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/documentacao-desatualizada.md
 
 ### Clubes são ordenados pelo código do emoji, não pelo nome
 - Tipo: melhoria
@@ -79,7 +80,7 @@ APROVADO, sem problemas. Conferir o acesso do bot aos emojis após o deploy.
 **Impacto:** só visual, porque a lista pode parecer fora de ordem alfabética. Nenhum voto ou ponto é afetado.
 **Sugestão:** ordenar pelo `nome` do clube nas duas funções.
 - Etapa: guardiao-dados
-- Destino: a tratar
+- Destino: task #32
 
 ### O site não responde a `/favicon.ico`
 - Tipo: melhoria
@@ -91,4 +92,4 @@ APROVADO, sem problemas. Conferir o acesso do bot aos emojis após o deploy.
 **Impacto:** só ruído no console; as páginas funcionam.
 **Sugestão:** declarar um ícone em `base.html` ou criar a rota.
 - Etapa: testador
-- Destino: a tratar
+- Destino: task #33
