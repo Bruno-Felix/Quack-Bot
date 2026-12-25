@@ -17,7 +17,7 @@
 | dev-site (correção 1 de 2) | concluída | Texto do SVG centralizado |
 | documentador | concluída | Parágrafo "Ícone da aba" em site.md |
 | revisor | concluída | APROVADO |
-| PR | concluída | Aberto para a develop |
+| PR | concluída | PR #34, aberto para a develop |
 
 ## Plano aprovado
 Uma linha no `<head>` de `src/site/templates/base.html`, logo depois do `<title>`:
@@ -66,7 +66,7 @@ APROVADO, sem problemas.
 **Impacto:** O visitante vê uma mensagem sem menu nem link para voltar, e o navegador ainda pode pedir `/favicon.ico` nesses casos. A página de erro citada na issue (jogo, jogador, time ou temporada inexistente) não é afetada.
 **Sugestão:** Tratar o 404 de rota inexistente num middleware que use `erro.html`, mantendo JSON para `/api`, e avaliar o mesmo para o 429.
 - Etapa: planejador
-- Destino: a tratar
+- Destino: task #35
 
 ### A ordem dos líderes empatados muda entre reinícios do bot
 - Tipo: bug
@@ -78,4 +78,4 @@ APROVADO, sem problemas.
 **Impacto:** quem consome a API vê a ordem mudar. Pela leitura do código, as cores dos líderes também podem trocar se dois que lideraram sozinhos empatarem, mas isso não foi observado.
 **Sugestão:** acrescentar `user_id` como último critério da ordenação.
 - Etapa: testador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/lideranca-com-empate-muda-de-ordem.md (já existia)
