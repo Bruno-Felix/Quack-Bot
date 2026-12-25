@@ -1,5 +1,6 @@
 import asyncio
 import os
+import unicodedata
 from typing import Optional
 
 import discord
@@ -19,10 +20,21 @@ TOTAL_JOGOS_TEMPORADA = tierlist_banco.RODADAS_TEMPORADA * tierlist_banco.JOGOS_
 AVISO_SEM_POSTAGEM = "✅ Voto registrado, mas não consegui postar no canal."
 
 
+def nome_clube(clube_id, temporada=None):
+    clube = get_clube(clube_id, temporada) or {}
+    return clube.get("nome", f"Clube {clube_id}")
+
+
 def texto_clube(clube_id, temporada=None):
     clube = get_clube(clube_id, temporada) or {}
     emoji = clube.get("emoji", "")
-    return f"{emoji} {clube.get('nome', f'Clube {clube_id}')}".strip()
+    return f"{emoji} {nome_clube(clube_id, temporada)}".strip()
+
+
+def chave_nome_clube(clube_id, temporada):
+    """Chave de ordem alfabética: nome do clube sem acentos nem maiúsculas."""
+    decomposto = unicodedata.normalize("NFKD", nome_clube(clube_id, temporada))
+    return "".join(c for c in decomposto if not unicodedata.combining(c)).casefold()
 
 
 def embed_tierlist(titulo, clubes, descricao=None, temporada=None):
@@ -54,7 +66,8 @@ def sufixo_votacao(votacao):
 
 
 def listar_clubes(ids, temporada):
-    return "\n".join(sorted(texto_clube(c, temporada) for c in ids))
+    ordenados = sorted(ids, key=lambda c: chave_nome_clube(c, temporada))
+    return "\n".join(texto_clube(c, temporada) for c in ordenados)
 
 
 def embed_voto(nome, avatar_url, votacao, tiers, atualizado):
@@ -63,7 +76,7 @@ def embed_voto(nome, avatar_url, votacao, tiers, atualizado):
     prefixo = "Voto atualizado de" if atualizado else "Voto de"
     clubes = sorted(
         ({"clube_id": clube_id, "tier": tier} for clube_id, tier in tiers.items()),
-        key=lambda c: texto_clube(c["clube_id"], temporada),
+        key=lambda c: chave_nome_clube(c["clube_id"], temporada),
     )
     embed = embed_tierlist(
         f"🗳️ {prefixo} {nome} · {sufixo_votacao(votacao)}",
