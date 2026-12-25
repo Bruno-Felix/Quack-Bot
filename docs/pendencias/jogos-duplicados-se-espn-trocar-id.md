@@ -4,10 +4,10 @@
 - Origem: times de 2027, 22/12/2026
 - Onde: `src/quack_tierlist/tierlist_banco.py`, `salvar_partidas`
 
-**O que acontece:** A sincronização insere e atualiza jogos pelo ID, mas nunca remove os que sumiram da ESPN.
+**O que acontece:** A sincronização insere e atualiza jogos pelo ID, mas nunca remove os que sumiram da ESPN. Ela também não ignora os eventos marcados como adiados (`STATUS_POSTPONED`), que `get_partidas_espn` devolve como jogos normais.
 
-**Quando acontece:** Se a ESPN recriar um jogo com outro ID. Não há registro de que já tenha acontecido.
+**Quando acontece:** Quando a ESPN adia um jogo e cria outro com ID novo, mantendo o antigo como `STATUS_POSTPONED`. Aconteceu em 3 jogos de 2026: Flamengo x Mirassol, Botafogo x Vitória e Bahia x Chapecoense (383 eventos na API para 380 jogos, consulta de 25/12/2026).
 
 **Impacto:** O confronto conta duas vezes na projeção. O único aviso é o total acima de 380, no `/tierlist_sincronizar`; a sincronização automática não avisa.
 
-**Sugestão:** Identificar o jogo pelo confronto (casa e fora), que é único no campeonato. Remover linhas exige passar pelo guardião de dados.
+**Sugestão:** Ignorar os eventos `STATUS_POSTPONED` e identificar o jogo pelo confronto (casa e fora), que é único no campeonato. A issue #28 faz isso no Quack Bet, sem mudar a tierlist; dá para reaproveitar depois dela. Remover linhas exige passar pelo guardião de dados.
