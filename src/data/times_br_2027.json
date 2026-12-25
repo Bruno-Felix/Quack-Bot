@@ -15,8 +15,8 @@
   {"nome": "Vitória", "abreviacao": "VIT", "id": 3457, "emoji": "<:time_vitoria:1466495671434608727>"},
   {"nome": "Athletico-PR", "abreviacao": "CAP", "id": 3458, "emoji": "<:time_cap:1466201363074781285>"},
   {"nome": "Coritiba", "abreviacao": "CFC", "id": 3456, "emoji": "<:time_coritiba:1466201483900096543>"},
-  {"nome": "Fortaleza", "abreviacao": "FOR", "id": 6272, "emoji": ""},
-  {"nome": "Juventude", "abreviacao": "JUV", "id": 6270, "emoji": ""},
-  {"nome": "Novorizontino", "abreviacao": "NOV", "id": 18127, "emoji": ""},
-  {"nome": "Vila Nova", "abreviacao": "VIL", "id": 9973, "emoji": ""}
+  {"nome": "Fortaleza", "abreviacao": "FOR", "id": 6272, "emoji": "<:time_fortaleza:1576407990188380301>"},
+  {"nome": "Juventude", "abreviacao": "JUV", "id": 6270, "emoji": "<:time_juventude:1576407872990879794>"},
+  {"nome": "Novorizontino", "abreviacao": "NOV", "id": 18127, "emoji": "<:time_novorizontino:1576407824576151684>"},
+  {"nome": "Vila Nova", "abreviacao": "VIL", "id": 9973, "emoji": "<:time_vilanova:1576407936257757275>"}
 ]
