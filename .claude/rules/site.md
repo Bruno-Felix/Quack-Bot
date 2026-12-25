@@ -63,6 +63,8 @@ Com cache, um resultado registrado ou um palpite fechado pode demorar até `SITE
 
 ## Páginas
 
+**Ícone da aba:** `templates/base.html` declara o favicon no `<head>` como SVG embutido (`data:image/svg+xml`) com o emoji 🦆 centralizado (sem a centralização, a cauda saía cortada), sem arquivo estático nem rota. Vale para todas as páginas que estendem `base.html`, inclusive `erro.html`. O desenho depende da fonte de emoji do sistema. Respostas em texto puro (404 de rota inexistente e 429) não usam `base.html` e ficam sem o ícone.
+
 | Rota | Conteúdo |
 |---|---|
 | `/?tipo=acertos\|pontos` | Ranking + gráfico de evolução do top 10 (Chart.js 4.4.1 via cdnjs). Seletor Acertos/Pontos à direita do título do gráfico (sem gráfico, fica acima da tabela); `tipo` ausente ou inválido → `acertos`. Subtítulo com nº de jogadores e de jogos finalizados (status 3). Todas as colunas da tabela são ordenáveis com clique no cabeçalho (JavaScript no navegador, sem nova requisição): números começam do maior, Jogador por nome (A–Z), `#` pela posição; clicar de novo inverte; empate mantém a ordem oficial. A posição (👑/🥈/🥉) é sempre a do ranking oficial |
