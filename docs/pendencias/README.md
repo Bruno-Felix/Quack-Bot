@@ -3,7 +3,7 @@
 Bugs, riscos e melhorias encontrados fora do escopo de uma task e que ainda não viraram issue. Cada pendência é um arquivo desta pasta.
 
 - **Entram** no fim da `/nova-feature`, quando o usuário prefere não tratar o achado na hora.
-- **Saem** quando viram issue, são resolvidas ou são descartadas. O histórico fica no git.
+- **Saem** quando viram issue, são resolvidas ou são descartadas. O histórico fica no git. Fora da `/nova-feature`, commits que só mexem nesta pasta vão direto na `develop`, sem task nem PR.
 - **Para conversar sobre elas**, use `/pendencias`.
 
 ## Formato

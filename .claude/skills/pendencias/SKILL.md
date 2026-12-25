@@ -49,4 +49,4 @@ Se a pendência já estiver resolvida no código, mostre a evidência e proponha
 
 - Para um achado que veio de um registro, troque `Destino: a tratar` pelo destino: `task #<nº>`, `documentada em docs/pendencias/<arquivo>` ou `descartada: <motivo>`.
 - Resuma: tasks criadas (com links), documentadas, descartadas e quantas restam.
-- Se houver arquivos alterados, ofereça o commit. Quando a conversa vier da `/nova-feature`, quem faz o commit é ela.
+- Se houver arquivos alterados, ofereça o commit. Se ele só mexer em `docs/pendencias/`, vai **direto na `develop`** (commit e push), sem task, branch nem PR. Qualquer outro arquivo segue o fluxo normal. Quando a conversa vier da `/nova-feature`, quem faz o commit é ela.
