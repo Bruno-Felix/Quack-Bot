@@ -16,8 +16,8 @@
 | testador | concluída | PASSOU nos 10 itens |
 | documentador | concluída | `site.md` atualizado; nenhuma pendência resolvida |
 | revisor | concluída | APROVADO, com 1 ressalva menor de texto, corrigida |
-| PR | em andamento | |
-| Pendências | pendente | |
+| PR | concluída | https://github.com/Bruno-Felix/Quack-Bot/pull/37 |
+| Pendências | concluída | 4 documentadas, a pedido do usuário |
 
 ## Plano aprovado
 Decisões:
@@ -77,7 +77,7 @@ APROVADO. Ressalva menor em `site.md` ("Na tabela abaixo" → "Na tabela acima")
 **Impacto:** Quase nenhum: o site só tem rotas `GET`, então só ferramentas e robôs chegam a essa resposta.
 **Sugestão:** Tratar `HTTPMethodNotAllowed` no mesmo middleware, mantendo o cabeçalho `Allow`.
 - Etapa: planejador e guardiao-dados
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/site-405-em-texto-puro.md
 
 ### Erros internos (500) continuam em texto puro
 - Tipo: melhoria
@@ -89,7 +89,7 @@ APROVADO. Ressalva menor em `site.md` ("Na tabela abaixo" → "Na tabela acima")
 **Impacto:** o visitante vê uma tela sem o visual do site, e quem usa a API não recebe JSON.
 **Sugestão:** se quiser padronizar, tratar o 500 com `resposta_erro`, registrando a exceção no log.
 - Etapa: dev-site
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/site-500-em-texto-puro.md
 
 ### O ano na URL aceita dígitos não latinos
 - Tipo: melhoria
@@ -101,7 +101,7 @@ APROVADO. Ressalva menor em `site.md` ("Na tabela abaixo" → "Na tabela acima")
 **Impacto:** Praticamente nenhum. Só cria um endereço alternativo para a mesma página. Em URL inexistente, como `/٢٠٢٦/x`, o menu cai no Brasileirão 27.
 **Sugestão:** Usar `[0-9]{4}` no padrão das rotas.
 - Etapa: testador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/site-ano-aceita-digitos-nao-latinos.md
 
 ### No celular, o menu do Brasileirão 26 quebra para uma segunda linha
 - Tipo: melhoria
@@ -113,4 +113,4 @@ APROVADO. Ressalva menor em `site.md` ("Na tabela abaixo" → "Na tabela acima")
 **Impacto:** Só estético, para quem acessa pelo celular.
 **Sugestão:** Esconder o selo ou reduzir o espaçamento em telas estreitas.
 - Etapa: testador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/site-menu-2026-quebra-linha-no-celular.md
