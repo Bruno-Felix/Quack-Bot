@@ -16,7 +16,7 @@
 | testador | concluída | PASSOU (10 verificações) |
 | documentador | concluída | Ordem alfabética registrada em `.claude/rules/quack_tierlist.md` |
 | revisor | concluída | Aprovado, sem problemas |
-| PR | concluída | PR desta branch para a `develop` |
+| PR | concluída | #36, para a `develop` |
 
 ## Plano aprovado
 Só `commands/quack_tierlist.py`:
@@ -70,4 +70,4 @@ APROVADO, sem problemas.
 **Impacto:** nesse caso, quem vota veria uma ordem no menu e outra na mensagem.
 **Sugestão:** usar a mesma chave de ordenação nos dois lugares, em uma task própria, porque a #32 deixa os menus de fora.
 - Etapa: testador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/menus-e-mensagens-ordenam-clubes-diferente.md
