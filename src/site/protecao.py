@@ -75,7 +75,11 @@ def ip_do_cliente(request):
     return request.remote or "desconhecido"
 
 
-def criar_limitador(limite=LIMITE_POR_MINUTO):
+def criar_limitador(resposta_limite, limite=LIMITE_POR_MINUTO):
+    """Middleware do limite por IP.
+
+    Acima do limite, responde com `resposta_limite(request)` mais o `Retry-After`.
+    """
     acessos = {}
 
     @web.middleware
@@ -99,11 +103,9 @@ def criar_limitador(limite=LIMITE_POR_MINUTO):
 
         if contagem > limite:
             espera = max(1, int(JANELA_SEGUNDOS - (agora - inicio)))
-            return web.Response(
-                status=429,
-                text="Muitos acessos. Tente de novo em instantes.",
-                headers={"Retry-After": str(espera)},
-            )
+            resposta = resposta_limite(request)
+            resposta.headers["Retry-After"] = str(espera)
+            return resposta
 
         return await handler(request)
 

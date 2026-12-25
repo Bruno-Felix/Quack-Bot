@@ -55,7 +55,7 @@ O site roda no mesmo processo do bot, então acessos em excesso não podem trava
 | Consultas fora do loop | `rotas.dados_*` | Cada consulta roda em `asyncio.to_thread` (uma conexão por chamada), e o bot continua respondendo durante consultas lentas |
 | Cache | `protecao.Cache` | Resultado de cada página guardado por `SITE_CACHE_SECONDS`. Um lock por chave faz com que acessos simultâneos à mesma página gerem **uma** consulta. Jogo/jogador inexistente não é guardado. Até 1000 entradas (acima disso, expiradas são descartadas e, se preciso, o cache é limpo) |
 | Filtros validados | `rotas.dados_jogos`, `rotas.dados_jogador` | Status fora de 0–4 (Copa: 0–3) e clube que não existe nos jogos viram "todos"; `user_id` não numérico → 404 sem consulta. Assim, valores aleatórios não geram consultas nem entradas novas no cache |
-| Limite por IP | `protecao.criar_limitador` (middleware) | Janela fixa de 60 s com até `SITE_LIMITE_POR_MINUTO` acessos por IP. Acima disso → `429` com `Retry-After`. O IP é o **último** valor de `X-Forwarded-For` (adicionado pelo proxy), ou `request.remote` sem o cabeçalho |
+| Limite por IP | `protecao.criar_limitador` (middleware) | Janela fixa de 60 s com até `SITE_LIMITE_POR_MINUTO` acessos por IP. Acima disso → `429` com `Retry-After`: `erro.html` nas páginas e JSON em `/api/...` (ver [Páginas de erro](#páginas-de-erro)), sem consultar banco nem Discord. O limitador é o primeiro middleware, então URLs sem rota também contam no limite. A resposta é montada por `rotas.limite_excedido`, passada a `criar_limitador`. O IP é o **último** valor de `X-Forwarded-For` (adicionado pelo proxy), ou `request.remote` sem o cabeçalho |
 | Escape de HTML | `rotas.criar_app` | `autoescape` nos templates; nomes do Discord com HTML viram texto |
 | Sem arquivos do disco | — | O site não serve arquivos estáticos, então os bancos, `.env` e o código não são acessíveis pela URL |
 
@@ -63,7 +63,7 @@ Com cache, um resultado registrado ou um palpite fechado pode demorar até `SITE
 
 ## Páginas
 
-**Ícone da aba:** `templates/base.html` declara o favicon no `<head>` como SVG embutido (`data:image/svg+xml`) com o emoji 🦆 centralizado (sem a centralização, a cauda saía cortada), sem arquivo estático nem rota. Vale para todas as páginas que estendem `base.html`, inclusive `erro.html`. O desenho depende da fonte de emoji do sistema. Respostas em texto puro (404 de rota inexistente e 429) não usam `base.html` e ficam sem o ícone.
+**Ícone da aba:** `templates/base.html` declara o favicon no `<head>` como SVG embutido (`data:image/svg+xml`) com o emoji 🦆 centralizado (sem a centralização, a cauda saía cortada), sem arquivo estático nem rota. Vale para todas as páginas que estendem `base.html`, inclusive `erro.html`. O desenho depende da fonte de emoji do sistema. Respostas em texto puro (405 e 500) não usam `base.html` e ficam sem o ícone.
 
 | Rota | Conteúdo |
 |---|---|
@@ -74,7 +74,19 @@ Com cache, um resultado registrado ou um palpite fechado pode demorar até `SITE
 | `/projecao` | Tierlist do servidor (5 faixas coloridas com escudo, nome e média de cada clube) e tabela dos 20 clubes, ordenável como a do ranking (começa por Pts): posição real, tier, jogos, pontos, aproveitamento, projetado até agora, diferença, projeção final, posição projetada, simulação final e posição simulada. As posições projetada e simulada têm seta de quantas posições o time ganharia (↑) ou perderia (↓). Sem tierlist fechada, as colunas de projeção mostram `-`. Card "Como funciona" com as regras. **Brasileirão 27 sem jogos:** estado vazio. **Pré-temporada** (jogos cadastrados, sem jogo disputado): início do campeonato (`primeira_partida`, hoje 27/01), botão "Copiar comando" `/tierlist_votar`, números (jogos, tierlists fechadas), passos e tabela simples #/Time/J/Pts |
 | `/projecao/{clube_id}` | Seletor de equipe, cards (realizado com V/E/D e aproveitamento, projetado até agora com diferença, projeção final, simulação final, jogos disputados), link "ver tabela", gráfico, seção "Leituras" (um card por frase automática, no mesmo estilo dos cards do topo; ver [quack_tierlist.md](quack_tierlist.md#site)) e lista de jogos (data ou "a definir", rodada, adversário com C/F, tiers, placar, previsto e realizado como selos Vitória/Empate/Derrota; previsto com a cor do resultado (vitória verde, empate cinza, derrota vermelho); realizado em amarelo (`selo destaque`) quando bate com o previsto e cinza quando não bate; jogos futuros em cinza e com realizado `-`) |
 
-Na tabela abaixo, as rotas do Brasileirão valem sem prefixo (2027) e com `/2026`. Jogo, jogador ou time inexistente → página `erro.html` com status 404 (o link "Voltar" leva ao ranking do campeonato/temporada da página).
+Na tabela acima, as rotas do Brasileirão valem sem prefixo (2027) e com `/2026`. Jogo, jogador ou time inexistente → página `erro.html` com status 404 (o link "Voltar" leva ao ranking do campeonato/temporada da página).
+
+### Páginas de erro
+
+`rotas.pagina_erro` é o único ponto que renderiza `erro.html`. O título da aba depende do erro ("Não encontrado · Quack Bet" ou "Muitos acessos · Quack Bet").
+
+| Caso | Onde | Página | `/api/...` |
+|---|---|---|---|
+| Jogo, jogador, time ou temporada inexistente numa rota registrada | handlers (`nao_encontrado`) e decoradores de temporada | 404 com a mensagem do caso | 404 `{"erro": ...}` com a mensagem do caso |
+| URL sem rota (ex.: `/jogoss`, `/copa/projecao`, `/2026/`) | middleware `tratar_rota_inexistente` (só `web.HTTPNotFound`) | 404 "Página não encontrada." | 404 `{"erro": "Endereço não encontrado."}` |
+| Limite por IP excedido | `limite_excedido` | 429 "Muitos acessos. Tente de novo em instantes." | 429 `{"erro": ...}` com o mesmo texto |
+
+Nos dois últimos casos não há temporada validada: `resposta_erro` devolve JSON quando o primeiro trecho do caminho é `api`, e `contexto_da_url` escolhe o menu e o "Voltar" por esse trecho (`copa` → Copa; um ano de `TEMPORADAS_BRASILEIRAO` → aquela temporada; qualquer outro → temporada padrão).
 
 ### Páginas da Copa
 
@@ -101,7 +113,7 @@ O script de ordenação das tabelas fica em `templates/_ordenavel.html`, incluí
 
 ### API (JSON)
 
-`/api/ranking?tipo=` (padrão `acertos`; inclui `total_jogos` e `lideranca`), `/api/jogador/{user_id}`, `/api/jogos?status=&clube=` (devolve `jogos` e `resumo` com `total`, `com_resultado`, `em_andamento` e `arquivados`), `/api/jogo/{partida_id}`, `/api/copa/ranking` (as duas abas: `ranking`, `grafico` e `aposta_grupos`), `/api/copa/jogos?fase=&selecao=&status=`, `/api/copa/jogo/{partida_id}`, `/api/copa/jogador/{user_id}`, `/api/projecao` (tierlist e tabela, sem os jogos; inclui `primeira_partida` e `tierlists_fechadas`), `/api/projecao/{clube_id}` (clube com jogos, séries do gráfico e `leituras`, com o texto em HTML): os mesmos dados das páginas; as do Brasileirão também existem em `/api/2026/...`. Inexistente → `{"erro": ...}` com 404.
+`/api/ranking?tipo=` (padrão `acertos`; inclui `total_jogos` e `lideranca`), `/api/jogador/{user_id}`, `/api/jogos?status=&clube=` (devolve `jogos` e `resumo` com `total`, `com_resultado`, `em_andamento` e `arquivados`), `/api/jogo/{partida_id}`, `/api/copa/ranking` (as duas abas: `ranking`, `grafico` e `aposta_grupos`), `/api/copa/jogos?fase=&selecao=&status=`, `/api/copa/jogo/{partida_id}`, `/api/copa/jogador/{user_id}`, `/api/projecao` (tierlist e tabela, sem os jogos; inclui `primeira_partida` e `tierlists_fechadas`), `/api/projecao/{clube_id}` (clube com jogos, séries do gráfico e `leituras`, com o texto em HTML): os mesmos dados das páginas; as do Brasileirão também existem em `/api/2026/...`. Inexistente (inclusive URL sem rota em `/api/...`) → `{"erro": ...}` com 404; limite por IP excedido → `{"erro": ...}` com 429 (ver [Páginas de erro](#páginas-de-erro)).
 
 ### Métricas do ranking
 
@@ -150,3 +162,4 @@ Card abaixo do gráfico no ranking, seguindo o seletor Acertos/Pontos. `consulta
 10. **Canal da leitura:** usa `ESPORTES_CHANNEL_ID`, enquanto o fechamento (`processar_palpites`) usa o canal fixo `1374763664305029212`. Os dois precisam ser o mesmo canal.
 12. **Virada de temporada manual:** `TEMPORADAS_BRASILEIRAO`, `COMPETICOES` (textos de situação), `TEMPORADA_QUACK_BET` e `TEMPORADA_TIERLIST` (`bancos.py`) são trocados à mão e juntos. `COMPETICOES` ainda diz "Pré-temporada" para o 27.
 13. **Links de 2026 sem prefixo quebram:** `/jogo/{id}`, `/jogador/{id}`, `/projecao/{id}` compartilhados antes da mudança agora procuram no Brasileirão 27 (decisão: 404, sem redirecionamento). IDs do Cartola (2026) e da ESPN (2027) não coincidem em `/projecao/{clube_id}`.
+14. **Erros em texto puro:** só o 404 e o 429 usam `erro.html`/JSON. Método não permitido (405, ex.: `POST /jogos`) e erro interno (500) seguem com a resposta padrão do aiohttp, em texto puro, inclusive em `/api/...`.
