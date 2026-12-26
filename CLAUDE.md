@@ -26,12 +26,13 @@ Ao criar uma issue pela linha de comando, siga a mesma estrutura.
 
 Features e correções passam pela esteira **`/nova-feature <nº da issue ou pedido>`** (skill em `.claude/skills/nova-feature/`). A conversa principal orquestra os subagentes de `.claude/agents/`, escolhe só os que a task precisa e termina abrindo um PR para a `develop`:
 
-- **Só docs:** `planejador` → ⛔ plano → `documentador` → `revisor` → PR
-- **Bot e/ou site:** `planejador` → `guardiao-dados` → ⛔ plano → `designer-site` e ⛔ design (só se a aparência do site mudar) → `dev-bot` e/ou `dev-site` → `guardiao-dados` (diff), `analista-qualidade` e `testador` em paralelo → `documentador` → `revisor` → PR
+- **Só docs:** `planejador` → ⛔ entrevista → ⛔ plano → `documentador` → `revisor` → PR
+- **Bot e/ou site:** `planejador` → ⛔ entrevista → `guardiao-dados` → ⛔ plano → `designer-site` e ⛔ design (só se a aparência do site mudar) → `dev-bot` e/ou `dev-site` → `guardiao-dados` (diff), `analista-qualidade` e `testador` em paralelo → `documentador` → `revisor` → PR
 
 O usuário aprova o plano, o design e qualquer mudança de dados. Merge e deploy são sempre dele.
 
 - A aprovação do plano na esteira cumpre a regra de trabalho acima.
+- **Entrevista:** antes de escrever o plano, o `planejador` levanta as decisões em aberto e a conversa principal pergunta ao usuário, em rodadas (skill `grill-me`, que também pode ser usada sozinha com `/grill-me`). Responder não aprova o plano.
 - Cada etapa faz **só o que foi pedido**. Problemas encontrados fora do pedido vão para a seção "Fora do escopo" e são mostrados ao usuário, sem correção.
 - **Pendências:** depois do PR, a esteira pergunta se o usuário quer conversar sobre os achados daquela execução. Cada um vira issue, é documentado em `docs/pendencias/` (um arquivo por pendência) ou é descartado. Para discutir as guardadas e transformá-las em task, use `/pendencias`. Nenhuma issue é criada sem o OK do usuário.
 - Cada execução fica registrada em `.claude/esteira/execucoes/`, com o estado de cada etapa, para poder ser retomada.

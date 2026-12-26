@@ -30,7 +30,8 @@ O orquestrador escolhe os agentes de que a task precisa e para nas aprovações 
 
 | Etapa | Agente | Quando entra | O que faz |
 |---|---|---|---|
-| Planejamento | `planejador` | Sempre | Monta o plano e indica as áreas afetadas (bot, site, docs). |
+| Planejamento | `planejador` | Sempre | Levanta as perguntas da entrevista, monta o plano e indica as áreas afetadas (bot, site, docs). |
+| ⛔ Entrevista | | Sempre | Você responde às perguntas do `planejador`, em rodadas, antes de o plano ser escrito. |
 | Dados | `guardiao-dados` | Bot ou site | Avalia o impacto do plano nos bancos SQLite. |
 | ⛔ Plano | | Sempre | Você aprova o plano e, à parte, qualquer mudança de dados. |
 | Design | `designer-site` | A aparência do site muda | Publica 3 opções de design como artefatos do Claude. |

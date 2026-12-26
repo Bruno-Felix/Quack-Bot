@@ -53,9 +53,9 @@ static/    → imagens, gifs, templates e JSONs da Copa
 Recebe o número de uma issue ou um pedido em texto e termina num PR para a `develop`. É coordenada pela skill `.claude/skills/nova-feature/SKILL.md`: a conversa principal é o orquestrador e escolhe a rota pelas áreas que o `planejador` indica. Os agentes ficam em `.claude/agents/`.
 
 ```
-só docs:        planejador → ⛔ plano → documentador → revisor → PR
+só docs:        planejador → ⛔ entrevista → ⛔ plano → documentador → revisor → PR
 
-bot e/ou site:  planejador → guardiao-dados (plano) → ⛔ plano e dados
+bot e/ou site:  planejador → ⛔ entrevista → guardiao-dados (plano) → ⛔ plano e dados
                 → designer-site → ⛔ design (só se a aparência do site mudar)
                 → dev-bot → dev-site
                 → [ guardiao-dados (diff) | analista-qualidade | testador ] em paralelo
@@ -63,6 +63,7 @@ bot e/ou site:  planejador → guardiao-dados (plano) → ⛔ plano e dados
                 → documentador → revisor → PR
 ```
 
+- **Entrevista:** o `planejador` investiga o código e devolve uma rodada de até 4 perguntas, com recomendação, e a lista do que assumiu. O orquestrador pergunta ao usuário e devolve as respostas ao mesmo `planejador`, até não haver decisão em aberto. Sem perguntas, o usuário confirma o que foi assumido. As respostas ficam no registro. As regras estão na skill `.claude/skills/grill-me/SKILL.md`, adaptada da Grill Me de Matt Pocock (MIT), que também funciona sozinha com `/grill-me`.
 - **Aprovações:** plano, design e mudanças de dados. Merge e deploy são sempre do usuário.
 - **Orca:** o `orca.yaml` roda `.claude/esteira/preparar_worktree.py` em cada worktree nova, espera ele terminar e inicia `/nova-feature <nº da issue>`. O script copia os bancos de `data/` (originais em somente leitura) e o `.claude/settings.local.json`. Ele não sobrescreve o que já existe e nunca copia o `.env`. Também não instala dependências, porque as worktrees usam o mesmo Python do projeto principal.
 - **Mudanças na própria esteira** (agentes, hooks, skills, `orca.yaml`) são feitas fora dela, com plano aprovado.
@@ -84,7 +85,7 @@ A **lista oficial** fica em `.claude/settings.json`: `enabledPlugins` diz quais 
 | `playwright` | Anthropic (MCP da Microsoft) | testador | Abrir as telas do site e tirar capturas em desktop e celular | Testa o site só por requisição HTTP |
 | `pyright-lsp` | Anthropic | analista-qualidade, dev-bot, dev-site | Checagem de tipos e nomes. Exige o `pyright` instalado (`npm install -g pyright`) | Análise só por leitura do código |
 | `pr-review-toolkit` | Anthropic | analista-qualidade (`code-simplifier`), revisor (`code-reviewer`, `silent-failure-hunter`) | Segunda opinião em qualidade e bugs | Seguem os próprios checklists |
-| `superpowers` | obra/superpowers, pelo diretório da Anthropic | planejador (`writing-plans`, `brainstorming`), dev-bot (`systematic-debugging`), testador (`verification-before-completion`) | Método de planejamento, depuração e verificação | Seguem os próprios roteiros |
+| `superpowers` | obra/superpowers, pelo diretório da Anthropic | planejador (`writing-plans`), dev-bot (`systematic-debugging`), testador (`verification-before-completion`) | Método de planejamento, depuração e verificação | Seguem os próprios roteiros |
 | `context7` | Upstash (`context7-marketplace`) | planejador, dev-bot, dev-site | Documentação atual de discord.py, aiohttp e Jinja2 | Usam o código existente como referência |
 | `hookify` | Anthropic | nenhum agente (uso manual) | Criar regras de hook a partir de conversas, complementando o guardião de dados | — |
 

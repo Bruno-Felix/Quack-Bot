@@ -40,6 +40,7 @@ Você (a conversa principal) é o **orquestrador**. Você não escreve código d
 | Etapa | Estado | Resultado |
 |---|---|---|
 
+## Decisões da entrevista
 ## Plano aprovado
 ## Impacto nos dados
 ## Design escolhido
@@ -57,7 +58,18 @@ Estados: `pendente`, `em andamento`, `concluída`. Atualize a tabela ao começar
 
 ## 2. Plano e rota
 
-Chame o `planejador` com o pedido e o caminho do registro. Se ele devolver perguntas, leve-as ao usuário e chame-o de novo com as respostas. Com as **Áreas afetadas** do plano, escolha a rota:
+Chame o `planejador` com o pedido e o caminho do registro. Ele investiga o código e devolve uma rodada de perguntas antes de escrever o plano.
+
+**⛔ Entrevista.** Siga a seção "Como perguntar" da skill `grill-me`:
+
+1. Mostre o entendimento e a lista **Assumido** e faça as perguntas da rodada. Se não houver nenhuma, peça a confirmação do que foi assumido. A primeira rodada nunca é pulada.
+2. Grave as respostas em "Decisões da entrevista", no registro, antes de continuar.
+3. Envie as respostas ao **mesmo** `planejador` com `SendMessage`. Se ele não estiver mais disponível (retomada em outra sessão), chame um novo com o pedido e as decisões gravadas.
+4. Repita enquanto ele devolver rodadas. A entrevista acaba quando ele devolver o plano.
+
+Se o `planejador` devolver o plano sem ter feito nenhuma rodada, não siga: peça a rodada. A exceção é quando as decisões já estão no registro. As respostas não aprovam o plano nem autorizam mudança de dados.
+
+Com as **Áreas afetadas** do plano, escolha a rota:
 
 | Áreas | Rota |
 |---|---|
@@ -70,7 +82,7 @@ Chame o `planejador` com o pedido e o caminho do registro. Se ele devolver pergu
 
 Quando a rota tiver o `guardiao-dados`, passe a ele o pedido e o plano. Ele devolve o veredito (`LIBERADO`, `LIBERADO COM CONDIÇÕES` ou `BLOQUEADO`), o impacto e as condições.
 
-**⛔ Plano e dados.** Antes de perguntar, envie na conversa principal, como mensagem, o **plano completo** do `planejador`, sem resumir nem cortar: o usuário não vê o relatório do subagente. Na mesma mensagem, inclua a rota (agentes que entram e os que ficam de fora), o veredito e as condições. Só depois abra a pergunta. A prévia de uma opção não substitui essa mensagem. Opções: aprovar, ajustar (volta ao `planejador`) ou cancelar. Se o guardião listar algo em "Precisa de autorização explícita do usuário", faça uma pergunta separada para isso: aprovar o plano não autoriza a mudança de dados. Registre as respostas, crie na tabela as linhas da rota e siga.
+**⛔ Plano e dados.** Antes de perguntar, envie na conversa principal, como mensagem, o **plano completo** do `planejador`, sem resumir nem cortar: o usuário não vê o relatório do subagente. Na mesma mensagem, inclua a rota (agentes que entram e os que ficam de fora), o veredito e as condições. Só depois abra a pergunta. A prévia de uma opção não substitui essa mensagem. Opções: aprovar, ajustar (volta ao `planejador`, com as decisões já tomadas) ou cancelar. Se o guardião listar algo em "Precisa de autorização explícita do usuário", faça uma pergunta separada para isso: aprovar o plano não autoriza a mudança de dados. Registre as respostas, crie na tabela as linhas da rota e siga.
 
 ## 3. Design (só com "Precisa de site: sim")
 
