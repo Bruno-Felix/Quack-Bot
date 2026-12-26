@@ -111,6 +111,9 @@ Caminhos dos bancos. Constantes de nome: `COMPETICAO_BRASILEIRAO` (`"br"`), `COM
 
 A **virada do Quack Bet** é trocar `TEMPORADA_QUACK_BET` (hoje já em 2027): o bot cria o banco do ano novo vazio no próximo start e os anteriores ficam intactos no disco. A virada da tierlist é `TEMPORADA_TIERLIST` (ver [quack_tierlist.md](quack_tierlist.md)). O site imprime `[temporadas] AVISO` ao iniciar se as temporadas não combinarem (ver [site.md](site.md)); o roteiro de deploy da virada de 2027 está em [docs/planejamento_brasileirao_2027.md](../../docs/planejamento_brasileirao_2027.md). Trocar qualquer `TEMPORADA_*` muda o arquivo que o bot abre, por isso o hook do guardião de dados pede confirmação.
 
+### `src/utils/datas.py`
+`formatar_data(valor, horario_confirmado=True)` formata `YYYY-MM-DD HH:MM:SS` como `dd/mm/aaaa HH:MM`, ou `dd/mm/aaaa · horário a definir`. Valor fora do formato volta como veio, e vazio vira `-`. Usada pelo `/proximos_jogos` e pelo filtro `data` do site.
+
 ### `src/utils/triples_colors.py`
 `get_sort_triples_color()` devolve uma cor aleatória (int hex) para embeds. Carrega `src/data/triples_colors.json` (caminho **relativo ao diretório de trabalho**); se falhar, usa uma lista fixa de 24 cores.
 

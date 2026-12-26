@@ -12,6 +12,7 @@ from src.quack_bet import quack_banco
 from src.site import consultas, consultas_copa, consultas_projecao
 from src.site.protecao import Cache, criar_limitador
 from src.utils import bancos
+from src.utils.datas import formatar_data
 
 TEMPLATES_PATH = Path(__file__).parent / "templates"
 TOP_EVOLUCAO = 10
@@ -56,13 +57,6 @@ def avisar_temporadas_divergentes():
     for ano in sorted({*temporadas.values(), *TEMPORADAS_BRASILEIRAO}):
         if ("brasileirao", ano) not in COMPETICOES:
             print(f"[temporadas] AVISO: falta o Brasileirão {ano} em COMPETICOES (src/site/rotas.py).")
-
-
-def formatar_data(valor):
-    try:
-        return datetime.strptime(valor, "%Y-%m-%d %H:%M:%S").strftime("%d/%m/%Y %H:%M")
-    except (TypeError, ValueError):
-        return valor or "-"
 
 
 def formatar_dia(valor):

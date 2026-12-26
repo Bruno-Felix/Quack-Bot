@@ -75,7 +75,7 @@ Fluxo:
 3. **Fechar palpites** — jogos cuja `partida_data` já passou têm as reações lidas; cada reação vira uma linha em `palpites` e o jogo vai para status 2.
 4. **Registrar resultado** — `/registrar_resultado partida_id resultado(1|E|2)` muda para status 3 e pontua.
 
-Os passos 1 a 3 são uma rotina única (`rotina_quack_bet`, sob `asyncio.Lock`): a cada `:00` com postagem e a cada `:30` sem. `/catalogar_jogos` sincroniza sob a mesma trava. Os horários confirmados ficam só em memória: após reiniciar, nada é postado até uma sincronização dar certo. Jogo postado e adiado sem nova data fecha na data antiga.
+Os passos 1 a 3 são uma rotina única (`rotina_quack_bet`, sob `asyncio.Lock`): a cada `:00` com postagem e a cada `:30` sem. `/catalogar_jogos` sincroniza sob a mesma trava. Os horários confirmados ficam só em memória: após reiniciar, nada é postado até uma sincronização dar certo. Sem confirmação, o jogo com status 0 da temporada ativa aparece como "horário a definir" em `/proximos_jogos`, `/jogo/{id}` e `/api/jogo/{id}` (`quack_banco.horario_confirmado`; chame a função, sem importar `confrontos_confirmados`). Jogo postado e adiado sem nova data fecha na data antiga.
 
 Status do jogo: `0=Cadastrado, 1=Postado, 2=Palpites encerrados, 3=Finalizado, 4=Arquivado`.
 

@@ -148,6 +148,18 @@ def _confronto(clube_casa, clube_visitante):
     return str(clube_casa), str(clube_visitante)
 
 
+def horario_confirmado(temporada, status, clube_casa, clube_visitante):
+    """Se o horário do jogo pode ser mostrado como certo.
+
+    Só é falso para jogo apenas cadastrado (status 0) da temporada ativa cujo confronto
+    não veio confirmado na última sincronização. Só consulta a memória.
+    """
+    if temporada != TEMPORADA_QUACK_BET or status != STATUS_CADASTRADO:
+        return True
+
+    return _confronto(clube_casa, clube_visitante) in confrontos_confirmados
+
+
 def _buscar_jogos_da_temporada():
     """Jogos da ESPN que podem ser gravados no banco da temporada ativa.
 
@@ -628,7 +640,7 @@ def get_proximos_jogos(limite=15):
     agora = datetime.now().isoformat(sep=" ", timespec="seconds")
 
     cursor.execute("""
-        SELECT partida_id, partida_data, clube_casa, clube_visitante
+        SELECT partida_id, partida_data, clube_casa, clube_visitante, status
         FROM jogos
         WHERE partida_data >= ?
         ORDER BY partida_data ASC
@@ -644,6 +656,7 @@ def get_proximos_jogos(limite=15):
             "partida_data": row[1],
             "clube_casa_id": row[2],
             "clube_visitante_id": row[3],
+            "horario_confirmado": horario_confirmado(TEMPORADA_QUACK_BET, row[4], row[2], row[3]),
         }
         for row in rows
     ]
