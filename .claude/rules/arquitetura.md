@@ -32,7 +32,7 @@ O `__init__` de vários Cogs executa trabalho na carga:
 |---|---|
 | `QuackBet` | `setup_quack_bet_database()` — cria tabelas em `quack_bet_2027_br.db` (`bancos.CAMINHO_QUACK_BET`) |
 | `QuackTierlist` | `setup_tierlist_database()` — cria tabelas só no banco da `TEMPORADA_TIERLIST` (`quack_bet_2027_br_tierlist.db`) |
-| `QuackBetCopa` | cria tabelas em `quack_bet_2026_copa.db`, popula `selecoes` e `jogos` a partir de JSON |
+| `QuackBetCopa` | cria as tabelas que faltarem em `quack_bet_2026_copa.db`, sem inserir registros |
 | `Guess` | cria tabela em `game_guess.db`; sorteia o idol do dia e **zera as tentativas de todos** |
 | `AniversarioAlerta` / `AniversarioBobeira` | cria tabela em `aniversario_bobo.db`; inicia `tasks.loop` diário |
 | `SocialLinks` | inicia loop de limpeza dos vínculos em memória |
@@ -48,7 +48,6 @@ Os Cogs são obtidos uma única vez com `bot.get_cog("<NomeDaClasse>")` no iníc
 | diariamente `03:00`, `15:00`, `21:00` | `select_idol_guess_for_today()` — novo idol do dia + reset de tentativas | [guess.md](guess.md) |
 | a cada hora, `:00` | `QuackBetApostas.rotina_quack_bet()` — sincroniza com a ESPN, edita mensagens, fecha e posta | [quack_bet_aposta.md](quack_bet_aposta.md) |
 | a cada hora, `:30` | `QuackBetApostas.rotina_quack_bet(postar=False)` — o mesmo, sem postar | [quack_bet_aposta.md](quack_bet_aposta.md) |
-| a cada hora, `:00` e `:30` | `QuackBetCopa.fechar_palpites_copa()` | [quack_bet_copa.md](quack_bet_copa.md) |
 | a cada hora, `:15` | `QuackTierlist.sincronizar_partidas()` | [quack_tierlist.md](quack_tierlist.md) |
 
 Outras rotinas periódicas fora do `schedule.py`:
@@ -87,7 +86,7 @@ Os bancos do Quack Bet ficam todos em `data/quack_bet/`, um arquivo por ano e co
 6. Fazer o upload do código **sem** `data/`, `*.db` e `backup_bancos/` (não há `.squarecloudignore`, então um zip com `data/` sobrescreveria os bancos), deploy e ligar.
 7. Conferir que o log não tem `[bancos] AVISO` (se tiver, parar antes de `:00`/`:30`), que `quack_bet_2027_br_tierlist.db` foi criado e testar `/tierlist temporada:2026`, `/2026`, `/2026/projecao`, `/copa`, `/projecao`.
 
-Se o deploy for feito antes da migração, os Cogs criam bancos vazios com os nomes novos (a Copa se repopula pelo JSON).
+Se o deploy for feito antes da migração, os Cogs criam bancos vazios com os nomes novos (o da Copa fica com as tabelas vazias, e só o backup recupera os dados).
 
 Padrão de acesso em todas as features:
 
@@ -131,7 +130,7 @@ O mesmo módulo tem `clubes_da_temporada(temporada)` (todos os clubes do JSON, u
 | Variável | Uso | Obrigatória |
 |---|---|---|
 | `DISCORD_TOKEN` | Token do bot | Sim |
-| `ESPORTES_CHANNEL_ID` | Canal de postagem/fechamento do Quack Bet e da Copa | Sim (Quack Bet) |
+| `ESPORTES_CHANNEL_ID` | Canal de postagem/fechamento do Quack Bet | Sim (Quack Bet) |
 | `QUACK_BOT_BIRTHDAY_CHANNEL_ID` | Canal do aviso diário de aniversários | Para o alerta |
 | `QUACK_BOT_CHANNEL_ID` | Canal de `Music.hoje_diario` (rotina não agendada) | Não |
 | `SITE_PORT` | Porta do site do Quack Bet (padrão 80, exigida pela Square Cloud). Ver [site.md](site.md) | Não |
@@ -168,4 +167,4 @@ Sem uso no código atual: `pyshorteners`, `pandas`, `notion_client`, `google-api
 - **Chamadas HTTP síncronas** (`requests`) dentro de funções `async` (calendário, imagens) bloqueiam o event loop enquanto respondem. A consulta à ESPN do Quack Bet e da tierlist roda em `asyncio.to_thread`.
 - **`on_ready` pode disparar de novo** em reconexões. Nesse caso `load_extension` lança `ExtensionAlreadyLoaded`, cai no `except` e o scheduler não é recriado (comportamento seguro, mas silencioso).
 - **Se um Cog falhar ao carregar**, `get_cog` devolve `None` e o job correspondente quebra com `AttributeError` toda vez que roda.
-- **Comandos de admin sem checagem de permissão**: qualquer membro pode catalogar jogos, registrar resultados e postar rodadas.
+- **Comandos de admin sem checagem de permissão**: qualquer membro pode catalogar jogos e registrar resultados.

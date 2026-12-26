@@ -2,9 +2,9 @@
 - Tipo: risco
 - Gravidade: média
 - Origem: bancos em `data/`, 22/12/2026
-- Onde: `src/quack_bet/quack_banco.py`, `get_db_connection`; `src/quack_bet_copa/quack_copa_banco.py`, `popular_selecoes_copa` e `popular_jogos_copa`
+- Onde: `src/quack_bet/quack_banco.py`, `get_db_connection`; `src/quack_bet_copa/quack_copa_banco.py`, `get_db_copa_connection`
 
-**O que acontece:** O SQLite cria um arquivo vazio quando ele não existe. A Copa ainda é repopulada pelo JSON, com IDs que podem não bater com os de produção. O aviso da inicialização só reconhece bancos com nome ou local antigo.
+**O que acontece:** O SQLite cria um arquivo vazio quando ele não existe. Na Copa, o bot cria as tabelas e elas ficam vazias: só um backup recupera os dados. O aviso da inicialização só reconhece bancos com nome ou local antigo.
 
 **Quando acontece:** Após um deploy sem os bancos ou com um arquivo no lugar errado.
 

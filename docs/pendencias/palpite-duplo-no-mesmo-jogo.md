@@ -10,4 +10,4 @@
 
 **Impacto:** A pessoa pontua se qualquer uma das opções acertar. Ela também conta duas vezes no total de palpites, o que pode mudar a faixa de pontos de todos.
 
-**Sugestão:** Definir a regra (por exemplo, anular os palpites de quem marcou mais de uma opção e avisar) e aplicá-la no fechamento. Trocar as reações por botões também resolve (`palpites-visiveis-antes-do-fechamento.md`). A Copa usa reações do mesmo jeito.
+**Sugestão:** Definir a regra (por exemplo, anular os palpites de quem marcou mais de uma opção e avisar) e aplicá-la no fechamento. Trocar as reações por botões também resolve (`palpites-visiveis-antes-do-fechamento.md`).

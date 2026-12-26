@@ -2,7 +2,7 @@
 - Tipo: risco
 - Gravidade: média
 - Origem: jogos arquivados, 11/12/2026
-- Onde: `commands/quack_bet_aposta.py`, `commands/quack_tierlist.py` e `commands/quack_bet_copa.py`
+- Onde: `commands/quack_bet_aposta.py` e `commands/quack_tierlist.py`
 
 **O que acontece:** Só o `/arquivar_jogo` confere o cargo `quack mod`. Registrar resultado, catalogar e abrir ou fechar a tierlist não conferem nada no código.
 
