@@ -28,7 +28,7 @@ TEMPORADA_ANTERIOR = TEMPORADAS_BRASILEIRAO[1]
 # Texto do menu de competições (header). Fixo: atualizar à mão quando a situação mudar.
 COMPETICOES = {
     ("brasileirao", 2027): {
-        "nome": "Brasileirão 27", "situacao": "Pré-temporada · temporada atual", "atual": True, "encerrado": False,
+        "nome": "Brasileirão 27", "situacao": "Temporada atual", "atual": True, "encerrado": False,
     },
     ("brasileirao", 2026): {
         "nome": "Brasileirão 26", "situacao": "Encerrado", "atual": False, "encerrado": True,
@@ -40,6 +40,22 @@ COMPETICOES = {
 
 # Seção do Brasileirão de cada página (páginas de detalhe contam como a lista delas).
 SECOES_BRASILEIRAO = {"ranking": "", "jogos": "/jogos", "projecao": "/projecao"}
+
+
+def avisar_temporadas_divergentes():
+    """Avisa no log temporadas que ficaram para trás na virada. Só imprime."""
+    temporadas = {
+        "TEMPORADA_QUACK_BET": bancos.TEMPORADA_QUACK_BET,
+        "TEMPORADA_TIERLIST": bancos.TEMPORADA_TIERLIST,
+        "TEMPORADA_PADRAO": TEMPORADA_PADRAO,
+    }
+    if len(set(temporadas.values())) > 1:
+        valores = ", ".join(f"{nome}={ano}" for nome, ano in temporadas.items())
+        print(f"[temporadas] AVISO: as temporadas ativas não combinam ({valores}).")
+
+    for ano in sorted({*temporadas.values(), *TEMPORADAS_BRASILEIRAO}):
+        if ("brasileirao", ano) not in COMPETICOES:
+            print(f"[temporadas] AVISO: falta o Brasileirão {ano} em COMPETICOES (src/site/rotas.py).")
 
 
 def formatar_data(valor):

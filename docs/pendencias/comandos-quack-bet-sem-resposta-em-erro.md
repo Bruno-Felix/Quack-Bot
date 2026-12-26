@@ -4,9 +4,9 @@
 - Origem: jogos arquivados, 11/12/2026
 - Onde: `commands/quack_bet_aposta.py`, comandos com `defer()`
 
-**O que acontece:** `/registrar_resultado` e `/arquivar_jogo` só tratam `ValueError`; `/catalogar_jogos` e os de listagem não tratam nenhum erro.
+**O que acontece:** `/registrar_resultado` e `/arquivar_jogo` só tratam `ValueError`, e os de listagem não tratam nenhum erro. O `/catalogar_jogos` já responde com `❌` quando a sincronização falha.
 
-**Quando acontece:** Com a API fora do ar ou o banco travado, por exemplo.
+**Quando acontece:** Com o banco travado, por exemplo.
 
 **Impacto:** Quem usou o comando não recebe explicação, e o erro fica só no log.
 

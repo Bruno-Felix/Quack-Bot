@@ -25,9 +25,9 @@ COMPETICAO_BRASILEIRAO = "br"
 COMPETICAO_COPA = "copa"
 SUFIXO_TIERLIST = "tierlist"
 
-# Virada de temporada: trocar TEMPORADA_QUACK_BET para 2027 (o bot cria o banco
-# quack_bet_2027_br.db vazio no próximo start e o de 2026 fica intacto no disco).
-TEMPORADA_QUACK_BET = 2026
+# Temporada ativa do Quack Bet: o bot abre quack_bet_{ano}_br.db (criado vazio no
+# start, se não existir); os bancos dos anos anteriores ficam intactos no disco.
+TEMPORADA_QUACK_BET = 2027
 # Única temporada da tierlist com escrita (votação e sincronização); as outras ficam só leitura.
 TEMPORADA_TIERLIST = 2027
 TEMPORADA_COPA = 2026

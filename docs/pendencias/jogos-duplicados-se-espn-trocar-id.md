@@ -10,4 +10,4 @@
 
 **Impacto:** O confronto conta duas vezes na projeção. O único aviso é o total acima de 380, no `/tierlist_sincronizar`; a sincronização automática não avisa.
 
-**Sugestão:** Ignorar os eventos `STATUS_POSTPONED` e identificar o jogo pelo confronto (casa e fora), que é único no campeonato. A issue #28 faz isso no Quack Bet, sem mudar a tierlist; dá para reaproveitar depois dela. Remover linhas exige passar pelo guardião de dados.
+**Sugestão:** Ignorar os eventos `STATUS_POSTPONED` e identificar o jogo pelo confronto (casa e fora), que é único no campeonato. O Quack Bet já faz isso (`get_lista_jogos` em `src/quack_bet/endpoints_get_jogos.py` e `catalogar_novos_jogos`, issue #28), sem mudar a tierlist; dá para reaproveitar. Remover linhas exige passar pelo guardião de dados.

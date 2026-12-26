@@ -2,7 +2,7 @@ import os
 from aiohttp import web
 from discord.ext import commands
 
-from src.site.rotas import criar_app
+from src.site.rotas import avisar_temporadas_divergentes, criar_app
 
 
 class Site(commands.Cog):
@@ -13,6 +13,7 @@ class Site(commands.Cog):
         super().__init__()
 
     async def cog_load(self):
+        avisar_temporadas_divergentes()
         porta = int(os.getenv('SITE_PORT') or '80')
 
         # Limite maior que o padrão (8190 bytes) para não recusar pedidos

@@ -3,7 +3,9 @@ paths:
     - 'commands/quack_bet.py'
     - 'src/quack_bet/quack_banco.py'
     - 'src/utils/bancos.py'
+    - 'src/utils/clubes_br.py'
     - 'src/data/times_br.json'
+    - 'src/data/times_br_2027.json'
     - 'src/utils/triples_colors.py'
     - 'src/data/triples_colors.json'
 ---
@@ -11,7 +13,7 @@ paths:
 # Quack Bet (Brasileirão) — Consulta
 
 **Arquivo:** `commands/quack_bet.py` — Cog `QuackBet`
-**Lógica/dados:** `src/quack_bet/quack_banco.py` · banco `data/quack_bet/quack_bet_2026_br.db` (`bancos.CAMINHO_QUACK_BET`)
+**Lógica/dados:** `src/quack_bet/quack_banco.py` · banco `data/quack_bet/quack_bet_2027_br.db` (`bancos.CAMINHO_QUACK_BET`)
 
 Este Cog expõe os comandos de **consulta** do Quack Bet. A operação (catalogar, postar, fechar, pontuar) está em [quack_bet_aposta.md](quack_bet_aposta.md), que também descreve o fluxo completo e o schema.
 
@@ -40,7 +42,7 @@ Mostra os próximos jogos cadastrados.
    ```
    `:agora` = `datetime.now().isoformat(sep=" ", timespec="seconds")` → `YYYY-MM-DD HH:MM:SS`. A comparação é **lexicográfica** sobre texto, o que funciona porque o formato é ordenável.
 2. Não filtra por status: aparecem jogos em qualquer status, desde que a data seja futura. Isso inclui jogos arquivados (status 4) com data futura.
-3. Para cada jogo, resolve casa e visitante com `get_clubes_br_por_id` (`src/data/times_br.json`).
+3. Para cada jogo, a temporada é o ano de `partida_data` (`temporada_do_jogo`), e o título vem de `clubes_br.titulo_confronto` (cadastro daquela temporada; clube ausente vira `Clube {id}` e emoji vazio é omitido).
 4. Monta um embed `Quack Bet • Próximos Jogos <:brasileirao:…>` com cor aleatória; um campo por jogo:
    - nome: `{emoji} {Casa} x {Visitante} {emoji}`
    - valor: `partida_data` como está no banco.
@@ -88,4 +90,5 @@ Ranking geral dos usuários.
 - `get_proximos_jogos` usa `datetime.now()` **sem fuso**. Em servidor UTC, jogos que já começaram (até 3 h antes) ainda aparecem como "próximos".
 - `/ranking_quack_bet` faz um `fetch_user` por usuário, sem `try/except`: um usuário apagado derruba o comando, e rankings grandes ficam lentos.
 - A descrição do embed tem limite de 4096 caracteres; com muitos usuários o envio falha. Blocos vazios (menos de 4 ou 11 usuários) aparecem como blocos de código vazios.
+- `/proximos_jogos` mostra o horário do banco mesmo quando a ESPN ainda não o confirmou (horários provisórios), sem indicar isso.
 - A anotação de tipo de `proximos_jogos` está como `discord.Integration` (deveria ser `Interaction`); não afeta a execução.

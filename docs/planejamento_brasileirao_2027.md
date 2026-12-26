@@ -69,6 +69,15 @@ Top 5 de 2026 em cada regra:
 
 Ressalva: a simulação usa os palpites como foram feitos. Com a regra nova, as pessoas devem mudar de estratégia.
 
+## Catalogação pela ESPN (issue #28)
+
+A API do Cartola está encerrada, então os jogos de 2027 vêm da ESPN, a temporada inteira de uma vez. Decisões (25/12/2026):
+- o jogo é identificado pelo confronto (mandante x visitante), e eventos adiados são ignorados;
+- `partida_id` e `partida_data` são atualizados automaticamente só nos jogos com status 0 ou 1;
+- só é postado jogo com horário confirmado, até 5 dias antes;
+- os horários confirmados ficam em memória: após reiniciar com a ESPN fora do ar, nada é postado até ela voltar;
+- jogo postado e adiado sem nova data fecha na data antiga.
+
 ## Pendências antes do início de 2027
 
 ### 1. Virada de temporada (obrigatório)
@@ -77,12 +86,28 @@ Ressalva: a simulação usa os palpites como foram feitos. Com a regra nova, as 
 
 O banco não separa temporadas por dentro (`usuarios.pontos` e `acertos` são acumulados, e `jogos` não tem coluna de temporada), então **a troca precisa ser feita antes de catalogar o primeiro jogo de 2027**. Senão os pontos de 2027 somam em cima dos de 2026.
 
-Passo a passo:
-1. Depois do último resultado de 2026, trocar `TEMPORADA_QUACK_BET` (em `src/utils/bancos.py`) para `2027` e fazer o deploy. Decidido fazer isso depois, junto com a catalogação de 2027 pela ESPN.
-2. No start, o bot cria `data/quack_bet/quack_bet_2027_br.db` vazio; `quack_bet_2026_br.db` fica intacto no servidor.
-3. A regra de 2027 (250/200/150/100) já vale pela data dos jogos; nada a mudar em `FAIXAS_POR_TEMPORADA`.
+**Código pronto (issue #28):** `TEMPORADA_QUACK_BET = 2027`, falta o deploy. No start, o bot cria `data/quack_bet/quack_bet_2027_br.db` vazio, com todos em 0 ponto; `quack_bet_2026_br.db` fica intacto no servidor e é lido pelo site em `/2026`. A regra de 2027 (250/200/150/100) já vale pela data dos jogos; nada a mudar em `FAIXAS_POR_TEMPORADA`.
 
-Consequência: o site passa a mostrar só 2027. Para consultar 2026 no site, seria preciso um seletor de temporada que leia o banco arquivado (ideia em avaliação abaixo).
+#### Roteiro de deploy da virada
+
+**Antes de parar o bot:**
+1. Conferir em produção que `/listar_jogos` com status 0, 1 e 2 vem vazio nos três. Depois da virada, o bot não registra mais resultados de 2026.
+2. Conferir que os totais de 2026 em produção batem com os da cópia local: 369 jogos com status 3, 11 com status 4, 383.450 pontos e 3.498 acertos.
+3. Rodar `/tierlist_sincronizar` para confirmar que a ESPN aceita a Square Cloud.
+
+**Deploy:**
+1. Parar o bot e **só então** fazer backup de todos os `.db`, sem `-journal`, `-wal` ou `-shm` pendentes. Guardar o hash e os totais do banco de 2026.
+2. Confirmar que `quack_bet_2027_br.db` ainda não existe em produção.
+3. Enviar o código **sem** `data/`, `*.db` nem `backup_bancos/` (não há `.squarecloudignore`).
+4. Ligar o bot.
+
+**Depois de ligar:**
+1. O log não pode ter `[bancos] AVISO`, `[temporadas] AVISO`, `[sincronizacao] AVISO` nem `[rotina_quack_bet] ERRO`.
+2. Rodar `/catalogar_jogos` duas vezes: 380 novos e depois 0. Como o bot também sincroniza sozinho às :00 e :30, o comando pode responder 0 já na primeira vez; o que vale é o total de 380 jogos em `/jogos`.
+3. Conferir `/`, `/jogos` e o ranking em `/2026`.
+4. Nos primeiros dias, acompanhar as linhas `[sincronizacao] jogo id=...` e fazer backup periódico de `quack_bet_2027_br.db`.
+
+**Caminho de volta:** restaurar o código anterior **inteiro**, nunca só a constante `TEMPORADA_QUACK_BET`. Não apagar `quack_bet_2027_br.db`.
 
 ### 2. Jogos pendentes de 2026
 

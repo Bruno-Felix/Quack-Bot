@@ -28,7 +28,8 @@ def _converter_data(data_utc):
     return data.astimezone(FUSO_BRASIL).strftime("%Y-%m-%d %H:%M:%S")
 
 
-def _montar_partida(evento):
+def montar_partida(evento):
+    """Evento do scoreboard no formato de partida (usado pela tierlist e pelo Quack Bet)."""
     competicao = evento["competitions"][0]
     times = {c["homeAway"]: c for c in competicao["competitors"]}
     casa, visitante = times["home"], times["away"]
@@ -62,6 +63,18 @@ def _buscar_scoreboard(temporada):
     raise RuntimeError("a ESPN recusou a conexão (403) a partir deste servidor, nos dois endereços da API.")
 
 
+def buscar_eventos_espn(temporada):
+    """Eventos crus da temporada. Levanta ValueError se a ESPN não devolver nenhum.
+
+    Chamada bloqueante: use em asyncio.to_thread.
+    """
+    eventos = _buscar_scoreboard(temporada).get("events", [])
+    if not eventos:
+        raise ValueError(f"A ESPN não devolveu jogos para {temporada}.")
+
+    return eventos
+
+
 def get_partidas_espn(temporada):
     """Calendário e placares da temporada pela API da ESPN.
 
@@ -69,8 +82,4 @@ def get_partidas_espn(temporada):
     A ESPN não informa a rodada, então ela fica None. O placar só vale com o jogo
     encerrado. Chamada bloqueante: use em asyncio.to_thread.
     """
-    eventos = _buscar_scoreboard(temporada).get("events", [])
-    if not eventos:
-        raise ValueError(f"A ESPN não devolveu jogos para {temporada}.")
-
-    return temporada, [_montar_partida(evento) for evento in eventos]
+    return temporada, [montar_partida(evento) for evento in buscar_eventos_espn(temporada)]
