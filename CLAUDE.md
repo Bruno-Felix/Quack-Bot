@@ -68,10 +68,12 @@ python main.py
 Arquivos: `commands/quack_bet.py`, `commands/quack_bet_aposta.py`, `src/quack_bet/quack_banco.py`, `src/quack_bet/endpoints_get_jogos.py`.
 
 Fluxo:
-1. **Catalogar** — jogos vêm da API do Cartola (`https://api.cartola.globo.com/partidas`) e são inseridos na tabela `jogos` (status 0).
-2. **Postar** — cada jogo vira um embed no canal de esportes com as reações `1️⃣` (casa), `🇪` (empate), `2️⃣` (visitante). O `message_id` é salvo no jogo.
-3. **Fechar palpites** — a cada :00 e :30, jogos cuja `partida_data` já passou têm as reações lidas; cada reação vira uma linha em `palpites` e o jogo vai para status 2.
+1. **Sincronizar** — a temporada inteira vem da API da ESPN (`src/quack_bet/endpoints_get_jogos.py`). Jogos novos entram na tabela `jogos` (status 0); `partida_data` e `partida_id` são atualizados só nos status 0 e 1. O jogo é identificado pelo **confronto** (mandante x visitante), e eventos adiados são ignorados.
+2. **Postar** — jogos com horário **confirmado** pela ESPN, até 5 dias antes, viram um embed no canal de esportes com as reações `1️⃣` (casa), `🇪` (empate), `2️⃣` (visitante). O `message_id` é salvo no jogo.
+3. **Fechar palpites** — jogos cuja `partida_data` já passou têm as reações lidas; cada reação vira uma linha em `palpites` e o jogo vai para status 2.
 4. **Registrar resultado** — `/registrar_resultado partida_id resultado(1|E|2)` muda para status 3 e pontua.
+
+Os passos 1 a 3 são uma rotina única (`rotina_quack_bet`, sob `asyncio.Lock`): a cada `:00` com postagem e a cada `:30` sem. `/catalogar_jogos` sincroniza sob a mesma trava. Os horários confirmados ficam só em memória: após reiniciar, nada é postado até uma sincronização dar certo. Jogo postado e adiado sem nova data fecha na data antiga.
 
 Status do jogo: `0=Cadastrado, 1=Postado, 2=Palpites encerrados, 3=Finalizado, 4=Arquivado`.
 
@@ -93,7 +95,7 @@ O limite entra na faixa mais rara, e se ninguém acertou ninguém pontua. Decis�
 SQLite em `data/` na raiz do projeto (ignorado pelo git via `*.db`). Todos os caminhos ficam em `src/utils/bancos.py`, usado pelo bot e pelo site; as pastas são criadas na inicialização (`main.py`).
 
 Os bancos do Quack Bet ficam em `data/quack_bet/`, um por ano e competição, no padrão `quack_bet_{ano}_{competicao}[_{sufixo}].db`:
-- `quack_bet_2026_br.db` — tabelas `usuarios`, `jogos`, `palpites` (Brasileirão; o ano ativo é `bancos.TEMPORADA_QUACK_BET`). `quack_bet_2027_br.db` só nasce na virada, quando `TEMPORADA_QUACK_BET` passar a 2027.
+- `quack_bet_2027_br.db` — tabelas `usuarios`, `jogos`, `palpites` (Brasileirão ativo, `bancos.TEMPORADA_QUACK_BET`; criado vazio pelo bot no start). `quack_bet_2026_br.db` é a temporada anterior, lida só pelo site.
 - `quack_bet_2026_br_tierlist.db` (**congelado**, só leitura) e `quack_bet_2027_br_tierlist.db` (ativo, `bancos.TEMPORADA_TIERLIST`) — tierlist, um banco por ano.
 - `quack_bet_2026_copa.db` — Copa do Mundo.
 - Fora de `data/quack_bet/`: `data/guess/game_guess.db` e `data/aniversario/aniversario_bobo.db`.
@@ -107,8 +109,8 @@ Padrão de acesso: `conn, cursor = get_db_connection()` → SQL cru com parâmet
 
 - Horários usam `ZoneInfo("America/Sao_Paulo")`; `partida_data` é string `YYYY-MM-DD HH:MM:SS` comparada lexicograficamente.
 - O bot assume um único servidor (`bot.guilds[0]`).
-- Clubes do Quack Bet: use `get_clubes_br_por_id` (lê `src/data/times_br.json`). Tierlist e projeção usam `get_clube(id, temporada)` de `src/utils/clubes_br.py` (2026 = IDs do Cartola, 2027 = IDs da ESPN). `src/quack_bet/times.py` é uma lista antiga.
-- **Tierlist/projeção (2027):** jogos sincronizados pela ESPN (`src/quack_tierlist/endpoints_espn.py`); a temporada ativa é `bancos.TEMPORADA_TIERLIST`, e a de 2026 está congelada (banco só leitura). O site mostra Brasileirão 27 (sem prefixo) e 26 (`/2026`) pelo seletor do header. Na virada de temporada, trocar à mão e juntos `TEMPORADA_TIERLIST` e `TEMPORADA_QUACK_BET` (em `src/utils/bancos.py`), `TEMPORADAS_BRASILEIRAO` e `COMPETICOES` (site), e fechar antes qualquer votação da tierlist aberta. Detalhes em `.claude/rules/quack_tierlist.md` e `site.md`.
+- Clubes (Quack Bet, tierlist, projeção e site): use `src/utils/clubes_br.py` sempre com a temporada do jogo, `get_clube(id, temporada)`, `nome_clube` ou `titulo_confronto` (2026 = IDs do Cartola, 2027 = IDs da ESPN). `src/quack_bet/times.py` é uma lista antiga.
+- **Tierlist/projeção (2027):** jogos sincronizados pela ESPN (`src/quack_tierlist/endpoints_espn.py`); a temporada ativa é `bancos.TEMPORADA_TIERLIST`, e a de 2026 está congelada (banco só leitura). O site mostra Brasileirão 27 (sem prefixo) e 26 (`/2026`) pelo seletor do header. Na virada de temporada, trocar à mão e juntos `TEMPORADA_TIERLIST` e `TEMPORADA_QUACK_BET` (em `src/utils/bancos.py`), `TEMPORADAS_BRASILEIRAO` e `COMPETICOES` (site), e fechar antes qualquer votação da tierlist aberta. Se não combinarem, o site imprime `[temporadas] AVISO` ao iniciar. Roteiro em `docs/planejamento_brasileirao_2027.md`. Detalhes em `.claude/rules/quack_tierlist.md` e `site.md`.
 - Há IDs de canais/emojis fixos no código (ex.: canal em `processar_palpites`, emoji `<:brasileirao:...>`).
 - Embeds usam `get_sort_triples_color()` para a cor.
 - Comandos de admin (catalogar, registrar resultado, listar) não têm checagem de permissão no código. A exceção é `/arquivar_jogo`, restrito ao cargo `quack mod`.

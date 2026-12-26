@@ -30,7 +30,7 @@ O `__init__` de vários Cogs executa trabalho na carga:
 
 | Cog | Efeito no `__init__` |
 |---|---|
-| `QuackBet` | `setup_quack_bet_database()` — cria tabelas em `quack_bet_2026_br.db` (`bancos.CAMINHO_QUACK_BET`) |
+| `QuackBet` | `setup_quack_bet_database()` — cria tabelas em `quack_bet_2027_br.db` (`bancos.CAMINHO_QUACK_BET`) |
 | `QuackTierlist` | `setup_tierlist_database()` — cria tabelas só no banco da `TEMPORADA_TIERLIST` (`quack_bet_2027_br_tierlist.db`) |
 | `QuackBetCopa` | cria tabelas em `quack_bet_2026_copa.db`, popula `selecoes` e `jogos` a partir de JSON |
 | `Guess` | cria tabela em `game_guess.db`; sorteia o idol do dia e **zera as tentativas de todos** |
@@ -47,9 +47,9 @@ Os Cogs são obtidos uma única vez com `bot.get_cog("<NomeDaClasse>")` no iníc
 |---|---|---|
 | a cada hora, `:00` | `Cartola.call_rodada_cartola()` — alerta de fechamento do mercado | [cartola.md](cartola.md) |
 | diariamente `03:00`, `15:00`, `21:00` | `select_idol_guess_for_today()` — novo idol do dia + reset de tentativas | [guess.md](guess.md) |
-| a cada hora, `:00` e `:30` | `QuackBetApostas.fechar_palpites()` | [quack_bet_aposta.md](quack_bet_aposta.md) |
+| a cada hora, `:00` | `QuackBetApostas.rotina_quack_bet()` — sincroniza com a ESPN, edita mensagens, fecha e posta | [quack_bet_aposta.md](quack_bet_aposta.md) |
+| a cada hora, `:30` | `QuackBetApostas.rotina_quack_bet(postar=False)` — o mesmo, sem postar | [quack_bet_aposta.md](quack_bet_aposta.md) |
 | a cada hora, `:00` e `:30` | `QuackBetCopa.fechar_palpites_copa()` | [quack_bet_copa.md](quack_bet_copa.md) |
-| a cada hora, `:00` | `QuackBetApostas.postar_jogos()` | [quack_bet_aposta.md](quack_bet_aposta.md) |
 | a cada hora, `:15` | `QuackTierlist.sincronizar_partidas()` | [quack_tierlist.md](quack_tierlist.md) |
 
 Outras rotinas periódicas fora do `schedule.py`:
@@ -67,8 +67,8 @@ Os bancos do Quack Bet ficam todos em `data/quack_bet/`, um arquivo por ano e co
 
 | Arquivo | Tabelas | Feature |
 |---|---|---|
-| `data/quack_bet/quack_bet_2026_br.db` | `usuarios`, `jogos`, `palpites` | Quack Bet Brasileirão 2026 (ativo; `bancos.TEMPORADA_QUACK_BET`) |
-| `data/quack_bet/quack_bet_2027_br.db` | `usuarios`, `jogos`, `palpites` | Brasileirão 2027: só passa a existir na virada (o bot o cria vazio) |
+| `data/quack_bet/quack_bet_2026_br.db` | `usuarios`, `jogos`, `palpites` | Quack Bet Brasileirão 2026 (temporada anterior; só o site lê) |
+| `data/quack_bet/quack_bet_2027_br.db` | `usuarios`, `jogos`, `palpites` | Brasileirão 2027 (ativo; `bancos.TEMPORADA_QUACK_BET`; criado vazio pelo bot no start) |
 | `data/quack_bet/quack_bet_2026_br_tierlist.db` | `partidas`, `votacoes`, `votos`, `tierlists` | Tierlist 2026, **congelada** (só leitura; [quack_tierlist.md](quack_tierlist.md)) |
 | `data/quack_bet/quack_bet_2027_br_tierlist.db` | `partidas`, `votacoes`, `votos`, `tierlists` | Tierlist 2027 (ativa; `bancos.TEMPORADA_TIERLIST`; criado pelo bot) |
 | `data/quack_bet/quack_bet_2026_copa.db` | `usuarios`, `selecoes`, `jogos`, `palpites`, `apostas_copa` | Quack Bet Copa (`bancos.TEMPORADA_COPA`) |
@@ -107,9 +107,9 @@ conn.close()
 ## Utilitários compartilhados
 
 ### `src/utils/bancos.py`
-Caminhos dos bancos. Constantes de nome: `COMPETICAO_BRASILEIRAO` (`"br"`), `COMPETICAO_COPA` (`"copa"`), `SUFIXO_TIERLIST` (`"tierlist"`). Temporadas ativas: `TEMPORADA_QUACK_BET` (2026), `TEMPORADA_TIERLIST` (2027) e `TEMPORADA_COPA` (2026). Funções: `nome_banco(ano, competicao, sufixo=None)`, `caminho_banco(...)`, `caminho_brasileirao(ano)`, `caminho_tierlist(ano)`, `caminho_copa(ano)`. Atalhos: `CAMINHO_QUACK_BET`, `CAMINHO_COPA`, `CAMINHO_ANIVERSARIO`, `CAMINHO_GUESS` (mais `RAIZ_PROJETO`, `PASTA_DADOS`, `PASTA_QUACK_BET`). Conexão somente leitura: `uri_somente_leitura(caminho)` (URI `?mode=ro`) e `conectar_somente_leitura(caminho)` (nunca cria nem altera o arquivo; levanta `sqlite3.OperationalError` se ele não existe), usadas pelo site e pela tierlist de anos antigos. Também `preparar_pastas()` e `avisar_bancos_fora_de_data()`. Não importa nada de `src/` (evita import circular).
+Caminhos dos bancos. Constantes de nome: `COMPETICAO_BRASILEIRAO` (`"br"`), `COMPETICAO_COPA` (`"copa"`), `SUFIXO_TIERLIST` (`"tierlist"`). Temporadas ativas: `TEMPORADA_QUACK_BET` (2027), `TEMPORADA_TIERLIST` (2027) e `TEMPORADA_COPA` (2026). Funções: `nome_banco(ano, competicao, sufixo=None)`, `caminho_banco(...)`, `caminho_brasileirao(ano)`, `caminho_tierlist(ano)`, `caminho_copa(ano)`. Atalhos: `CAMINHO_QUACK_BET`, `CAMINHO_COPA`, `CAMINHO_ANIVERSARIO`, `CAMINHO_GUESS` (mais `RAIZ_PROJETO`, `PASTA_DADOS`, `PASTA_QUACK_BET`). Conexão somente leitura: `uri_somente_leitura(caminho)` (URI `?mode=ro`) e `conectar_somente_leitura(caminho)` (nunca cria nem altera o arquivo; levanta `sqlite3.OperationalError` se ele não existe), usadas pelo site e pela tierlist de anos antigos. Também `preparar_pastas()` e `avisar_bancos_fora_de_data()`. Não importa nada de `src/` (evita import circular).
 
-A **virada do Quack Bet** é trocar `TEMPORADA_QUACK_BET` para 2027: o bot cria `quack_bet_2027_br.db` vazio no próximo start e o de 2026 fica intacto no disco. A virada da tierlist é `TEMPORADA_TIERLIST` (ver [quack_tierlist.md](quack_tierlist.md)). Trocar qualquer `TEMPORADA_*` muda o arquivo que o bot abre, por isso o hook do guardião de dados pede confirmação.
+A **virada do Quack Bet** é trocar `TEMPORADA_QUACK_BET` (hoje já em 2027): o bot cria o banco do ano novo vazio no próximo start e os anteriores ficam intactos no disco. A virada da tierlist é `TEMPORADA_TIERLIST` (ver [quack_tierlist.md](quack_tierlist.md)). O site imprime `[temporadas] AVISO` ao iniciar se as temporadas não combinarem (ver [site.md](site.md)); o roteiro de deploy da virada de 2027 está em [docs/planejamento_brasileirao_2027.md](../../docs/planejamento_brasileirao_2027.md). Trocar qualquer `TEMPORADA_*` muda o arquivo que o bot abre, por isso o hook do guardião de dados pede confirmação.
 
 ### `src/utils/triples_colors.py`
 `get_sort_triples_color()` devolve uma cor aleatória (int hex) para embeds. Carrega `src/data/triples_colors.json` (caminho **relativo ao diretório de trabalho**); se falhar, usa uma lista fixa de 24 cores.
@@ -122,11 +122,10 @@ A **virada do Quack Bet** é trocar `TEMPORADA_QUACK_BET` para 2027: o bot cria 
 ### `src/mentions.py`
 `get_users_by_reaction(bot, channel_id, message_id, emoji)` — devolve menções (`<@id>`) dos usuários não-bot que reagiram com um emoji. Importado em `cartola.py` e `message.py`, **não é chamado**.
 
-### `src/quack_bet/quack_banco.get_clubes_br_por_id`
-Busca clube em `src/data/times_br.json` (campos `nome`, `abreviacao`, `id`, `emoji`). Comparação por `str(id)`. `src/quack_bet/times.py` é uma lista antiga (formato da API do Cartola) e não é usada.
-
 ### `src/utils/clubes_br.get_clube(clube_id, temporada)`
-Clube por temporada: 2026 lê `times_br.json` (IDs do Cartola), 2027 lê `times_br_2027.json` (IDs da ESPN). Usado pela tierlist/projeção e pelo site da projeção; o Quack Bet segue em `get_clubes_br_por_id`. Detalhes em [quack_tierlist.md](quack_tierlist.md#clubes-por-temporada).
+Clube por temporada (campos `nome`, `abreviacao`, `id`, `emoji`; comparação por `str(id)`): 2026 lê `times_br.json` (IDs do Cartola), 2027 lê `times_br_2027.json` (IDs da ESPN). Usado pelo Quack Bet, pela tierlist/projeção e pelo site. Detalhes em [quack_tierlist.md](quack_tierlist.md#clubes-por-temporada). `src/quack_bet/times.py` é uma lista antiga (formato da API do Cartola) e não é usada.
+
+`nome_clube(id, temporada)` devolve o nome ou `Clube {id}`. `titulo_confronto(casa_id, visitante_id, temporada)` monta `{emoji} Casa x Visitante {emoji}`, omitindo o emoji que não existir.
 
 O mesmo módulo tem `clubes_da_temporada(temporada)` (todos os clubes do JSON, usado na lista de clubes da votação), `arquivo_times(temporada)` (JSON da temporada) e `clubes_sem_cadastro(ids, temporada)` (IDs ausentes do cadastro, ordenados), usados pelo `/tierlist_sincronizar`.
 
@@ -153,7 +152,7 @@ As variáveis `SOCIAL_LINK_*` não estão no `.env.example`.
 
 | ID | Onde | O quê |
 |---|---|---|
-| `1374763664305029212` | `quack_banco.processar_palpites` | Canal onde as mensagens de palpite do Brasileirão são lidas |
+| `1374763664305029212` | `quack_banco.processar_palpites` (leitura das reações) | Canal onde as mensagens de palpite do Brasileirão são lidas |
 | `<:brasileirao:1417954810803523795>` | `quack_bet.py`, `quack_bet_aposta.py` | Emoji nos títulos |
 | `<:copa:1512217994414260235>` | `quack_bet_copa.py` | Emoji do `/jogos_copa` |
 | Emojis de clubes | `src/data/times_br.json` (2026) e `times_br_2027.json` (2027) | `emoji` de cada clube |
@@ -170,7 +169,7 @@ Sem uso no código atual: `pyshorteners`, `pandas`, `notion_client`, `google-api
 ## Pontos de atenção gerais
 
 - **Fuso do `schedule`**: a lib usa o horário local da máquina. Se o servidor da Square Cloud estiver em UTC, `03:00/15:00/21:00` não são horários de Brasília.
-- **Chamadas HTTP síncronas** (`requests`) dentro de funções `async` (Cartola, Quack Bet, calendário, imagens) bloqueiam o event loop enquanto respondem.
+- **Chamadas HTTP síncronas** (`requests`) dentro de funções `async` (Cartola, calendário, imagens) bloqueiam o event loop enquanto respondem. A consulta à ESPN do Quack Bet e da tierlist roda em `asyncio.to_thread`.
 - **`on_ready` pode disparar de novo** em reconexões. Nesse caso `load_extension` lança `ExtensionAlreadyLoaded`, cai no `except` e o scheduler não é recriado (comportamento seguro, mas silencioso).
 - **Se um Cog falhar ao carregar**, `get_cog` devolve `None` e o job correspondente quebra com `AttributeError` toda vez que roda.
 - **Comandos de admin sem checagem de permissão**: qualquer membro pode catalogar jogos, registrar resultados, postar rodadas e ajustar pontos.

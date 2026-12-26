@@ -77,11 +77,11 @@ Sem tierlist fechada, as medidas de projeção ficam `None`; realizado e simula�
 
 `clubes_da_temporada(temporada)` devolve todos os clubes do JSON da temporada. É a fonte da lista de clubes da votação (`tierlist_banco.get_clubes_temporada`, ordenada por nome, usada por `/tierlist_votar` e pelo consenso em `fechar_votacao`): **não lê a tabela `partidas`**, então votar não depende da sincronização com a ESPN. Em 2026 os 20 IDs do JSON são os mesmos dos jogos do banco congelado.
 
-Ano sem entrada usa o mais recente anterior; sem ano (`None`), usa 2026. O JSON é lido uma vez e guardado em `lru_cache`; não há `try/except`, então arquivo ausente ou JSON inválido gera erro. O 2027 usa nomes e siglas de 2026, e os 20 clubes têm `emoji` cadastrado. Um clube com `emoji` vazio (`""`) fica sem escudo no site (o macro `escudo` desenha um escudo vazado tracejado) e sem emoji no Discord. O Quack Bet continua em `get_clubes_br_por_id` (IDs do Cartola).
+`nome_clube(id, temporada)` devolve o nome ou `Clube {id}`, e `titulo_confronto(casa, visitante, temporada)` monta o título dos embeds do Quack Bet. Ano sem entrada usa o mais recente anterior; sem ano (`None`), usa 2026. O JSON é lido uma vez e guardado em `lru_cache`; não há `try/except`, então arquivo ausente ou JSON inválido gera erro. O 2027 usa nomes e siglas de 2026, e os 20 clubes têm `emoji` cadastrado. Um clube com `emoji` vazio (`""`) fica sem escudo no site (o macro `escudo` desenha um escudo vazado tracejado) e sem emoji no Discord. O Quack Bet e o site usam o mesmo cadastro, pela temporada de cada jogo.
 
 ## Jogos (sincronização com a ESPN)
 
-`endpoints_espn.get_partidas_espn(temporada)` faz **uma** requisição a `/apis/site/v2/sports/soccer/bra.1/scoreboard` (`CAMINHO_SCOREBOARD`; `dates=<ano>`, `limit=500`) com cabeçalhos de navegador (`CABECALHOS`: User-Agent Chrome, Accept, Accept-Language), porque a CDN da ESPN pode responder 403 a servidores. O host é `site.api.espn.com`; `_buscar_scoreboard` tenta `site.web.api.espn.com` (mesmo JSON, `HOSTS_ESPN`) só quando o primeiro responde 403. Outros erros HTTP sobem por `raise_for_status`; 403 nos dois hosts levanta `RuntimeError` ("a ESPN recusou a conexão (403) a partir deste servidor, nos dois endereços da API"). Resposta sem jogos levanta `ValueError`. Cada evento vira uma partida:
+`endpoints_espn.get_partidas_espn(temporada)` faz **uma** requisição a `/apis/site/v2/sports/soccer/bra.1/scoreboard` (`CAMINHO_SCOREBOARD`; `dates=<ano>`, `limit=500`) com cabeçalhos de navegador (`CABECALHOS`: User-Agent Chrome, Accept, Accept-Language), porque a CDN da ESPN pode responder 403 a servidores. O host é `site.api.espn.com`; `_buscar_scoreboard` tenta `site.web.api.espn.com` (mesmo JSON, `HOSTS_ESPN`) só quando o primeiro responde 403. Outros erros HTTP sobem por `raise_for_status`; 403 nos dois hosts levanta `RuntimeError` ("a ESPN recusou a conexão (403) a partir deste servidor, nos dois endereços da API"). Resposta sem jogos levanta `ValueError`. A busca fica em `buscar_eventos_espn(temporada)` e a conversão em `montar_partida(evento)`, ambas também usadas pelo Quack Bet ([quack_bet_aposta.md](quack_bet_aposta.md#origem-dos-dados--api-da-espn)), que ignora os adiados; `get_partidas_espn` não os ignora. Cada evento vira uma partida:
 
 - `partida_id` e IDs dos clubes são os da ESPN (inteiros);
 - `partida_data`: data UTC convertida para `America/Sao_Paulo`;
@@ -97,7 +97,7 @@ Ano sem entrada usa o mais recente anterior; sem ano (`None`), usa 2026. O JSON 
 
 `sincronizar()` devolve `(temporada, baixados, total no banco, ids de clubes sem cadastro)`.
 
-Os jogos não vêm da tabela `jogos` do Quack Bet, que só tem a rodada atual e depende do `/registrar_resultado`.
+Os jogos não vêm da tabela `jogos` do Quack Bet: os placares da projeção vêm da ESPN, e o resultado do Quack Bet depende do `/registrar_resultado`.
 
 **Rodada atual** (`get_rodada_atual`): com `rodada` nos jogos (2026), é a seguinte à última disputada. Sem rodada (ESPN), estima `disputados // JOGOS_POR_RODADA + 1`, limitada a `RODADAS_TEMPORADA` (constantes 10 e 38 em `tierlist_banco.py`).
 
@@ -156,4 +156,4 @@ Sem jogos disputados, não há leituras e o card não aparece.
 6. **A tierlist oficial de 2026 é a votação de teste:** a votação 1 de `quack_bet_2026_br_tierlist.db` tem `user_id = 'teste'`, a tierlist 3-5-5-5-2 montada com a tabela final de 2026 e `fechada_em` ajustado para `2026-01-01` (decisão: 2026 fica fixada assim). Esse é o arquivo do banco local, que sobe para produção na migração; o `quack_tierlist.db` antigo da produção (só partidas, sem votação) vira `quack_tierlist.db.bak`.
 7. **Backup e migração antes do deploy:** a versão com um banco por ano exige o roteiro de migração manual de [arquitetura.md](arquitetura.md#bancos-de-dados). O bot só cria o banco da temporada ativa (`quack_bet_2027_br_tierlist.db`); sem o arquivo de 2026 no lugar, `/tierlist temporada:2026` e `/2026/projecao` dizem que não há tierlist, e o bot não o recria.
 8. **Voto público depende de permissão no canal:** sem "Enviar mensagens" ou "Inserir links" onde `/tierlist_votar` foi usado, o voto é gravado mas a postagem falha; só vai ao log e ao aviso privado. Não há canal alternativo, e cada revoto posta de novo (o canal pode acumular embeds da mesma pessoa).
-9. **Quack Bet 2027 (catalogação)** ainda depende da API do Cartola, que está encerrada; isso não mudou. A tierlist/projeção de 2027 já funciona pela ESPN, sem o banco `quack_bet_2027_br.db`.
+9. **Duas sincronizações com a ESPN:** o Quack Bet cataloga pela ESPN em banco próprio (`quack_bet_2027_br.db`), identificando o jogo pelo confronto e ignorando adiados. A tierlist continua por `partida_id` e sem ignorar adiados, então os dois podem divergir.

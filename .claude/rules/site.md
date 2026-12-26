@@ -5,6 +5,9 @@ paths:
     - 'src/quack_bet/quack_banco.py'
     - 'src/quack_tierlist/projecao.py'
     - 'src/utils/bancos.py'
+    - 'src/utils/clubes_br.py'
+    - 'src/data/times_br.json'
+    - 'src/data/times_br_2027.json'
     - 'src/quack_bet_copa/quack_copa_banco.py'
     - 'static/quack_bet/classificacao_grupos_copa.json'
     - 'squarecloud.config'
@@ -18,14 +21,14 @@ paths:
 
 Site de visualização dos dados do Quack Bet (Brasileirão 2027 e 2026, e Copa do Mundo 2026), servido **dentro do processo do bot** com `aiohttp.web`. Não tem login: o link é aberto, mas não é divulgado.
 
-**Seletor de competição:** menu `<details>` no canto direito do header, agrupado em Brasileirão (Brasileirão 27, Brasileirão 26) e Copa do Mundo (Copa do Mundo 26), com a situação de cada item (textos fixos no dicionário `COMPETICOES` de `rotas.py`: 27 "Pré-temporada · temporada atual", 26 "Encerrado", Copa "Encerrada"). `montar_menu_competicoes(campeonato, temporada, pagina)` monta os links: entre as temporadas do Brasileirão **mantém a seção** (Ranking, Jogos ou Projeção; página de detalhe volta para a lista); de e para a Copa vai ao Ranking. O menu muda com o campeonato: Brasileirão tem Ranking · Jogos · Projeção; Copa tem Ranking · Jogos. As páginas passam `campeonato`, `temporada` e `prefixo` ao template; as da Copa passam `campeonato = "copa"` e `prefixo = "/copa"`.
+**Seletor de competição:** menu `<details>` no canto direito do header, agrupado em Brasileirão (Brasileirão 27, Brasileirão 26) e Copa do Mundo (Copa do Mundo 26), com a situação de cada item (textos fixos no dicionário `COMPETICOES` de `rotas.py`: 27 "Temporada atual", 26 "Encerrado", Copa "Encerrada"). `montar_menu_competicoes(campeonato, temporada, pagina)` monta os links: entre as temporadas do Brasileirão **mantém a seção** (Ranking, Jogos ou Projeção; página de detalhe volta para a lista); de e para a Copa vai ao Ranking. O menu muda com o campeonato: Brasileirão tem Ranking · Jogos · Projeção; Copa tem Ranking · Jogos. As páginas passam `campeonato`, `temporada` e `prefixo` ao template; as da Copa passam `campeonato = "copa"` e `prefixo = "/copa"`.
 
 **Temporadas do Brasileirão:** `TEMPORADAS_BRASILEIRAO = (2027, 2026)`; a primeira é `TEMPORADA_PADRAO` (URLs **sem prefixo**) e a segunda é `TEMPORADA_ANTERIOR`. O Brasileirão 26 usa o prefixo `/2026` nas páginas e `/api/2026` na API (mesmas rotas, registradas duas vezes). Ano fora da lista → 404 (página `erro.html` ou JSON `{"erro": "Temporada não encontrada."}`) antes de qualquer consulta, pelos decoradores `pagina_brasileirao` / `api_brasileirao`. **Links antigos sem prefixo** (ex.: `/jogo/123` de 2026) passam a procurar no 27 e dão 404 se não existirem lá; não há redirecionamento.
 
 ## Inicialização
 
 1. `main.py` carrega `commands/site.py` como qualquer outro Cog.
-2. `Site.cog_load` monta o app (`rotas.criar_app(bot)`) e sobe um `web.TCPSite` em `0.0.0.0:SITE_PORT`. O limite de tamanho de cabeçalho é 32 KB (`max_field_size`/`max_line_size`), acima do padrão de 8190 bytes, porque navegadores com muitos cookies em `localhost` eram recusados com "Got more than 8190 bytes when reading".
+2. `Site.cog_load` chama primeiro `rotas.avisar_temporadas_divergentes()`, que só imprime `[temporadas] AVISO` se `TEMPORADA_QUACK_BET`, `TEMPORADA_TIERLIST` e `TEMPORADA_PADRAO` forem diferentes, ou se faltar em `COMPETICOES` uma delas ou um ano de `TEMPORADAS_BRASILEIRAO`. Depois monta o app (`rotas.criar_app(bot)`) e sobe um `web.TCPSite` em `0.0.0.0:SITE_PORT`. O limite de tamanho de cabeçalho é 32 KB (`max_field_size`/`max_line_size`), acima do padrão de 8190 bytes, porque navegadores com muitos cookies em `localhost` eram recusados com "Got more than 8190 bytes when reading".
 3. Se a porta estiver ocupada ou sem permissão (`OSError`), o erro é impresso e **o bot continua sem o site**.
 4. `cog_unload` encerra o servidor.
 
@@ -38,7 +41,7 @@ Na Square Cloud, o app precisa de `SUBDOMAIN` no `squarecloud.config` e de escut
 - Nenhum schema novo: tudo é derivado de `usuarios`, `jogos` e `palpites`.
 - A projeção (`/projecao`) lê o banco da tierlist **da temporada** (`bancos.caminho_tierlist(temporada)`, `data/quack_bet/quack_bet_{ano}_br_tierlist.db`) em modo somente leitura em `consultas_projecao.get_projecao(temporada)`, filtrando `partidas` pela temporada. O 2026 é o banco congelado e o 2027 o ativo do bot. Banco ausente ou sem jogos da temporada → página com aviso e API 404. Brasileirão 27 sem jogos ou sem tierlist fechada mostra a pré-temporada (ver Páginas). O cálculo fica em `src/quack_tierlist/projecao.py` (ver [quack_tierlist.md](quack_tierlist.md)).
 - **Exceção: jogos com palpites abertos** (status 0 ou 1 com `message_id`). Os palpites ainda não estão em `palpites` (só entram no fechamento), então `rotas.preencher_palpites_abertos` (**só quando `temporada == bancos.TEMPORADA_QUACK_BET`**, a temporada que o bot está usando) os lê das reações da mensagem no Discord com `quack_banco.ler_palpites_mensagem(bot, message_id)`: canal `ESPORTES_CHANNEL_ID`, emojis `1️⃣/🇪/2️⃣`, bots ignorados, **sem gravar nada**. O `message_id` é buscado por `consultas.get_jogo` só para isso e removido antes de exibir. Se a leitura falhar, a página mostra um aviso (`erro_leitura`) e o erro é impresso no log.
-- Clubes do Quack Bet vêm de `get_clubes_br_por_id` (`src/data/times_br.json`); os da projeção, de `get_clube(id, temporada)` (`src/utils/clubes_br.py`: 2026 pelo JSON do Cartola, 2027 pelo da ESPN), via `consultas.montar_clube(id, temporada)`. O escudo é a imagem do emoji customizado do Discord (`https://cdn.discordapp.com/emojis/{id}.png`). Clube ausente no JSON aparece como `Clube {id}`, sem escudo, e não quebra a página. Clube sem emoji mostra um escudo vazado (SVG tracejado, macro `escudo`).
+- Clubes vêm de `get_clube(id, temporada)` (`src/utils/clubes_br.py`: 2026 pelo JSON do Cartola, 2027 pelo da ESPN), via `consultas.montar_clube(id, temporada)`, com a temporada obrigatória. Nos jogos, vale o ano de `partida_data` (`montar_jogo`); no filtro de clubes e nos "times favoritos", a temporada da página. O escudo é a imagem do emoji customizado do Discord (`https://cdn.discordapp.com/emojis/{id}.png`). Clube ausente no JSON aparece como `Clube {id}`, sem escudo, e não quebra a página. Clube sem emoji mostra um escudo vazado (SVG tracejado, macro `escudo`).
 - Nome e avatar dos jogadores vêm de `bot.guilds[0].get_member(id)` (cache, intent `members`). Quem saiu do servidor, ou se o bot ainda não estiver pronto, aparece como "Usuário desconhecido".
 
 ### Pontos por jogo (recalculados)
@@ -152,7 +155,7 @@ Card abaixo do gráfico no ranking, seguindo o seletor Acertos/Pontos. `consulta
 1. **Gráfico x total oficial:** o gráfico é recalculado a partir de `palpites`; a tabela usa `usuarios.pontos`/`usuarios.acertos`. Ajustes manuais (ex.: `atualizar_usuario`) aparecem só no total, então o fim da linha pode não bater com o ranking. Caso já visto: a diferença do usuário `1488551814600196276` vinha dos pontos da conta antiga `791801985857749025`, somados à mão. Em 28/11/2026 os palpites da conta antiga foram movidos para a nova e a conta antiga foi removida de `usuarios`, e os valores passaram a bater.
 2. **Bot e site no mesmo processo:** reiniciar o bot derruba o site. Um erro numa página não derruba o bot (o aiohttp trata a exceção por requisição).
 3. **Cache por processo:** fica em memória e é perdido ao reiniciar o bot. Não há invalidação quando o bot grava; os dados ficam desatualizados até `SITE_CACHE_SECONDS`.
-4. **`/jogos` sem paginação:** lista todos os jogos (~370 hoje).
+4. **`/jogos` sem paginação:** lista todos os jogos, do mais distante para o mais próximo. Em 2027 a temporada inteira (380) é catalogada de uma vez: os próximos jogos ficam no fim, e o card "Em andamento" conta também os apenas cadastrados.
 5. **Sem login:** qualquer pessoa com o link vê nomes, avatares e palpites.
 6. **`on_ready` repetido:** numa reconexão, `load_commands` tenta recarregar as extensões e falha no primeiro Cog já carregado (erro impresso). O servidor não sobe duas vezes.
 7. **IP atrás do proxy:** o limite assume que o proxy da Square Cloud adiciona o IP do cliente ao `X-Forwarded-For`. Se ele não enviar o cabeçalho, todos os visitantes compartilham o IP do proxy e o limite passa a valer para o site inteiro (60 acessos/min no total). Sem proxy, um cliente pode forjar o cabeçalho e escapar do limite. Conferir depois do deploy; `SITE_LIMITE_POR_MINUTO=0` desliga o limite.
@@ -160,6 +163,7 @@ Card abaixo do gráfico no ranking, seguindo o seletor Acertos/Pontos. `consulta
 11. **Cache da projeção:** uma entrada por temporada (`("projecao", temporada)`) com todos os clubes e gráficos; as demais chaves do Brasileirão também incluem a temporada. Banco ausente não é guardado em cache, então cada acesso tenta abrir o banco de novo (consulta barata).
 9. **Palpites abertos e o Discord:** a leitura das reações fica no cache da página, então cada jogo aberto gera no máximo uma leitura no Discord por `SITE_CACHE_SECONDS`. Com `SITE_CACHE_SECONDS=0`, cada acesso consulta o Discord. Uma falha de leitura também fica no cache até expirar. Na lista `/jogos`, as colunas 1/E/2 dos jogos abertos continuam 0 (não consultam o Discord).
 10. **Canal da leitura:** usa `ESPORTES_CHANNEL_ID`, enquanto o fechamento (`processar_palpites`) usa o canal fixo `1374763664305029212`. Os dois precisam ser o mesmo canal.
-12. **Virada de temporada manual:** `TEMPORADAS_BRASILEIRAO`, `COMPETICOES` (textos de situação), `TEMPORADA_QUACK_BET` e `TEMPORADA_TIERLIST` (`bancos.py`) são trocados à mão e juntos. `COMPETICOES` ainda diz "Pré-temporada" para o 27.
+12. **Virada de temporada manual:** `TEMPORADAS_BRASILEIRAO`, `COMPETICOES` (textos de situação), `TEMPORADA_QUACK_BET` e `TEMPORADA_TIERLIST` (`bancos.py`) são trocados à mão e juntos. O aviso `[temporadas] AVISO` é só no log, e não confere os textos de situação.
+15. **Horário provisório:** `/jogos` e `/jogo/{id}` mostram o horário do banco sem indicar se a ESPN já o confirmou. Se o `partida_id` de um jogo mudar na sincronização, o link antigo `/jogo/{id}` passa a dar 404.
 13. **Links de 2026 sem prefixo quebram:** `/jogo/{id}`, `/jogador/{id}`, `/projecao/{id}` compartilhados antes da mudança agora procuram no Brasileirão 27 (decisão: 404, sem redirecionamento). IDs do Cartola (2026) e da ESPN (2027) não coincidem em `/projecao/{clube_id}`.
 14. **Erros em texto puro:** só o 404 e o 429 usam `erro.html`/JSON. Método não permitido (405, ex.: `POST /jogos`) e erro interno (500) seguem com a resposta padrão do aiohttp, em texto puro, inclusive em `/api/...`.

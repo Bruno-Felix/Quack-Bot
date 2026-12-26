@@ -1,10 +1,10 @@
 import discord
 from discord.ext import commands
 from discord import app_commands
+from src.utils.clubes_br import titulo_confronto
 from src.utils.triples_colors import get_sort_triples_color
 
 from src.quack_bet import quack_banco
-from src.quack_bet.quack_banco import get_clubes_br_por_id
 
 class QuackBet(commands.Cog):
     def __init__(self, bot):
@@ -34,11 +34,10 @@ class QuackBet(commands.Cog):
             )
 
         for jogo in lista_jogos:
-            time_casa = get_clubes_br_por_id(jogo['clube_casa_id'])
-            time_visitante = get_clubes_br_por_id(jogo['clube_visitante_id'])        
+            temporada = quack_banco.temporada_do_jogo(jogo['partida_data'])
 
             embed.add_field(
-                name=f"{time_casa['emoji']} {time_casa['nome']} x {time_visitante['nome']} {time_visitante['emoji']}",
+                name=titulo_confronto(jogo['clube_casa_id'], jogo['clube_visitante_id'], temporada),
                 value=f"{jogo['partida_data']}",
                 inline=False
             )

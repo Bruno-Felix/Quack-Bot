@@ -3,9 +3,9 @@ import sqlite3
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 
-from src.quack_bet.quack_banco import calcular_pontos_por_acerto, get_clubes_br_por_id, temporada_do_jogo
+from src.quack_bet.quack_banco import calcular_pontos_por_acerto, temporada_do_jogo
 from src.utils import bancos
-from src.utils.clubes_br import get_clube
+from src.utils.clubes_br import get_clube, nome_clube
 
 TABELAS_QUACK_BET = ("usuarios", "jogos", "palpites")
 
@@ -63,17 +63,14 @@ def existe_banco(temporada):
     return tabelas == len(TABELAS_QUACK_BET)
 
 
-def montar_clube(clube_id, temporada=None):
-    """Clube com escudo. Sem temporada usa o cadastro do Quack Bet (IDs do Cartola)."""
-    if temporada is None:
-        clube = get_clubes_br_por_id(clube_id) or {}
-    else:
-        clube = get_clube(clube_id, temporada) or {}
+def montar_clube(clube_id, temporada):
+    """Clube com escudo, pelo cadastro da temporada (os IDs mudam de um ano para o outro)."""
+    clube = get_clube(clube_id, temporada) or {}
     match = EMOJI_ID.match(clube.get("emoji", ""))
 
     return {
         "id": str(clube_id),
-        "nome": clube.get("nome", f"Clube {clube_id}"),
+        "nome": nome_clube(clube_id, temporada),
         "abreviacao": clube.get("abreviacao", ""),
         "escudo": f"https://cdn.discordapp.com/emojis/{match.group(1)}.png" if match else None,
     }
@@ -100,6 +97,7 @@ def montar_jogo(row):
         "E": row["palpites_empate"],
         "2": row["palpites_clube_visitante"],
     }
+    temporada = temporada_do_jogo(row["partida_data"])
 
     return {
         "id": row["id"],
@@ -107,8 +105,8 @@ def montar_jogo(row):
         "partida_data": row["partida_data"],
         "status": row["status"],
         "status_nome": STATUS_NOMES.get(row["status"], str(row["status"])),
-        "casa": montar_clube(row["clube_casa"]),
-        "visitante": montar_clube(row["clube_visitante"]),
+        "casa": montar_clube(row["clube_casa"], temporada),
+        "visitante": montar_clube(row["clube_visitante"], temporada),
         "palpites": palpites,
         "total_palpites": sum(palpites.values()),
         "resultado": row["resultado"],
@@ -145,7 +143,7 @@ def listar_jogos(temporada, status=None, clube_id=None):
 def listar_clubes(temporada):
     conn, cursor = get_db_connection(temporada)
     cursor.execute("SELECT clube_casa FROM jogos UNION SELECT clube_visitante FROM jogos")
-    clubes = [montar_clube(row[0]) for row in cursor.fetchall()]
+    clubes = [montar_clube(row[0], temporada) for row in cursor.fetchall()]
     conn.close()
     return sorted(clubes, key=lambda c: c["nome"])
 
@@ -343,7 +341,7 @@ def get_jogador(temporada, user_id):
         "taxa_acerto": usuario["acertos"] / len(finalizados) if finalizados else 0,
         "perfil": {chave: perfil.get(chave, 0) for chave in ("1", "E", "2")},
         "times_favoritos": [
-            {"clube": montar_clube(clube_id), "vezes": vezes}
+            {"clube": montar_clube(clube_id, temporada), "vezes": vezes}
             for clube_id, vezes in times_apostados.most_common(3)
         ],
         "maior_zebra": maior_zebra,

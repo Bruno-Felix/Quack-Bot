@@ -32,6 +32,26 @@ def get_clube(clube_id, temporada=None):
     return _carregar_clubes(arquivo_times(temporada)).get(str(clube_id))
 
 
+def nome_clube(clube_id, temporada):
+    """Nome do clube na temporada; "Clube {id}" se não estiver cadastrado."""
+    clube = get_clube(clube_id, temporada)
+    return clube["nome"] if clube else f"Clube {clube_id}"
+
+
+def titulo_confronto(casa_id, visitante_id, temporada):
+    """Título no formato emoji Casa x Visitante emoji, omitindo o emoji que não existir."""
+    emoji_casa = (get_clube(casa_id, temporada) or {}).get("emoji")
+    emoji_visitante = (get_clube(visitante_id, temporada) or {}).get("emoji")
+    partes = [
+        emoji_casa,
+        nome_clube(casa_id, temporada),
+        "x",
+        nome_clube(visitante_id, temporada),
+        emoji_visitante,
+    ]
+    return " ".join(parte for parte in partes if parte)
+
+
 def clubes_da_temporada(temporada):
     """Todos os clubes cadastrados no JSON da temporada (dicts com nome, abreviacao, id, emoji)."""
     return list(_carregar_clubes(arquivo_times(temporada)).values())

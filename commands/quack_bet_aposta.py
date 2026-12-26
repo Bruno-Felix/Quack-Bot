@@ -1,27 +1,96 @@
+import asyncio
 import os
 import discord
 from discord.ext import commands
 from discord import app_commands
+from src.utils.clubes_br import titulo_confronto
 from src.utils.triples_colors import get_sort_triples_color
 
 from src.quack_bet import quack_banco
-from src.quack_bet.quack_banco import get_clubes_br_por_id
 
 ESPORTES_CHANNEL_ID = os.getenv('ESPORTES_CHANNEL_ID')
 
 QUACK_MOD_ROLE_ID = 1445483604992987267
 
+
+def titulo_jogo(clube_casa, clube_visitante, partida_data):
+    temporada = quack_banco.temporada_do_jogo(partida_data)
+    return titulo_confronto(clube_casa, clube_visitante, temporada)
+
+
+def montar_embed_jogo(jogo):
+    """Embed da mensagem de palpites, usado ao postar e ao atualizar a data."""
+    embed = discord.Embed(
+        title=titulo_jogo(jogo['clube_casa_id'], jogo['clube_visitante_id'], jogo['partida_data']),
+        description=f"{jogo['partida_data']}",
+        color=get_sort_triples_color()
+    )
+    embed.set_footer(text=f"ID: {jogo['partida_id']}")
+    return embed
+
+
 class QuackBetApostas(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
+        # Sincronizar, editar, fechar e postar nunca rodam ao mesmo tempo (rotina e /catalogar_jogos).
+        self.trava_jogos = asyncio.Lock()
+        # jogos.id das mensagens postadas que ainda precisam mostrar a data/ID novos.
+        self.embeds_pendentes = set()
 
         super().__init__()
+
+    async def rotina_quack_bet(self, postar=True):
+        """Sincroniza com a ESPN, atualiza as mensagens, fecha os palpites e posta os jogos.
+
+        Cada etapa trata o próprio erro, para uma falha não impedir as seguintes.
+        """
+        async with self.trava_jogos:
+            etapas = [self._sincronizar_jogos, self.editar_embeds_pendentes, self.fechar_palpites]
+            if postar:
+                etapas.append(self.postar_jogos)
+
+            for etapa in etapas:
+                try:
+                    await etapa()
+                except Exception as e:
+                    print(f"[rotina_quack_bet] ERRO em {etapa.__name__}: {e!r}")
+
+    async def _sincronizar_jogos(self):
+        """Chamar com a trava. Devolve a quantidade de jogos novos."""
+        novos, alterados = await asyncio.to_thread(quack_banco.catalogar_novos_jogos)
+        self.embeds_pendentes.update(
+            jogo["id"] for jogo in alterados if jogo["status"] == quack_banco.STATUS_POSTADO and jogo["message_id"]
+        )
+        return novos
+
+    async def editar_embeds_pendentes(self):
+        for jogo_id in sorted(self.embeds_pendentes):
+            try:
+                jogo = quack_banco.get_jogo(jogo_id)
+                channel = self.bot.guilds[0].get_channel(int(ESPORTES_CHANNEL_ID))
+                mensagem = await channel.fetch_message(int(jogo["message_id"]))
+                await mensagem.edit(embed=montar_embed_jogo(jogo))
+            except (discord.NotFound, discord.Forbidden) as e:
+                print(f"[embed] AVISO: desistindo de editar a mensagem do jogo id={jogo_id}: {e}")
+            except Exception as e:
+                print(f"[embed] ERRO ao editar o jogo id={jogo_id}, tento no próximo ciclo: {e!r}")
+                continue
+
+            self.embeds_pendentes.discard(jogo_id)
 
     @app_commands.command(description='catalogar jogos')
     async def catalogar_jogos(self, interaction: discord.Interaction):
         await interaction.response.defer()
 
-        novos_jogos = await quack_banco.catalogar_novos_jogos()
+        async with self.trava_jogos:
+            try:
+                novos_jogos = await self._sincronizar_jogos()
+            except Exception as e:
+                print(f"[catalogar_jogos] ERRO: {e!r}")
+                await interaction.followup.send(f"❌ Erro ao catalogar os jogos: {e}")
+                return
+
+            await self.editar_embeds_pendentes()
 
         embed = discord.Embed(
             title="Quack Bet • Jogos Catalogados <:brasileirao:1417954810803523795>",
@@ -54,11 +123,8 @@ class QuackBetApostas(commands.Cog):
             await interaction.followup.send(f"❌ Erro: {e}")
             return
         
-        time_casa = get_clubes_br_por_id(res['clube_casa'])
-        time_visitante = get_clubes_br_por_id(res['clube_visitante'])
-
         embed = discord.Embed(
-            title=f"{time_casa['emoji']} {time_casa['nome']} x {time_visitante['nome']} {time_visitante['emoji']}",
+            title=titulo_jogo(res['clube_casa'], res['clube_visitante'], res['partida_data']),
             description=f"Jogo com resultado registrado",
             color=0x1abc9c
         )
@@ -84,15 +150,8 @@ class QuackBetApostas(commands.Cog):
             await interaction.followup.send(f"❌ Erro: {e}")
             return
 
-        time_casa = get_clubes_br_por_id(res['clube_casa']) or {}
-        time_visitante = get_clubes_br_por_id(res['clube_visitante']) or {}
-        nome_casa = time_casa.get('nome', str(res['clube_casa']))
-        nome_visitante = time_visitante.get('nome', str(res['clube_visitante']))
-        emoji_casa = time_casa.get('emoji', '')
-        emoji_visitante = time_visitante.get('emoji', '')
-
         embed = discord.Embed(
-            title=f"{emoji_casa} {nome_casa} x {nome_visitante} {emoji_visitante}".strip(),
+            title=titulo_jogo(res['clube_casa'], res['clube_visitante'], res['partida_data']),
             description="Jogo arquivado sem resultado",
             color=get_sort_triples_color()
         )
@@ -117,27 +176,16 @@ class QuackBetApostas(commands.Cog):
         guild = self.bot.guilds[0]
         channel = guild.get_channel(int(ESPORTES_CHANNEL_ID))
 
-        novos_jogos = await quack_banco.get_jogos_postagem()
-
-        if novos_jogos:
-            for jogo in novos_jogos:
-                time_casa = get_clubes_br_por_id(jogo['clube_casa_id'])
-                time_visitante = get_clubes_br_por_id(jogo['clube_visitante_id'])
-
-                embed = discord.Embed(
-                    title=f"{time_casa['emoji']} {time_casa['nome']} x {time_visitante['nome']} {time_visitante['emoji']}",
-                    description=f"{jogo['partida_data']}",
-                    color=get_sort_triples_color()
-                )
-
-                embed.set_footer(text=f"ID: {jogo['partida_id']}")
-
-                mensagem = await channel.send(embed=embed)
+        for jogo in quack_banco.get_jogos_postagem():
+            try:
+                mensagem = await channel.send(embed=montar_embed_jogo(jogo))
 
                 for emoji in ["1️⃣", "🇪", "2️⃣"]:
                     await mensagem.add_reaction(emoji)
 
                 quack_banco.atualizar_message_id(jogo['partida_id'], mensagem.id)
+            except Exception as e:
+                print(f"[postagem] ERRO na partida {jogo['partida_id']}: {e!r}")
 
     async def fechar_palpites(self):
         guild = self.bot.guilds[0]
@@ -149,12 +197,10 @@ class QuackBetApostas(commands.Cog):
 
         for jogo in jogos:
             partida_id = jogo["partida_id"]
-            time_casa = get_clubes_br_por_id(jogo['clube_casa'])
-            time_visitante = get_clubes_br_por_id(jogo['clube_visitante'])
             palpites = jogo["palpites"]
 
             embed = discord.Embed(
-                title=f"{time_casa['emoji']} {time_casa['nome']} x {time_visitante['nome']} {time_visitante['emoji']}",
+                title=titulo_jogo(jogo['clube_casa'], jogo['clube_visitante'], jogo['partida_data']),
                 description=f'Os palpites desse jogo foram encerrados!',
                 color=0x1abc9c
             )
@@ -169,7 +215,10 @@ class QuackBetApostas(commands.Cog):
                 inline=False
             )
 
-            await channel.send(embed=embed)
+            try:
+                await channel.send(embed=embed)
+            except Exception as e:
+                print(f"[fechamento] ERRO ao avisar a partida {partida_id}: {e!r}")
             """ await thread.send(embed=embed) """
 
     @app_commands.command(name="listar_jogos", description="Lista jogos pelo status")
@@ -203,11 +252,8 @@ class QuackBetApostas(commands.Cog):
         )
 
         for jogo in jogos[:20]:
-            time_casa = get_clubes_br_por_id(jogo['clube_casa'])
-            time_visitante = get_clubes_br_por_id(jogo['clube_visitante'])
-
             embed.add_field(
-                name=f"{time_casa['emoji']} {time_casa['nome']} x {time_visitante['nome']} {time_visitante['emoji']}",
+                name=titulo_jogo(jogo['clube_casa'], jogo['clube_visitante'], jogo['partida_data']),
                 value=f"📅 {jogo['partida_data']} | 🆔 {jogo['partida_id']} {jogo['message_id']}",
                 inline=False
             )

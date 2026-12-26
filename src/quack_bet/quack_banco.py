@@ -1,20 +1,18 @@
 import os
-import json
 import sqlite3
-from datetime import datetime
-from datetime import datetime
+from datetime import datetime, timedelta
 import discord
 from zoneinfo import ZoneInfo
-from pathlib import Path
 
-from src.utils.bancos import CAMINHO_QUACK_BET
+from src.utils.bancos import CAMINHO_QUACK_BET, TEMPORADA_QUACK_BET
+from src.utils.clubes_br import arquivo_times, clubes_sem_cadastro, nome_clube
 
 from .endpoints_get_jogos import get_lista_jogos
 
 ESPORTES_CHANNEL_ID = os.getenv('ESPORTES_CHANNEL_ID')
 
-# Um banco por temporada: a virada (2027) é feita em src/utils/bancos.py
-# (TEMPORADA_QUACK_BET); o bot cria o banco novo vazio e o de 2026 fica intacto.
+# Um banco por temporada: a ativa é definida em src/utils/bancos.py
+# (TEMPORADA_QUACK_BET); os bancos dos anos anteriores ficam intactos.
 
 # Pontos por acerto conforme a raridade, por temporada (ano de partida_data):
 # (fração máxima de acertadores, pontos). O limite entra na faixa mais rara:
@@ -28,23 +26,15 @@ FAIXAS_POR_TEMPORADA = {
 # Status 4: jogo sem resultado, encerrado de vez (ex.: adiado e nunca remarcado).
 # Fica de fora do fechamento de palpites, da postagem e do registro de resultado.
 STATUS_ARQUIVADO = 4
+STATUS_CADASTRADO = 0
+STATUS_POSTADO = 1
 
-TIMES_BR_JSON_PATH = Path(__file__).parent.parent / 'data' / 'times_br.json'
+DIAS_ANTECEDENCIA_POSTAGEM = 5
+FORMATO_DATA = "%Y-%m-%d %H:%M:%S"
 
+# Confrontos com horário confirmado na última sincronização completa (só em memória).
+confrontos_confirmados = frozenset()
 
-def _load_clubes_br():
-    try:
-        with TIMES_BR_JSON_PATH.open(encoding='utf-8') as file:
-            return json.load(file)
-    except Exception:
-        return []
-
-
-clubes_serie_a = _load_clubes_br()
-
-
-def get_clubes_br_por_id(clube_id):
-    return next((clube for clube in clubes_serie_a if str(clube.get('id')) == str(clube_id)), None)
 
 def get_db_connection():
     conn = sqlite3.connect(CAMINHO_QUACK_BET)
@@ -149,45 +139,188 @@ def corrigir_message_ids():
 
 # ----------------------------------------------------------------------------------
 
-async def catalogar_novos_jogos():
-    conn, cursor = get_db_connection()
-    jogos = get_lista_jogos()
-    novos = 0
+def _agora():
+    return datetime.now(ZoneInfo("America/Sao_Paulo")).strftime(FORMATO_DATA)
 
-    for jogo in jogos:
-        partida_id = jogo["partida_id"]
 
-        cursor.execute(
-            "SELECT 1 FROM jogos WHERE partida_id = ?",
-            (partida_id,)
-        )
-        existe = cursor.fetchone()
+def _confronto(clube_casa, clube_visitante):
+    """Identifica o jogo no campeonato. Texto: o banco guarda TEXT e a ESPN entrega int."""
+    return str(clube_casa), str(clube_visitante)
 
-        if existe:
+
+def _buscar_jogos_da_temporada():
+    """Jogos da ESPN que podem ser gravados no banco da temporada ativa.
+
+    Levanta ValueError se algum clube não estiver no cadastro da temporada.
+    """
+    jogos = []
+    for jogo in get_lista_jogos(TEMPORADA_QUACK_BET):
+        if temporada_do_jogo(jogo["partida_data"]) != TEMPORADA_QUACK_BET:
+            print(
+                f"[sincronizacao] AVISO: partida {jogo['partida_id']} em {jogo['partida_data']} "
+                f"não é de {TEMPORADA_QUACK_BET}; ignorada."
+            )
             continue
+        jogos.append(jogo)
 
-        cursor.execute("""
-            INSERT INTO jogos (
-                partida_id,
-                partida_data,
-                clube_casa,
-                clube_visitante
-            ) VALUES (?, ?, ?, ?)
-        """, (
-            partida_id,
-            jogo["partida_data"],
-            jogo["clube_casa_id"],
-            jogo["clube_visitante_id"],
-        ))
+    ids_clubes = [jogo[lado] for jogo in jogos for lado in ("clube_casa_id", "clube_visitante_id")]
+    sem_cadastro = clubes_sem_cadastro(ids_clubes, TEMPORADA_QUACK_BET)
+    if sem_cadastro:
+        raise ValueError(
+            f"Clubes sem cadastro em {arquivo_times(TEMPORADA_QUACK_BET)}: {sem_cadastro}. Nada foi gravado."
+        )
 
-        novos += 1
+    return jogos
 
+
+def _jogos_do_banco_por_confronto(cursor):
+    cursor.execute("""
+        SELECT id, partida_id, partida_data, status, clube_casa, clube_visitante, message_id
+        FROM jogos
+    """)
+    colunas = [coluna[0] for coluna in cursor.description]
+
+    jogos = {}
+    for linha in cursor.fetchall():
+        jogo = dict(zip(colunas, linha))
+        jogos.setdefault(_confronto(jogo["clube_casa"], jogo["clube_visitante"]), []).append(jogo)
+
+    return jogos
+
+
+def _data_a_gravar(jogo_banco, jogo_espn, agora):
+    """Data nova da ESPN, exceto quando mudar um jogo já postado reabriria ou fecharia os palpites à toa."""
+    atual, nova = jogo_banco["partida_data"], jogo_espn["partida_data"]
+    if jogo_banco["status"] != STATUS_POSTADO or nova == atual:
+        return nova
+
+    motivo = None
+    if jogo_espn["iniciado"] and nova > atual:
+        motivo = "a partida já começou ou terminou"
+    elif not jogo_espn["horario_confirmado"] and nova <= agora:
+        motivo = "o horário novo não está confirmado e já passou"
+
+    if not motivo:
+        return nova
+
+    print(
+        f"[sincronizacao] AVISO: jogo id={jogo_banco['id']} mantém a data {atual} "
+        f"(ESPN: {nova}), porque {motivo}."
+    )
+    return atual
+
+
+def _atualizar_jogo(cursor, jogo_banco, jogo_espn, agora):
+    """Atualiza partida_id e partida_data de um jogo com status 0 ou 1.
+
+    Devolve o jogo alterado (com os valores anteriores) ou None se nada mudou.
+    """
+    if jogo_banco["status"] not in (STATUS_CADASTRADO, STATUS_POSTADO):
+        return None
+
+    partida_id = jogo_espn["partida_id"]
+    partida_data = _data_a_gravar(jogo_banco, jogo_espn, agora)
+    if (partida_id, partida_data) == (jogo_banco["partida_id"], jogo_banco["partida_data"]):
+        return None
+
+    cursor.execute("""
+        UPDATE jogos
+        SET partida_id = ?,
+            partida_data = ?
+        WHERE id = ? AND status IN (0, 1)
+    """, (partida_id, partida_data, jogo_banco["id"]))
+
+    if cursor.rowcount != 1:
+        raise ValueError(f"Jogo id={jogo_banco['id']} não pôde ser atualizado (status mudou).")
+
+    return {
+        **jogo_banco,
+        "partida_id": partida_id,
+        "partida_data": partida_data,
+        "partida_id_anterior": jogo_banco["partida_id"],
+        "partida_data_anterior": jogo_banco["partida_data"],
+    }
+
+
+def _conferir_ids_unicos(cursor, partida_ids):
+    """Levanta ValueError se algum ID gravado agora ficou em mais de um jogo."""
+    for partida_id in partida_ids:
+        cursor.execute("SELECT COUNT(*) FROM jogos WHERE partida_id = ?", (partida_id,))
+        if cursor.fetchone()[0] > 1:
+            raise ValueError(f"O ID {partida_id} já pertence a outro jogo. Nada foi gravado.")
+
+
+def catalogar_novos_jogos():
+    """Sincroniza o banco com a ESPN numa única transação.
+
+    Insere os jogos novos e atualiza partida_id e partida_data dos jogos com status 0 ou 1.
+    Devolve (quantidade de novos, lista dos alterados). Levanta exceção sem gravar nada
+    se a ESPN falhar ou os dados não puderem ser gravados.
+    Chamada bloqueante: use em asyncio.to_thread.
+    """
+    global confrontos_confirmados
+
+    jogos = _buscar_jogos_da_temporada()
+    novos = 0
+    alterados = []
+    ids_gravados = []
+
+    conn, cursor = get_db_connection()
+    try:
+        cursor.execute("BEGIN IMMEDIATE")
+        jogos_do_banco = _jogos_do_banco_por_confronto(cursor)
+        agora = _agora()
+
+        for jogo in jogos:
+            confronto = _confronto(jogo["clube_casa_id"], jogo["clube_visitante_id"])
+            existentes = jogos_do_banco.get(confronto)
+
+            if not existentes:
+                cursor.execute("""
+                    INSERT INTO jogos (
+                        partida_id,
+                        partida_data,
+                        clube_casa,
+                        clube_visitante
+                    ) VALUES (?, ?, ?, ?)
+                """, (jogo["partida_id"], jogo["partida_data"], *confronto))
+                ids_gravados.append(jogo["partida_id"])
+                novos += 1
+            elif len(existentes) > 1:
+                print(
+                    f"[sincronizacao] AVISO: confronto {confronto[0]} x {confronto[1]} tem mais de um jogo "
+                    f"no banco (ids {[j['id'] for j in existentes]}); nenhum foi atualizado."
+                )
+            else:
+                alterado = _atualizar_jogo(cursor, existentes[0], jogo, agora)
+                if alterado:
+                    alterados.append(alterado)
+                    if alterado["partida_id"] != alterado["partida_id_anterior"]:
+                        ids_gravados.append(alterado["partida_id"])
+
+        _conferir_ids_unicos(cursor, ids_gravados)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
+    confrontos_confirmados = frozenset(
+        _confronto(jogo["clube_casa_id"], jogo["clube_visitante_id"])
+        for jogo in jogos
+        if jogo["horario_confirmado"]
+    )
+
+    for jogo in alterados:
+        print(
+            f"[sincronizacao] jogo id={jogo['id']} status={jogo['status']} "
+            f"partida_id {jogo['partida_id_anterior']} -> {jogo['partida_id']}, "
+            f"partida_data {jogo['partida_data_anterior']} -> {jogo['partida_data']}"
+        )
     print(f'NOVOS JOGOS CATALOGADOS - {novos}')
-    
-    conn.commit()
-    conn.close()
-    
-    return novos
+
+    return novos, alterados
 
 
 async def processar_palpites(bot):
@@ -214,27 +347,44 @@ async def processar_palpites(bot):
     resultado = []
 
     for jogo in jogos_db:
-        jogo_id, partida_id, partida_data, clube_casa, clube_visitante, message_id = jogo
-
-        time_casa = get_clubes_br_por_id(clube_casa)
-        time_visitante = get_clubes_br_por_id(clube_visitante)
-
-        print(f'JOGO {jogo_id}/{partida_id} . {partida_data} - {time_casa["nome"]} x {time_visitante["nome"]}')
-
-        contagem = {'1': 0, 'E': 0, '2': 0}
-
         try:
-            mensagem = await channel.fetch_message(int(message_id))
+            fechado = await _fechar_jogo(channel, jogo)
         except Exception as e:
-            print(f"Erro ao buscar mensagem {message_id}: {e}")
+            print(f"Erro ao fechar o jogo id={jogo[0]}: {e!r}")
             continue
 
-        if not mensagem:
-            print(f"Mensagem {message_id} não encontrada.")
-            continue
+        if fechado:
+            resultado.append(fechado)
 
-        conn, cursor = get_db_connection()
+    return resultado
 
+
+async def _fechar_jogo(channel, jogo):
+    """Grava os palpites das reações e encerra o jogo. None se a mensagem não puder ser lida."""
+    jogo_id, partida_id, partida_data, clube_casa, clube_visitante, message_id = jogo
+
+    temporada = temporada_do_jogo(partida_data)
+    print(
+        f'JOGO {jogo_id}/{partida_id} . {partida_data} - '
+        f'{nome_clube(clube_casa, temporada)} x {nome_clube(clube_visitante, temporada)}'
+    )
+
+    contagem = {'1': 0, 'E': 0, '2': 0}
+
+    try:
+        mensagem = await channel.fetch_message(int(message_id))
+    except Exception as e:
+        print(f"Erro ao buscar mensagem {message_id}: {e}")
+        return None
+
+    if not mensagem:
+        print(f"Mensagem {message_id} não encontrada.")
+        return None
+
+    conn, cursor = get_db_connection()
+
+    # Sem commit (erro no meio), o close descarta os palpites parciais.
+    try:
         for reaction in mensagem.reactions:
             palpite_valor = emoji_para_palpite.get(str(reaction.emoji))
             if palpite_valor is None:
@@ -272,22 +422,22 @@ async def processar_palpites(bot):
         """, (contagem['1'], contagem['E'], contagem['2'], jogo_id))
 
         conn.commit()
+    finally:
         conn.close()
 
-        resultado.append({
-            "partida_id": partida_id,
-            "clube_casa": clube_casa,
-            "clube_visitante": clube_visitante,
-            "palpites": contagem
-        })
-
-    return resultado
+    return {
+        "partida_id": partida_id,
+        "partida_data": partida_data,
+        "clube_casa": clube_casa,
+        "clube_visitante": clube_visitante,
+        "palpites": contagem
+    }
 
 async def registrar_resultado(partida_id: int, resultado: str):
     conn, cursor = get_db_connection()
 
     cursor.execute("""
-        SELECT id, status, clube_casa, clube_visitante,
+        SELECT id, status, partida_data, clube_casa, clube_visitante,
                palpites_clube_casa, palpites_empate, palpites_clube_visitante
         FROM jogos
         WHERE partida_id = ?
@@ -298,7 +448,7 @@ async def registrar_resultado(partida_id: int, resultado: str):
         conn.close()
         raise ValueError(f"Jogo com id {partida_id} não encontrado.")
 
-    id, status_atual, clube_casa, clube_visitante, pc, pe, pv = jogo
+    id, status_atual, partida_data, clube_casa, clube_visitante, pc, pe, pv = jogo
 
     if status_atual != 2:
         conn.close()
@@ -318,6 +468,7 @@ async def registrar_resultado(partida_id: int, resultado: str):
 
     return {
         "partida_id": partida_id,
+        "partida_data": partida_data,
         "clube_casa": clube_casa,
         "clube_visitante": clube_visitante,
         "resultado": resultado,
@@ -500,11 +651,12 @@ def get_proximos_jogos(limite=15):
     return jogos
 
 
-async def get_jogos_postagem():
-    await catalogar_novos_jogos()
+def get_jogos_postagem():
+    """Jogos ainda não postados, dentro do prazo e com horário confirmado. Não grava nada."""
+    agora = datetime.now(ZoneInfo("America/Sao_Paulo"))
+    limite = agora + timedelta(days=DIAS_ANTECEDENCIA_POSTAGEM)
 
     conn, cursor = get_db_connection()
-    agora = datetime.now(ZoneInfo("America/Sao_Paulo")).isoformat(sep=" ", timespec="seconds")
 
     cursor.execute("""
         SELECT partida_id, partida_data, clube_casa, clube_visitante
@@ -512,23 +664,56 @@ async def get_jogos_postagem():
         WHERE status = 0
           AND message_id IS NULL
           AND partida_data >= ?
+          AND partida_data <= ?
         ORDER BY partida_data ASC
-    """, (agora,))
+    """, (agora.strftime(FORMATO_DATA), limite.strftime(FORMATO_DATA)))
 
     rows = cursor.fetchall()
     conn.close()
 
-    jogos = [
-        {
-            "partida_id": row[0],
-            "partida_data": row[1],
-            "clube_casa_id": row[2],
-            "clube_visitante_id": row[3],
-        }
-        for row in rows
-    ]
+    jogos = []
+    for partida_id, partida_data, clube_casa, clube_visitante in rows:
+        if _confronto(clube_casa, clube_visitante) not in confrontos_confirmados:
+            temporada = temporada_do_jogo(partida_data)
+            print(
+                f"[postagem] AVISO: partida {partida_id} ({nome_clube(clube_casa, temporada)} x "
+                f"{nome_clube(clube_visitante, temporada)}, {partida_data}) sem horário confirmado; não postada."
+            )
+            continue
+
+        jogos.append({
+            "partida_id": partida_id,
+            "partida_data": partida_data,
+            "clube_casa_id": clube_casa,
+            "clube_visitante_id": clube_visitante,
+        })
 
     return jogos
+
+
+def get_jogo(jogo_id: int):
+    """Dados atuais de um jogo pelo ID interno (jogos.id), para montar o embed."""
+    conn, cursor = get_db_connection()
+
+    cursor.execute("""
+        SELECT partida_id, partida_data, clube_casa, clube_visitante, message_id
+        FROM jogos
+        WHERE id = ?
+    """, (jogo_id,))
+
+    row = cursor.fetchone()
+    conn.close()
+
+    if not row:
+        return None
+
+    return {
+        "partida_id": row[0],
+        "partida_data": row[1],
+        "clube_casa_id": row[2],
+        "clube_visitante_id": row[3],
+        "message_id": row[4],
+    }
 
 
 def atualizar_message_id(partida_id, message_id):
