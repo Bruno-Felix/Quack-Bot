@@ -17,8 +17,8 @@
 | Testador | concluída | PASSOU nos 7 passos, sem falhas; 0 voltas de correção |
 | Documentador | concluída | `quack_bet.md`, `quack_bet_aposta.md`, `site.md`, `arquitetura.md` e `CLAUDE.md`; nenhuma pendência resolvida |
 | Revisor | concluída | APROVADO, sem problemas |
-| PR | em andamento | |
-| Pendências | pendente | |
+| PR | concluída | https://github.com/Bruno-Felix/Quack-Bot/pull/42 |
+| Pendências | concluída | 5 documentadas em `docs/pendencias/`; 2 já estavam documentadas |
 
 ## Decisões da entrevista
 | Decisão | Escolha | Origem |
@@ -121,7 +121,7 @@ APROVADO. O diff entrega o pedido e o plano, sem item a mais nem faltando. `arqu
 **Sugestão:** usar a hora de Brasília, como `get_jogos_postagem` já faz, e corrigir o doc.
 
 - Etapa: planejador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/proximos-jogos-sem-fuso.md
 
 ### `/listar_jogos` mostra horário provisório como certo
 - Tipo: melhoria
@@ -134,7 +134,7 @@ APROVADO. O diff entrega o pedido e o plano, sem item a mais nem faltando. `arqu
 **Sugestão:** usar a mesma função de horário confirmado criada nesta task.
 
 - Etapa: planejador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/listar-jogos-mostra-horario-provisorio.md
 
 ### `/proximos_jogos` mostra jogos arquivados com data futura
 - Tipo: bug
@@ -160,7 +160,7 @@ APROVADO. O diff entrega o pedido e o plano, sem item a mais nem faltando. `arqu
 **Sugestão:** guardar em memória também os confrontos adiados e mostrar "data a definir" para eles.
 
 - Etapa: guardiao-dados (plano)
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/jogo-adiado-mostra-dia-antigo.md
 
 ### `/proximos_jogos` sem jogos futuros envia um campo de embed com valor vazio
 - Tipo: bug
@@ -173,7 +173,7 @@ APROVADO. O diff entrega o pedido e o plano, sem item a mais nem faltando. `arqu
 **Sugestão:** pôr o texto na descrição do embed, ou dar um valor não vazio ao campo.
 
 - Etapa: dev-bot
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/proximos-jogos-vazio-com-campo-sem-valor.md
 
 ### `/proximos_jogos` anota a interação como `discord.Integration`
 - Tipo: dívida técnica
@@ -186,7 +186,7 @@ APROVADO. O diff entrega o pedido e o plano, sem item a mais nem faltando. `arqu
 **Sugestão:** trocar a anotação para `discord.Interaction`.
 
 - Etapa: analista-qualidade
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/proximos-jogos-com-tipo-de-interacao-errado.md
 
 ### A ordem de jogadores empatados na liderança muda entre reinícios
 - Tipo: bug
