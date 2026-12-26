@@ -4,7 +4,7 @@
 - Origem: jogos arquivados, 11/12/2026
 - Onde: `commands/quack_bet_aposta.py`, `commands/quack_tierlist.py` e `commands/quack_bet_copa.py`
 
-**O que acontece:** Só o `/arquivar_jogo` confere o cargo `quack mod`. Registrar resultado, catalogar, abrir e fechar a tierlist e ajustar pontos da Copa não conferem nada no código.
+**O que acontece:** Só o `/arquivar_jogo` confere o cargo `quack mod`. Registrar resultado, catalogar e abrir ou fechar a tierlist não conferem nada no código.
 
 **Quando acontece:** Sempre que alguém sem cargo usar um desses comandos. Não foi verificado se há restrição configurada no próprio Discord.
 
