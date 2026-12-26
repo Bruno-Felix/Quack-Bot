@@ -131,7 +131,8 @@ api_brasileirao = _com_temporada(
 
 
 def criar_app(bot):
-    app = web.Application(middlewares=[criar_limitador()])
+    # O limitador vem primeiro, para que endereços inexistentes também contem no limite.
+    app = web.Application(middlewares=[criar_limitador(limite_excedido), tratar_rota_inexistente])
     app["bot"] = bot
     app["cache"] = Cache()
 
@@ -213,9 +214,56 @@ def parse_int(valor):
 def nao_encontrado(request, mensagem, contexto=None):
     """404 com o header e o "Voltar" do campeonato/temporada da página (padrão: Brasileirão atual)."""
     contexto = contexto or contexto_brasileirao(TEMPORADA_PADRAO)
+    return pagina_erro(request, 404, "Não encontrado", mensagem, contexto)
+
+
+def pagina_erro(request, status, titulo, mensagem, contexto):
     return aiohttp_jinja2.render_template(
-        "erro.html", request, {"mensagem": mensagem, **contexto}, status=404
+        "erro.html", request, {"titulo": titulo, "mensagem": mensagem, **contexto}, status=status
     )
+
+
+# ----------------------------------------------------------------------------------
+# Erros fora dos handlers (endereço sem rota e limite de acessos): não há temporada
+# validada, então a resposta é escolhida pelo caminho da URL.
+
+def primeiro_trecho(request):
+    return request.path.strip("/").split("/")[0]
+
+
+def contexto_da_url(request):
+    """Campeonato/temporada do header e do "Voltar", pelo começo do caminho."""
+    trecho = primeiro_trecho(request)
+    if trecho == "copa":
+        return COPA
+
+    # Compara como texto: o trecho vem da URL e pode não ser um número.
+    temporada = next((ano for ano in TEMPORADAS_BRASILEIRAO if str(ano) == trecho), TEMPORADA_PADRAO)
+    return contexto_brasileirao(temporada)
+
+
+def resposta_erro(request, status, titulo, mensagem, mensagem_api):
+    """JSON nos endereços da API e `erro.html` nas páginas."""
+    if primeiro_trecho(request) == "api":
+        return web.json_response({"erro": mensagem_api}, status=status)
+
+    return pagina_erro(request, status, titulo, mensagem, contexto_da_url(request))
+
+
+def limite_excedido(request):
+    mensagem = "Muitos acessos. Tente de novo em instantes."
+    return resposta_erro(request, 429, "Muitos acessos", mensagem, mensagem)
+
+
+@web.middleware
+async def tratar_rota_inexistente(request, handler):
+    # O aiohttp passa o segundo argumento pelo nome `handler`.
+    try:
+        return await handler(request)
+    except web.HTTPNotFound:
+        return resposta_erro(
+            request, 404, "Não encontrado", "Página não encontrada.", "Endereço não encontrado."
+        )
 
 
 # ----------------------------------------------------------------------------------
