@@ -1,6 +1,6 @@
 # Quack Bot - Bobeira
 
-Bot de Discord (discord.py) usado no servidor Bobeira. A principal funcionalidade é o **Quack Bet**: palpites de vitória/empate/derrota nos jogos do Brasileirão. Há também Quack Bet da Copa, tierlist dos times com projeção de pontos, site de visualização do Quack Bet, aniversários, guess de idols de K-pop, lançamentos de música e correção de links sociais.
+Bot de Discord (discord.py) usado no servidor Bobeira. A principal funcionalidade é o **Quack Bet**: palpites de vitória/empate/derrota nos jogos do Brasileirão. Há também o Quack Bet da Copa 2026 (encerrado, só consulta por `/ranking_copa` e pelo site), tierlist dos times com projeção de pontos, site de visualização do Quack Bet, aniversários, guess de idols de K-pop, lançamentos de música e correção de links sociais.
 
 Código, mensagens, comandos e commits são em **português**.
 
@@ -63,7 +63,7 @@ python main.py
 - `src/site/` — site de visualização do Quack Bet (aiohttp + Jinja2), servido dentro do processo do bot pelo Cog `commands/site.py`, lendo os bancos em modo somente leitura.
 - `src/schedule.py` — tarefas periódicas com a lib `schedule`, chamando métodos de Cogs via `bot.get_cog("NomeDoCog")`.
 - `src/data/` — JSONs estáticos (ex.: `times_br.json` com clubes do Cartola, nomes e emojis, e `times_br_2027.json` com os da ESPN).
-- `static/` — imagens, fontes e JSONs da Copa.
+- `static/` — imagens, fontes, templates e o JSON de classificação da Copa (usado pelo site).
 
 ## Quack Bet (Brasileirão)
 
@@ -99,7 +99,7 @@ SQLite em `data/` na raiz do projeto (ignorado pelo git via `*.db`). Todos os ca
 Os bancos do Quack Bet ficam em `data/quack_bet/`, um por ano e competição, no padrão `quack_bet_{ano}_{competicao}[_{sufixo}].db`:
 - `quack_bet_2027_br.db` — tabelas `usuarios`, `jogos`, `palpites` (Brasileirão ativo, `bancos.TEMPORADA_QUACK_BET`; criado vazio pelo bot no start). `quack_bet_2026_br.db` é a temporada anterior, lida só pelo site.
 - `quack_bet_2026_br_tierlist.db` (**congelado**, só leitura) e `quack_bet_2027_br_tierlist.db` (ativo, `bancos.TEMPORADA_TIERLIST`) — tierlist, um banco por ano.
-- `quack_bet_2026_copa.db` — Copa do Mundo.
+- `quack_bet_2026_copa.db` — Copa do Mundo (encerrada; o bot não grava registros nele).
 - Fora de `data/quack_bet/`: `data/guess/game_guess.db` e `data/aniversario/aniversario_bobo.db`.
 - `quack_bet.db` (sem uso) fica na raiz.
 

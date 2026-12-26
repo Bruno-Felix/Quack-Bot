@@ -382,8 +382,10 @@ def _lista_json(valor):
 def get_ranking_aposta_grupos():
     """Ranking das apostas finalizadas, comparadas com a classificação final dos grupos.
 
-    Mesma regra de quack_copa_banco.get_ranking_acertos_apostas_copa. Retorna None
-    se o JSON da classificação não existir.
+    Acertos são as escolhas de cada categoria que aparecem na lista correspondente
+    do JSON de classificação: líderes em primeiros_colocados, classificados em
+    classificados e lanternas em ultimos_colocados. Retorna None se o JSON não
+    existir.
     """
     if not CLASSIFICACAO_PATH.exists():
         return None

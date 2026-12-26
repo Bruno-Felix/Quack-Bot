@@ -22,7 +22,7 @@ Os arquivos estão em `.claude/rules/`. Cada um tem um frontmatter `paths:` com 
 | [arquitetura.md](arquitetura.md) | Inicialização, scheduler, bancos, utilitários, variáveis de ambiente | — |
 | [quack_bet.md](quack_bet.md) | Quack Bet (Brasileirão) — consulta | `/proximos_jogos`, `/ranking_quack_bet` |
 | [quack_bet_aposta.md](quack_bet_aposta.md) | Quack Bet (Brasileirão) — operação e pontuação | `/catalogar_jogos`, `/registrar_resultado`, `/arquivar_jogo`, `/listar_jogos`, `/listar_usuarios`, `/listar_palpites` + tarefas automáticas |
-| [quack_bet_copa.md](quack_bet_copa.md) | Quack Bet da Copa do Mundo 2026 | `/postar_rodada_copa`, `/registrar_resultado_copa`, `/palpite_copa`, `/meus_palpites`, `/copa_meus_palpites`, `/ranking_copa`, `/ranking_acertos_apostas_copa` |
+| [quack_bet_copa.md](quack_bet_copa.md) | Quack Bet da Copa do Mundo 2026 (encerrada, só consulta) | `/ranking_copa` |
 | [guess.md](guess.md) | Jogo de adivinhar idol de K-pop | `/guess_idol`, `!guess`, `!gs` |
 | [aniversario_bobo.md](aniversario_bobo.md) | Cadastro de aniversários dos membros | `/adicionar_aniversario`, `/remover_aniversario`, `/listar_aniversarios` |
 | [aniversario_alerta.md](aniversario_alerta.md) | Aviso diário de aniversariantes | tarefa diária 10:00 |
@@ -43,7 +43,7 @@ main.py ──► carrega todo commands/*.py como extensão (Cog)
 commands/  → Cogs: definem comandos e listeners (camada Discord)
 src/       → lógica, acesso a banco (SQLite) e chamadas externas, por feature
 src/data/  → JSONs estáticos (clubes, idols, templates, cores, links)
-static/    → imagens, gifs, templates e JSONs da Copa
+static/    → imagens, gifs, fontes, templates e o JSON de classificação da Copa (usado pelo site)
 ```
 
 ## Esteira de desenvolvimento (`/nova-feature`)
