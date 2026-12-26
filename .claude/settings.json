@@ -10,6 +10,17 @@
           }
         ]
       }
+    ],
+    "PermissionRequest": [
+      {
+        "matcher": "Edit|Write",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python \"$CLAUDE_PROJECT_DIR/.claude/hooks/liberar_docs.py\""
+          }
+        ]
+      }
     ]
   },
   "enabledPlugins": {

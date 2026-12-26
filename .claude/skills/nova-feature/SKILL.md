@@ -54,7 +54,7 @@ Você (a conversa principal) é o **orquestrador**. Você não escreve código d
 - Destino: a tratar
 ```
 
-Estados: `pendente`, `em andamento`, `concluída`. Atualize a tabela ao começar e ao terminar cada etapa, porque a retomada depende dela. Aprovações do usuário também são linhas da tabela.
+Estados: `pendente`, `em andamento`, `concluída`. Atualize a tabela ao começar e ao terminar cada etapa, porque a retomada depende dela. Aprovações do usuário também são linhas da tabela. Grave o registro só com `Edit` e `Write`: pelo terminal (`sed`, `cat >`), o Claude Code pede permissão a cada vez.
 
 ## 2. Plano e rota
 
