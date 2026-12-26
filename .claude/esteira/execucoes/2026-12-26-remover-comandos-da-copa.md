@@ -19,8 +19,8 @@
 | Testador | concluída | PASSOU; nenhuma volta de correção |
 | Documentador | concluída | 10 `.md` atualizados; duas pendências resolvidas apagadas com `git rm` |
 | Revisor | concluída | APROVADO; dois ajustes de forma, já feitos |
-| PR | em andamento | |
-| Pendências | pendente | |
+| PR | concluída | https://github.com/Bruno-Felix/Quack-Bot/pull/45 |
+| Pendências | concluída | Uma documentada; duas já estavam em `docs/pendencias/` |
 
 ## Decisões da entrevista
 | Decisão | Escolha | Origem |
@@ -170,7 +170,7 @@ APROVADO. Os seis critérios de aceitação foram atendidos, e nenhuma referênc
 **Impacto:** Quem usar o comando nessa situação vê uma resposta confusa, sem explicação.
 **Sugestão:** Responder com uma mensagem como "Nenhum jogador no ranking" quando a lista vier vazia.
 - Etapa: planejador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/ranking-copa-vazio-mostra-pagina-1-de-0.md
 
 ### O README.md da raiz lista comandos que não existem
 - Tipo: documentação
