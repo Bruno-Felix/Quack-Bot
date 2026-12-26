@@ -19,8 +19,8 @@
 | testador | concluída | PASSOU em todos os critérios; nenhuma volta de correção |
 | documentador | concluída | Docs do plano atualizados; nenhuma pendência resolvida |
 | revisor | concluída | APROVADO; um ajuste de redação, já feito pelo documentador |
-| PR | em andamento | |
-| Pendências | pendente | |
+| PR | concluída | https://github.com/Bruno-Felix/Quack-Bot/pull/43 |
+| Pendências | concluída | Usuário escolheu "Agora não": quatro documentadas, uma descartada |
 
 ## Decisões da entrevista
 | Decisão | Escolha | Origem |
@@ -145,7 +145,7 @@ APROVADO. Único apontamento, menor: redação da linha 7 de `docs/pendencias/co
 **Impacto:** Confunde quem mantém o código, sem efeito para os usuários.
 **Sugestão:** Acrescentar os itens a `docs/pendencias/codigo-sem-uso.md`. O #38 já entrou e não os incluiu.
 - Etapa: planejador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/codigo-sem-uso.md
 
 ### As instruções do testador não protegem os bancos do projeto
 - Tipo: risco
@@ -157,7 +157,7 @@ APROVADO. Único apontamento, menor: redação da linha 7 de `docs/pendencias/co
 **Impacto:** O teste altera os bancos da pasta de onde o código foi importado. Na worktree são cópias; no projeto principal seriam os bancos locais originais.
 **Sugestão:** Mandar copiar o projeto inteiro para o scratchpad ou redefinir os caminhos de `bancos` antes do teste. Por ser parte da esteira, a mudança é feita fora da `/nova-feature`.
 - Etapa: planejador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/testador-nao-protege-os-bancos.md
 
 ### Registrar um resultado da Copa pode finalizar o jogo sem pontuar ninguém
 - Tipo: risco
@@ -169,7 +169,7 @@ APROVADO. Único apontamento, menor: redação da linha 7 de `docs/pendencias/co
 **Impacto:** O jogo fica finalizado sem pontos e não aceita novo registro. O comando que corrigia isso sai nesta task. Na cópia local não há jogo aguardando resultado.
 **Sugestão:** Gravar as duas etapas numa única transação. `docs/pendencias/registrar-resultado-pode-ficar-sem-pontuar.md` não cita a Copa e poderia incluí-la.
 - Etapa: guardiao-dados (plano)
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/registrar-resultado-pode-ficar-sem-pontuar.md
 
 ### As cópias das oitavas da Copa ainda podem ser postadas e pontuadas
 - Tipo: risco
@@ -181,4 +181,9 @@ APROVADO. Único apontamento, menor: redação da linha 7 de `docs/pendencias/co
 **Impacto:** Jogos já disputados voltariam ao canal, e registrar o resultado somaria +3 por acertador ao ranking encerrado.
 **Sugestão:** Impedir a postagem de jogos com data passada ou encerrar os seis no banco, com backup e aprovação.
 - Etapa: guardiao-dados (plano)
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/copias-das-oitavas-podem-ser-postadas.md
+
+### O `CLAUDE.md` diria que a temporada ativa do Quack Bet ainda é 2026
+- Tipo: documentação
+- Etapa: documentador (pendências)
+- Destino: descartada: não procede; o `CLAUDE.md` e o `arquitetura.md` atuais já citam 2027
