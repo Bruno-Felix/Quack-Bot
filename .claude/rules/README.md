@@ -22,12 +22,10 @@ Os arquivos estão em `.claude/rules/`. Cada um tem um frontmatter `paths:` com 
 | [arquitetura.md](arquitetura.md) | Inicialização, scheduler, bancos, utilitários, variáveis de ambiente | — |
 | [quack_bet.md](quack_bet.md) | Quack Bet (Brasileirão) — consulta | `/proximos_jogos`, `/ranking_quack_bet` |
 | [quack_bet_aposta.md](quack_bet_aposta.md) | Quack Bet (Brasileirão) — operação e pontuação | `/catalogar_jogos`, `/registrar_resultado`, `/arquivar_jogo`, `/listar_jogos`, `/listar_usuarios`, `/listar_palpites` + tarefas automáticas |
-| [quack_bet_copa.md](quack_bet_copa.md) | Quack Bet da Copa do Mundo 2026 | `/postar_rodada_copa`, `/registrar_resultado_copa`, `/adicionar_pontos_faltantes_copa`, `/jogos_sem_resultado_copa`, `/palpite_copa`, `/meus_palpites`, `/jogos_copa`, `/copa_meus_palpites`, `/ranking_copa`, `/ranking_acertos_apostas_copa` |
-| [cartola.md](cartola.md) | Mercado do Cartola FC | `/cartola` + alerta automático |
+| [quack_bet_copa.md](quack_bet_copa.md) | Quack Bet da Copa do Mundo 2026 | `/postar_rodada_copa`, `/registrar_resultado_copa`, `/palpite_copa`, `/meus_palpites`, `/copa_meus_palpites`, `/ranking_copa`, `/ranking_acertos_apostas_copa` |
 | [guess.md](guess.md) | Jogo de adivinhar idol de K-pop | `/guess_idol`, `!guess`, `!gs` |
 | [aniversario_bobo.md](aniversario_bobo.md) | Cadastro de aniversários dos membros | `/adicionar_aniversario`, `/remover_aniversario`, `/listar_aniversarios` |
 | [aniversario_alerta.md](aniversario_alerta.md) | Aviso diário de aniversariantes | tarefa diária 10:00 |
-| [aniversario_idol.md](aniversario_idol.md) | Aniversários de idols (scraping) | `/aniversario_idol` |
 | [music.md](music.md) | Calendário de lançamentos de K-pop (scraping) | `/calendario_kpop` |
 | [images.md](images.md) | Montagem de imagem em templates de idols | `/idols` |
 | [message.md](message.md) | Reações automáticas por palavra-chave | listener `on_message` |

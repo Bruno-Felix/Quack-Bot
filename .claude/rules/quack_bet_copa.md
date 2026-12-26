@@ -23,7 +23,7 @@ paths:
 
 A feature tem **dois jogos independentes**:
 
-1. **Palpites por partida**: igual ao Quack Bet do Brasileirão. Os usuários reagem na mensagem do jogo, e quem acerta ganha **3 pontos fixos** no código atual (ver ponto de atenção 15).
+1. **Palpites por partida**: igual ao Quack Bet do Brasileirão. Os usuários reagem na mensagem do jogo, e quem acerta ganha **3 pontos fixos** no código atual (ver ponto de atenção 13).
 
 Os dados também aparecem no site, em `/copa` (ver [site.md](site.md#páginas-da-copa)).
 2. **Aposta da fase de grupos**: cada usuário monta uma aposta única com Líderes, Classificados e Lanternas pelo painel `/palpite_copa`. O ranking é por número de acertos, comparado com a classificação final dos grupos.
@@ -108,7 +108,6 @@ stateDiagram-v2
     0 --> 1: /postar_rodada_copa
     1 --> 2: fechar_palpites_copa (horário do jogo passou)
     2 --> 3: /registrar_resultado_copa
-    3 --> 3: /adicionar_pontos_faltantes_copa
 ```
 
 ### `/postar_rodada_copa rodada`
@@ -152,38 +151,6 @@ stateDiagram-v2
    - `UPDATE jogos SET resultado = ?, status = 3`.
    - `pontuar_usuarios_copa(jogo_id, resultado)`: **cada acertador recebe +3 pontos**, um valor fixo que não depende da popularidade do palpite.
 3. Embed verde com o resultado por extenso ("Vitória de {seleção}" ou "Empate") e `🏆 N usuário(s)`.
-
-### `/adicionar_pontos_faltantes_copa partida_id pontos`
-
-Correção manual: soma pontos extras a quem acertou um jogo já finalizado.
-
-| Parâmetro | Tipo | Regra |
-|---|---|---|
-| `partida_id` | int | jogo com resultado registrado |
-| `pontos` | int | > 0 |
-
-1. `pontos <= 0` → `❌ A quantidade de pontos deve ser maior que zero.`
-2. Jogo inexistente → erro. `status != 3` ou `resultado` nulo → "… ainda não possui um resultado registrado."
-3. Cada `user_id` em `palpites` com `palpite = resultado` recebe `pontos += N`.
-4. Embed azul com o resultado e `➕ N ponto(s) para X usuário(s)`.
-
-**Não é idempotente:** cada execução soma de novo.
-
-### `/jogos_sem_resultado_copa`
-
-Lista os jogos com `status = 2` e `resultado IS NULL`, ordenados por data e hora. Nenhum → `✅ Não há jogos pendentes de resultado.` Caso contrário, mostra um embed vermelho com um campo por jogo (grupo, rodada, data e `ID`).
-
-### `/jogos_copa [rodada] [grupo]`
-
-| Parâmetro | Tipo | Regra |
-|---|---|---|
-| `rodada` | int opcional | 1, 2 ou 3 |
-| `grupo` | str opcional | A–L (normalizado para maiúsculo) |
-
-1. Sem nenhum dos dois → mensagem efêmera com exemplos de uso.
-2. Validações (efêmeras): rodada fora de 1–3, grupo fora de A–L.
-3. `get_jogos(rodada, grupo)`: filtros dinâmicos, ordenados por rodada, grupo, data e hora.
-4. Embed público `<:copa:…> Rodada N • Grupo X` com um campo por jogo.
 
 ### `/copa_meus_palpites rodada`
 
@@ -301,14 +268,12 @@ Essa pontuação **não** entra em `usuarios.pontos`. É um ranking separado.
 3. **Canal de postagem × canal de leitura:** `/postar_rodada_copa` posta no canal em que foi usado, mas `fechar_palpites_copa` busca a mensagem em `ESPORTES_CHANNEL_ID`. Se o comando for usado em outro canal, o jogo fica preso em status 1.
 4. **`/postar_rodada_copa` não responde à interação** (sem `defer` nem `send_message` no caminho de sucesso). O Discord mostra "A aplicação não respondeu", embora as mensagens sejam postadas.
 5. **Mensagem de validação desatualizada:** o código aceita as rodadas 1–8, mas o texto diz "1, 2, 3, 4, 5 ou 6", e o `describe` diz "1 a 7".
-6. **`/jogos_copa` e `/copa_meus_palpites` só aceitam as rodadas 1–3.** Não dá para consultar o mata-mata, e o filtro de grupo não aceita valores como `oitavas`.
+6. **`/copa_meus_palpites` só aceita as rodadas 1–3.** Não dá para consultar o mata-mata.
 7. **IDs de seleção dependem da ordem de inserção** (o `id` do JSON é ignorado). O ranking de acertos e os jogos referenciam esses IDs.
-8. **`/adicionar_pontos_faltantes_copa` não é idempotente.**
-9. **Mais de uma reação por usuário** gera vários palpites. O usuário pode pontuar com mais de um resultado e inflar o total.
-10. **Embeds sem limite de campos:** com mais de 25 jogos, `/jogos_sem_resultado_copa` falha.
-11. **Ranking vazio:** `RankingCopaView` mostra "Página 1/0" e uma descrição vazia.
-12. **Botões dos rankings não restringem o autor:** qualquer pessoa pode paginar.
-13. **Sem permissão** nos comandos de administração (postar, registrar e ajustar pontos).
-14. Funções não usadas: `buscar_selecoes`, `get_todos_jogos`.
-15. **Pontuação real diferente do código:** `pontuar_usuarios_copa` soma +3, mas os `usuarios.pontos` do banco batem exatamente com 1 ponto por acerto nos grupos, 2 nos 16 avos e oitavas e 3 das quartas em diante. O valor foi trocado no código ao longo da Copa. O site usa essa tabela (`consultas_copa.PONTOS_POR_RODADA`).
-16. **Jogos duplicados das oitavas:** os IDs 105–110 (status 0, sem `message_id`) são cópias dos jogos 91–96, criadas pelo `popular_jogos_copa` rodando com outro `partida_id` inicial. O site os esconde.
+8. **Mais de uma reação por usuário** gera vários palpites. O usuário pode pontuar com mais de um resultado e inflar o total.
+9. **Ranking vazio:** `RankingCopaView` mostra "Página 1/0" e uma descrição vazia.
+10. **Botões dos rankings não restringem o autor:** qualquer pessoa pode paginar.
+11. **Sem permissão** nos comandos de administração (postar e registrar).
+12. Funções não usadas: `buscar_selecoes`, `get_todos_jogos`.
+13. **Pontuação real diferente do código:** `pontuar_usuarios_copa` soma +3, mas os `usuarios.pontos` do banco batem exatamente com 1 ponto por acerto nos grupos, 2 nos 16 avos e oitavas e 3 das quartas em diante. O valor foi trocado no código ao longo da Copa. O site usa essa tabela (`consultas_copa.PONTOS_POR_RODADA`).
+14. **Jogos duplicados das oitavas:** os IDs 105–110 (status 0, sem `message_id`) são cópias dos jogos 91–96, criadas pelo `popular_jogos_copa` rodando com outro `partida_id` inicial. O site os esconde.
