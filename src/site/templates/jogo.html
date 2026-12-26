@@ -5,7 +5,7 @@
 {% block conteudo %}
   {% set pre = prefixo | default('') %}
   <h1 class="confronto">{{ escudo(jogo.casa) }} {{ jogo.casa.nome }} x {{ jogo.visitante.nome }} {{ escudo(jogo.visitante) }}</h1>
-  <p class="sub">{{ jogo.partida_data | data }}{% if jogo.fase_nome %} · {{ jogo.fase_nome }}{% endif %} · ID {{ jogo.partida_id }}</p>
+  <p class="sub">{{ jogo.partida_data | data(jogo.horario_confirmado | default(true)) }}{% if jogo.fase_nome %} · {{ jogo.fase_nome }}{% endif %} · ID {{ jogo.partida_id }}</p>
 
   <div class="metricas">
     <div class="metrica">

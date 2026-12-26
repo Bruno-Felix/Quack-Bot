@@ -4,6 +4,7 @@ paths:
     - 'src/quack_bet/quack_banco.py'
     - 'src/utils/bancos.py'
     - 'src/utils/clubes_br.py'
+    - 'src/utils/datas.py'
     - 'src/data/times_br.json'
     - 'src/data/times_br_2027.json'
     - 'src/utils/triples_colors.py'
@@ -34,19 +35,30 @@ Mostra os próximos jogos cadastrados.
 
 1. `quack_banco.get_proximos_jogos(limite=15)`:
    ```sql
-   SELECT partida_id, partida_data, clube_casa, clube_visitante
+   SELECT partida_id, partida_data, clube_casa, clube_visitante, status
    FROM jogos
    WHERE partida_data >= :agora
    ORDER BY partida_data ASC
    LIMIT 15
    ```
    `:agora` = `datetime.now().isoformat(sep=" ", timespec="seconds")` → `YYYY-MM-DD HH:MM:SS`. A comparação é **lexicográfica** sobre texto, o que funciona porque o formato é ordenável.
-2. Não filtra por status: aparecem jogos em qualquer status, desde que a data seja futura. Isso inclui jogos arquivados (status 4) com data futura.
+2. Não filtra por status: aparecem jogos em qualquer status, desde que a data seja futura. Isso inclui jogos arquivados (status 4) com data futura. O `status` só serve para calcular o `horario_confirmado` de cada jogo devolvido (ver [Horário confirmado](#horário-confirmado)).
 3. Para cada jogo, a temporada é o ano de `partida_data` (`temporada_do_jogo`), e o título vem de `clubes_br.titulo_confronto` (cadastro daquela temporada; clube ausente vira `Clube {id}` e emoji vazio é omitido).
 4. Monta um embed `Quack Bet • Próximos Jogos <:brasileirao:…>` com cor aleatória; um campo por jogo:
    - nome: `{emoji} {Casa} x {Visitante} {emoji}`
-   - valor: `partida_data` como está no banco.
+   - valor: `datas.formatar_data(partida_data, horario_confirmado)` (`src/utils/datas.py`) → `27/01/2027 16:00`, ou `27/01/2027 · horário a definir`.
 5. Sem jogos → campo "Sem jogos agendados".
+
+### Horário confirmado
+
+`quack_banco.horario_confirmado(temporada, status, clube_casa, clube_visitante)` é a regra usada por este comando e pela página do jogo no [site](site.md). Só consulta a memória (não abre banco nem chama a ESPN).
+
+- Devolve **falso** só para jogo com status 0, da temporada ativa (`TEMPORADA_QUACK_BET`) e com o confronto fora de `quack_banco.confrontos_confirmados` (os confirmados pela ESPN na última sincronização; IDs comparados como texto).
+- Status 1 a 4 e outras temporadas sempre mostram dia e horário.
+- Depois de reiniciar o bot, o conjunto começa vazio: todos os jogos com status 0 aparecem como "a definir" até a primeira sincronização dar certo (rotina das `:00`/`:30` ou `/catalogar_jogos`).
+- Quem precisar da confirmação deve chamar a função, e não importar `confrontos_confirmados` pelo nome: o objeto é reatribuído a cada sincronização, e o nome importado ficaria com o conjunto antigo.
+
+`datas.formatar_data(valor, horario_confirmado=True)` recebe `YYYY-MM-DD HH:MM:SS`. Valor fora desse formato volta como veio, e vazio vira `-`, qualquer que seja o segundo parâmetro.
 
 ---
 
@@ -90,5 +102,6 @@ Ranking geral dos usuários.
 - `get_proximos_jogos` usa `datetime.now()` **sem fuso**. Em servidor UTC, jogos que já começaram (até 3 h antes) ainda aparecem como "próximos".
 - `/ranking_quack_bet` faz um `fetch_user` por usuário, sem `try/except`: um usuário apagado derruba o comando, e rankings grandes ficam lentos.
 - A descrição do embed tem limite de 4096 caracteres; com muitos usuários o envio falha. Blocos vazios (menos de 4 ou 11 usuários) aparecem como blocos de código vazios.
-- `/proximos_jogos` mostra o horário do banco mesmo quando a ESPN ainda não o confirmou (horários provisórios), sem indicar isso.
+- **Horário provisório:** `/proximos_jogos` esconde o horário não confirmado, mas o filtro e a ordem continuam usando a `partida_data` do banco. O jogo some da lista quando o horário provisório passa (decisão).
+- **Jogo adiado sem nova data** (status 0): a sincronização ignora o evento e o banco guarda a data antiga, então o jogo aparece como "dia antigo · horário a definir", embora o dia também possa ter mudado.
 - A anotação de tipo de `proximos_jogos` está como `discord.Integration` (deveria ser `Interaction`); não afeta a execução.

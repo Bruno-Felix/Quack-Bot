@@ -123,7 +123,7 @@ Se um `partida_id` gravado agora ficar em mais de um jogo → `ValueError` e nad
 
 Nesses casos o `partida_id` novo ainda é gravado.
 
-**Horários confirmados:** `quack_banco.confrontos_confirmados` guarda em memória os confrontos com `horario_confirmado` da última sincronização completa. Se a ESPN falhar, vale a última consulta boa. Ao reiniciar, o conjunto começa vazio.
+**Horários confirmados:** `quack_banco.confrontos_confirmados` guarda em memória os confrontos com `horario_confirmado` da última sincronização completa. Se a ESPN falhar, vale a última consulta boa. Ao reiniciar, o conjunto começa vazio. Além da postagem, ele decide quando `/proximos_jogos` e a página do jogo no site mostram "horário a definir", por meio de `quack_banco.horario_confirmado` (ver [quack_bet.md](quack_bet.md#horário-confirmado)).
 
 ---
 
@@ -227,7 +227,7 @@ Efeitos: o jogo deixa de ser pego por `processar_palpites` (`status IN (0, 1)`),
 1. Status inválido → `❌ Status inválido. Use apenas: 0, 1, 2, 3 ou 4.`
 2. `get_jogos_por_status(status)` → `SELECT … WHERE status = ? ORDER BY partida_data ASC`.
 3. Vazio → `📭 Nenhum jogo encontrado com esse status.`
-4. Embed `Quack Bet • Jogos {Cadastrados|Postados|Palpites encerrados|Finalizados|Arquivados}` com **até 20** jogos: confronto e `📅 {data} | 🆔 {partida_id} {message_id}`.
+4. Embed `Quack Bet • Jogos {Cadastrados|Postados|Palpites encerrados|Finalizados|Arquivados}` com **até 20** jogos: confronto e `📅 {data} | 🆔 {partida_id} {message_id}`. A `{data}` é a do banco, sem passar por `horario_confirmado`.
 
 Útil para descobrir o `partida_id` antes de `/registrar_resultado` (status 2) ou `/arquivar_jogo`, para conferir se o `message_id` foi gravado e para conferir os arquivados.
 
@@ -311,7 +311,7 @@ Função de uso único em `quack_banco.py`, com um dicionário fixo `partida_id 
 
 ## Pontos de atenção
 
-1. **Reinício com a ESPN fora do ar:** os horários confirmados ficam só em memória, então nada é postado até uma sincronização dar certo. As mensagens pendentes de edição também se perdem no reinício.
+1. **Reinício com a ESPN fora do ar:** os horários confirmados ficam só em memória, então nada é postado até uma sincronização dar certo, e os jogos com status 0 aparecem como "horário a definir" em `/proximos_jogos` e na página do jogo. As mensagens pendentes de edição também se perdem no reinício.
 2. **Jogo postado e adiado sem nova data fecha na data antiga** (decisão): o evento `STATUS_POSTPONED` é ignorado e a data do banco não muda. Depois de fechado (status 2), a sincronização não o atualiza mais, mesmo que a ESPN marque nova data.
 3. **Jogos sem `message_id` com data passada** não são postados e continuam em status 0. `fechar_palpites` tenta buscá-los a cada ciclo e loga erro. Acontece, por exemplo, com o bot parado ou com horário nunca confirmado.
 4. **Um clube sem cadastro aborta a sincronização inteira** (nada é gravado) até o JSON da temporada ser corrigido.
@@ -326,3 +326,4 @@ Função de uso único em `quack_banco.py`, com um dicionário fixo `partida_id 
 13. **Banco por temporada depende da constante:** `usuarios.pontos`/`acertos` são acumulados e `jogos` não tem coluna de temporada. A próxima virada exige trocar `TEMPORADA_QUACK_BET` e cadastrar os clubes do ano em `clubes_br.py`. A sincronização só grava jogos do ano da constante.
 14. **Arquivar é irreversível pelo bot:** não há `/desarquivar_jogo`. Reverter exige editar o banco à mão, e o status anterior só está na linha `[arquivar_jogo]` do log. Fazer backup do `.db` antes de arquivar em produção.
 15. **`/proximos_jogos` lista jogos arquivados com data futura:** o status 4 não entra em `fechar_palpites`, mas `/proximos_jogos` não filtra status.
+16. **`/listar_jogos` mostra horário provisório como certo:** em status 0, a data do banco aparece sem indicar se a ESPN já confirmou o horário.

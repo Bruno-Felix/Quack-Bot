@@ -3,7 +3,7 @@ import sqlite3
 from collections import Counter, defaultdict
 from datetime import date, timedelta
 
-from src.quack_bet.quack_banco import calcular_pontos_por_acerto, temporada_do_jogo
+from src.quack_bet.quack_banco import calcular_pontos_por_acerto, horario_confirmado, temporada_do_jogo
 from src.utils import bancos
 from src.utils.clubes_br import get_clube, nome_clube
 
@@ -159,6 +159,10 @@ def get_jogo(temporada, partida_id):
         return None
 
     jogo = montar_jogo(row)
+    # Fora de montar_jogo: só a página e a API do jogo levam esta informação.
+    jogo["horario_confirmado"] = horario_confirmado(
+        temporada, row["status"], row["clube_casa"], row["clube_visitante"]
+    )
     # Uso interno (leitura das reações); rotas.dados_jogo remove antes de exibir.
     jogo["message_id"] = row["message_id"]
 
