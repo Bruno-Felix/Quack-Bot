@@ -45,7 +45,6 @@ Os Cogs são obtidos uma única vez com `bot.get_cog("<NomeDaClasse>")` no iníc
 
 | Quando | Job | Documentação |
 |---|---|---|
-| a cada hora, `:00` | `Cartola.call_rodada_cartola()` — alerta de fechamento do mercado | [cartola.md](cartola.md) |
 | diariamente `03:00`, `15:00`, `21:00` | `select_idol_guess_for_today()` — novo idol do dia + reset de tentativas | [guess.md](guess.md) |
 | a cada hora, `:00` | `QuackBetApostas.rotina_quack_bet()` — sincroniza com a ESPN, edita mensagens, fecha e posta | [quack_bet_aposta.md](quack_bet_aposta.md) |
 | a cada hora, `:30` | `QuackBetApostas.rotina_quack_bet(postar=False)` — o mesmo, sem postar | [quack_bet_aposta.md](quack_bet_aposta.md) |
@@ -114,13 +113,8 @@ A **virada do Quack Bet** é trocar `TEMPORADA_QUACK_BET` (hoje já em 2027): o 
 ### `src/utils/triples_colors.py`
 `get_sort_triples_color()` devolve uma cor aleatória (int hex) para embeds. Carrega `src/data/triples_colors.json` (caminho **relativo ao diretório de trabalho**); se falhar, usa uma lista fixa de 24 cores.
 
-### `src/utils/paginator.py`
-- `split_text_by_newline(text, max_length)` — quebra um texto em páginas respeitando quebras de linha.
-- `PaginationView` / `send_paginated_embeds` — paginação com botões ⬅️ / ➡️ / ❌, restrita a quem pediu, timeout 180 s.
-- **Atualmente não é usado** (importado em `aniversario_idol.py`, mas não chamado).
-
 ### `src/mentions.py`
-`get_users_by_reaction(bot, channel_id, message_id, emoji)` — devolve menções (`<@id>`) dos usuários não-bot que reagiram com um emoji. Importado em `cartola.py` e `message.py`, **não é chamado**.
+`get_users_by_reaction(bot, channel_id, message_id, emoji)` — devolve menções (`<@id>`) dos usuários não-bot que reagiram com um emoji. Importado em `message.py`, **não é chamado**.
 
 ### `src/utils/clubes_br.get_clube(clube_id, temporada)`
 Clube por temporada (campos `nome`, `abreviacao`, `id`, `emoji`; comparação por `str(id)`): 2026 lê `times_br.json` (IDs do Cartola), 2027 lê `times_br_2027.json` (IDs da ESPN). Usado pelo Quack Bet, pela tierlist/projeção e pelo site. Detalhes em [quack_tierlist.md](quack_tierlist.md#clubes-por-temporada). `src/quack_bet/times.py` é uma lista antiga (formato da API do Cartola) e não é usada.
@@ -134,7 +128,7 @@ O mesmo módulo tem `clubes_da_temporada(temporada)` (todos os clubes do JSON, u
 | Variável | Uso | Obrigatória |
 |---|---|---|
 | `DISCORD_TOKEN` | Token do bot | Sim |
-| `ESPORTES_CHANNEL_ID` | Canal de postagem/fechamento do Quack Bet, Copa e alertas do Cartola | Sim (Quack Bet/Cartola) |
+| `ESPORTES_CHANNEL_ID` | Canal de postagem/fechamento do Quack Bet e da Copa | Sim (Quack Bet) |
 | `QUACK_BOT_BIRTHDAY_CHANNEL_ID` | Canal do aviso diário de aniversários | Para o alerta |
 | `QUACK_BOT_CHANNEL_ID` | Canal de `Music.hoje_diario` (rotina não agendada) | Não |
 | `SITE_PORT` | Porta do site do Quack Bet (padrão 80, exigida pela Square Cloud). Ver [site.md](site.md) | Não |
@@ -143,7 +137,7 @@ O mesmo módulo tem `clubes_da_temporada(temporada)` (todos os clubes do JSON, u
 | `SOCIAL_LINK_VIEW_TIMEOUT_SECONDS` | Tempo dos botões do link corrigido (padrão 300) | Não |
 | `SOCIAL_LINK_BINDING_TTL_SECONDS` | Tempo de vida dos vínculos original→corrigido (padrão 86400) | Não |
 | `SOCIAL_LINK_CLEANUP_INTERVAL_SECONDS` | Intervalo da limpeza dos vínculos (padrão 3600) | Não |
-| `CARTOLA_REACTIONS_MESSAGE_ID`, `JOGOS_CHANNEL_ID`, `JOGOS_REACTIONS_MESSAGE_ID` | Lidas, mas não usadas | Não |
+| `JOGOS_CHANNEL_ID`, `JOGOS_REACTIONS_MESSAGE_ID` | Lidas, mas não usadas | Não |
 | `NOTION_TOKEN`, `DATABASE_NOTION_ID`, `YOUTUBE_API` | Presentes no `.env.example`, sem uso no código | Não |
 
 As variáveis `SOCIAL_LINK_*` não estão no `.env.example`.
@@ -154,7 +148,6 @@ As variáveis `SOCIAL_LINK_*` não estão no `.env.example`.
 |---|---|---|
 | `1374763664305029212` | `quack_banco.processar_palpites` (leitura das reações) | Canal onde as mensagens de palpite do Brasileirão são lidas |
 | `<:brasileirao:1417954810803523795>` | `quack_bet.py`, `quack_bet_aposta.py` | Emoji nos títulos |
-| `<:copa:1512217994414260235>` | `quack_bet_copa.py` | Emoji do `/jogos_copa` |
 | Emojis de clubes | `src/data/times_br.json` (2026) e `times_br_2027.json` (2027) | `emoji` de cada clube |
 | Emojis de reação | `commands/message.py` | Reações automáticas |
 
@@ -169,7 +162,7 @@ Sem uso no código atual: `pyshorteners`, `pandas`, `notion_client`, `google-api
 ## Pontos de atenção gerais
 
 - **Fuso do `schedule`**: a lib usa o horário local da máquina. Se o servidor da Square Cloud estiver em UTC, `03:00/15:00/21:00` não são horários de Brasília.
-- **Chamadas HTTP síncronas** (`requests`) dentro de funções `async` (Cartola, calendário, imagens) bloqueiam o event loop enquanto respondem. A consulta à ESPN do Quack Bet e da tierlist roda em `asyncio.to_thread`.
+- **Chamadas HTTP síncronas** (`requests`) dentro de funções `async` (calendário, imagens) bloqueiam o event loop enquanto respondem. A consulta à ESPN do Quack Bet e da tierlist roda em `asyncio.to_thread`.
 - **`on_ready` pode disparar de novo** em reconexões. Nesse caso `load_extension` lança `ExtensionAlreadyLoaded`, cai no `except` e o scheduler não é recriado (comportamento seguro, mas silencioso).
 - **Se um Cog falhar ao carregar**, `get_cog` devolve `None` e o job correspondente quebra com `AttributeError` toda vez que roda.
-- **Comandos de admin sem checagem de permissão**: qualquer membro pode catalogar jogos, registrar resultados, postar rodadas e ajustar pontos.
+- **Comandos de admin sem checagem de permissão**: qualquer membro pode catalogar jogos, registrar resultados e postar rodadas.

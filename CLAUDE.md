@@ -1,6 +1,6 @@
 # Quack Bot - Bobeira
 
-Bot de Discord (discord.py) usado no servidor Bobeira. A principal funcionalidade é o **Quack Bet**: palpites de vitória/empate/derrota nos jogos do Brasileirão. Há também Quack Bet da Copa, tierlist dos times com projeção de pontos, site de visualização do Quack Bet, Cartola, aniversários, guess de idols de K-pop, lançamentos de música e correção de links sociais.
+Bot de Discord (discord.py) usado no servidor Bobeira. A principal funcionalidade é o **Quack Bet**: palpites de vitória/empate/derrota nos jogos do Brasileirão. Há também Quack Bet da Copa, tierlist dos times com projeção de pontos, site de visualização do Quack Bet, aniversários, guess de idols de K-pop, lançamentos de música e correção de links sociais.
 
 Código, mensagens, comandos e commits são em **português**.
 
@@ -59,7 +59,7 @@ python main.py
 
 - `main.py` — cria o bot, carrega **todo** `.py` em `commands/` como extensão, sincroniza slash commands e inicia o scheduler.
 - `commands/` — Cogs (cada arquivo tem `async def setup(bot)`). Comandos são `app_commands` (slash).
-- `src/` — lógica e acesso a dados, separados por feature (`quack_bet/`, `quack_bet_copa/`, `quack_tierlist/`, `cartola/`, `guess/`, ...).
+- `src/` — lógica e acesso a dados, separados por feature (`quack_bet/`, `quack_bet_copa/`, `quack_tierlist/`, `guess/`, ...).
 - `src/site/` — site de visualização do Quack Bet (aiohttp + Jinja2), servido dentro do processo do bot pelo Cog `commands/site.py`, lendo os bancos em modo somente leitura.
 - `src/schedule.py` — tarefas periódicas com a lib `schedule`, chamando métodos de Cogs via `bot.get_cog("NomeDoCog")`.
 - `src/data/` — JSONs estáticos (ex.: `times_br.json` com clubes do Cartola, nomes e emojis, e `times_br_2027.json` com os da ESPN).
