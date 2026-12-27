@@ -13,8 +13,8 @@
 | Documentação (documentador) | concluída | 10 arquivos `.md`. Uma diferença do plano: no roteiro de deploy, a falta de "Schedule Sincronizado!!" só indica Cog com erro se a lista não terminar com a linha de traços, porque o `bot.tree.sync()` também pode falhar |
 | Testes (testador) | concluída | Passou em todos os critérios verificáveis, na primeira execução do script |
 | Revisão (revisor) | concluída | Aprovado; 1 ajuste menor de texto, aplicado pelo `documentador` |
-| PR | em andamento | |
-| Pendências (usuário) | pendente | |
+| PR | concluída | https://github.com/Bruno-Felix/Quack-Bot/pull/47 |
+| Pendências (usuário) | concluída | "Agora não": as 3 foram documentadas em `docs/pendencias/` |
 
 ## Decisões da entrevista
 | Decisão | Escolha | Origem |
@@ -86,7 +86,7 @@ Aprovado, sem problemas bloqueantes. Um ajuste menor pedido ao `documentador`: n
 - Gravidade: baixa
 - Onde: `commands/quack_bet_aposta.py`, `listar_jogos` (`for jogo in jogos[:20]`)
 - Etapa: revisor
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/listar-jogos-corta-em-20-sem-avisar.md
 
 **O que acontece:** o comando lista os 20 jogos mais antigos do status e não informa que cortou o resto.
 **Quando acontece:** em qualquer status com mais de 20 jogos, como o status 0 com os 380 jogos de 2027 catalogados.
@@ -98,7 +98,7 @@ Aprovado, sem problemas bloqueantes. Um ajuste menor pedido ao `documentador`: n
 - Gravidade: baixa
 - Onde: `commands/music.py`, decorador de `calendario_kpop`
 - Etapa: testador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/calendario-kpop-descricao-errada.md
 
 **O que acontece:** a descrição é "Veja os lançamentos de kpop do dia", mas o comando chama `get_month_kpop_calendar` e responde "Todos os lançamentos do Mes".
 **Quando acontece:** sempre que o comando aparece na lista do Discord.
@@ -110,7 +110,7 @@ Aprovado, sem problemas bloqueantes. Um ajuste menor pedido ao `documentador`: n
 - Gravidade: média
 - Onde: `main.py`, `load_commands` e `on_ready`
 - Etapa: planejador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/cog-com-erro-para-o-bot.md
 
 **O que acontece:** a primeira exceção ao carregar um Cog interrompe a carga dos demais, a sincronização dos comandos e o início do agendador. O processo continua ligado, e o log mostra só a mensagem do erro, sem o traceback.
 **Quando acontece:** quando qualquer arquivo de `commands/` falha ao carregar, por exemplo por import inexistente ou JSON inválido.
