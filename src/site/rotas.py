@@ -9,6 +9,8 @@ import jinja2
 from aiohttp import web
 
 from src.quack_bet import quack_banco
+from src.quack_tierlist.marcas import PRIMEIRA_TEMPORADA_VOTOS
+from src.quack_tierlist.projecao import TOTAL_CLUBES
 from src.site import consultas, consultas_copa, consultas_projecao
 from src.site.protecao import Cache, criar_limitador
 from src.utils import bancos
@@ -167,6 +169,10 @@ def criar_app(bot):
             web.get(f"{prefixo}/jogos", pagina_jogos),
             web.get(f"{prefixo}/jogo/{{partida_id}}", pagina_jogo),
             web.get(f"{prefixo}/projecao", pagina_projecao),
+            # Antes de /projecao/{clube_id}, que também casaria com /projecao/votos.
+            web.get(f"{prefixo}/projecao/votos", pagina_votos),
+            web.get(f"{prefixo}/projecao/votos/{{votacao_id}}", pagina_votos),
+            web.get(f"{prefixo}/projecao/votos/{{votacao_id}}/{{user_id}}", pagina_votos),
             web.get(f"{prefixo}/projecao/{{clube_id}}", pagina_projecao_clube),
             web.get(f"{prefixo_api}/ranking", api_ranking),
             web.get(f"{prefixo_api}/jogador/{{user_id}}", api_jogador),
@@ -530,6 +536,36 @@ async def dados_projecao_clube(request, temporada):
     }
 
 
+async def dados_votos(request, temporada, votacao_id):
+    """Ranking de uma votação fechada, com os nomes. None se a votação não existe."""
+    async def produzir():
+        votos = await asyncio.to_thread(consultas_projecao.get_votos, temporada, votacao_id)
+        if not votos:
+            return None
+
+        com_membros(request.app["bot"], votos["pessoas"])
+        return {**votos, "pessoas": consultas_projecao.ordenar_ranking(votos["pessoas"])}
+
+    return await request.app["cache"].obter(("votos", temporada, votacao_id), produzir)
+
+
+def achar_pessoa(votos, user_id):
+    return next((p for p in votos["pessoas"] if p["user_id"] == user_id), None)
+
+
+async def links_votacoes(request, temporada, votacoes, user_id):
+    """Seletor de votação: mantém a pessoa nas votações em que ela votou."""
+    links = []
+    for votacao in votacoes:
+        href = f"{prefixo_brasileirao(temporada)}/projecao/votos/{votacao['votacao_id']}"
+        if user_id:
+            votos = await dados_votos(request, temporada, votacao["votacao_id"])
+            if votos and achar_pessoa(votos, user_id):
+                href += f"/{user_id}"
+        links.append({**votacao, "href": href})
+    return links
+
+
 # ----------------------------------------------------------------------------------
 # Páginas
 # Os dados vêm do cache: as páginas criam um contexto novo em vez de alterá-los.
@@ -581,7 +617,52 @@ async def pagina_projecao(request, temporada):
     dados = await dados_projecao(request, temporada)
     return aiohttp_jinja2.render_template(
         "projecao.html", request,
-        {"dados": dados, **contexto_brasileirao(temporada), "pagina": "projecao"},
+        {
+            "dados": dados,
+            "tem_votos": temporada >= PRIMEIRA_TEMPORADA_VOTOS,
+            **contexto_brasileirao(temporada),
+            "pagina": "projecao",
+        },
+    )
+
+
+@pagina_brasileirao
+async def pagina_votos(request, temporada):
+    contexto = contexto_brasileirao(temporada)
+    if temporada < PRIMEIRA_TEMPORADA_VOTOS:
+        return nao_encontrado(request, "Página não encontrada.", contexto)
+
+    # A lista fica fora do cache: o link de uma votação recém-fechada vale na hora.
+    votacoes = await asyncio.to_thread(consultas_projecao.get_votacoes_fechadas, temporada)
+    pedida = request.match_info.get("votacao_id")
+    user_id = request.match_info.get("user_id")
+
+    # Sem votação na URL, abre a última fechada. O ID da URL é comparado como texto
+    # e só vai ao banco se estiver na lista.
+    votacao = next((v for v in votacoes if pedida in (None, str(v["votacao_id"]))), None)
+    votos = await dados_votos(request, temporada, votacao["votacao_id"]) if votacao else None
+
+    if pedida is not None and not votos:
+        return nao_encontrado(request, "Votação não encontrada ou ainda aberta.", contexto)
+
+    pessoa = None
+    if user_id is not None:
+        pessoa = achar_pessoa(votos, user_id)
+        if not pessoa:
+            return nao_encontrado(request, "Essa pessoa não votou nesta votação.", contexto)
+
+    return aiohttp_jinja2.render_template(
+        "votos.html", request,
+        {
+            "votacao": votacao,
+            "votacoes": await links_votacoes(request, temporada, votacoes, user_id),
+            "votos": votos,
+            "pessoa": pessoa,
+            "tiers": consultas_projecao.montar_tierlist_pessoa(pessoa, temporada) if pessoa else None,
+            "total_clubes": TOTAL_CLUBES,
+            **contexto,
+            "pagina": "projecao",
+        },
     )
 
 

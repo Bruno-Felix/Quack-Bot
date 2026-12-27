@@ -136,6 +136,7 @@ O mesmo módulo tem `clubes_da_temporada(temporada)` (todos os clubes do JSON, u
 | `SITE_PORT` | Porta do site do Quack Bet (padrão 80, exigida pela Square Cloud). Ver [site.md](site.md) | Não |
 | `SITE_CACHE_SECONDS` | Validade do cache das páginas do site (padrão 60; `0` desliga) | Não |
 | `SITE_LIMITE_POR_MINUTO` | Acessos por IP por minuto no site (padrão 60; `0` desliga) | Não |
+| `SITE_URL` | Endereço público do site (com `http://` ou `https://`), usado no link do `/tierlist pessoa`; vazia ou sem o esquema, o embed sai sem link. Ver [quack_tierlist.md](quack_tierlist.md#tierlist-pessoa) | Não |
 | `SOCIAL_LINK_VIEW_TIMEOUT_SECONDS` | Tempo dos botões do link corrigido (padrão 300) | Não |
 | `SOCIAL_LINK_BINDING_TTL_SECONDS` | Tempo de vida dos vínculos original→corrigido (padrão 86400) | Não |
 | `SOCIAL_LINK_CLEANUP_INTERVAL_SECONDS` | Intervalo da limpeza dos vínculos (padrão 3600) | Não |

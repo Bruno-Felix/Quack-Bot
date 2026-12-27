@@ -3,17 +3,8 @@
 {% block titulo %}Projeção · Quack Bet{% endblock %}
 
 {% block cabecalho %}
+{% include "_tierlist_estilo.html" %}
 <style>
-  :root { --tier1: #3fb950; --tier2: #8bc34a; --tier3: #d4a72c; --tier4: #f0883e; --tier5: #e5534b; }
-  .tiers { display: flex; flex-direction: column; gap: 8px; }
-  .tier-linha { display: grid; grid-template-columns: 170px 1fr; border: 1px solid var(--borda); border-radius: 10px; overflow: hidden; }
-  .tier-nome { padding: 10px 12px; font-weight: 600; font-size: 13px; color: #16191f; display: flex; flex-direction: column; justify-content: center; }
-  .tier-nome small { font-weight: 500; opacity: 0.75; }
-  .tier-clubes { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px; align-items: center; }
-  .chip-clube { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px 4px 6px; border-radius: 999px; background: var(--bg); border: 1px solid var(--borda); font-size: 13px; }
-  .chip-clube small { color: var(--suave); font-variant-numeric: tabular-nums; }
-  @media (max-width: 640px) { .tier-linha { grid-template-columns: 1fr; } }
-  .marca-tier { display: inline-block; min-width: 24px; padding: 2px 6px; border-radius: 6px; text-align: center; font-size: 12px; font-weight: 700; color: #16191f; }
   .dif-pos { color: var(--acerto); font-weight: 600; }
   .dif-neg { color: var(--erro); font-weight: 600; }
   .dif-zero { color: var(--destaque); font-weight: 600; }
@@ -31,6 +22,15 @@
   .passos li::before { content: counter(passo); position: absolute; left: 14px; top: 14px; width: 26px; height: 26px; border-radius: 50%; background: var(--destaque-fundo); color: var(--texto); font-weight: 700; text-align: center; line-height: 26px; }
   .passos li strong { display: block; color: var(--texto); }
 </style>
+{% if tem_votos %}
+<style>
+  /* Chamada para a página de votos */
+  .chamada { display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px 20px; }
+  .chamada h2 { margin: 0 0 2px; }
+  .chamada p { margin: 0; color: var(--suave); }
+  @media (max-width: 640px) { .chamada .botao { width: 100%; text-align: center; } }
+</style>
+{% endif %}
 {% endblock %}
 
 {% macro marca_tier(tier) -%}
@@ -53,6 +53,16 @@
   {%- endif -%}
 {%- endmacro %}
 
+{% macro chamada_votos(pre) %}
+  <div class="card chamada">
+    <div>
+      <h2>Quem está acertando a tierlist?</h2>
+      <p>Veja o voto de cada pessoa e os times certos até agora.</p>
+    </div>
+    <a class="botao" href="{{ pre }}/projecao/votos">Ver os votos</a>
+  </div>
+{% endmacro %}
+
 {% block conteudo %}
   {% set pre = prefixo | default('') %}
   {% if not dados %}
@@ -60,10 +70,12 @@
     <h1>Projeção do Brasileirão {{ temporada }}</h1>
     <p>Ainda não há jogos de {{ temporada }} sincronizados. Use /tierlist_sincronizar no Discord.</p>
   </div>
+  {% if tem_votos %}{{ chamada_votos(pre) }}{% endif %}
   {% elif dados.jogos_disputados == 0 and not dados.tierlist %}
   {% set D = dados %}
   <h1>Projeção do Brasileirão {{ D.temporada }}</h1>
   <p class="sub">Pré-temporada · a tabela e a projeção aparecem depois que a tierlist do servidor for fechada.</p>
+  {% if tem_votos %}{{ chamada_votos(pre) }}{% endif %}
 
   <div class="card pre">
     <div class="abertura">
@@ -128,6 +140,7 @@
   {% set D = dados %}
   <h1>Projeção do Brasileirão {{ D.temporada }}</h1>
   <p class="sub">{{ D.jogos_disputados }} de {{ D.total_jogos }} jogos disputados{% if D.atualizado_em %} · atualizado em {{ D.atualizado_em | data }}{% endif %}</p>
+  {% if tem_votos %}{{ chamada_votos(pre) }}{% endif %}
 
   {% if D.tierlist %}
   {% set T = D.tierlist %}

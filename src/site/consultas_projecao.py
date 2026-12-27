@@ -1,10 +1,13 @@
-"""Consultas da página de projeção (banco da tierlist, somente leitura)."""
+"""Consultas das páginas de projeção e de votos (banco da tierlist, somente leitura)."""
 import sqlite3
+import unicodedata
 from collections import defaultdict
 
 from markupsafe import Markup
 
+from src.quack_tierlist.marcas import calcular_marcas
 from src.quack_tierlist.projecao import NOMES_TIERS, calcular_projecao
+from src.quack_tierlist.tierlist_banco import get_dados_votacao, get_votacoes_fechadas
 from src.site.consultas import montar_clube
 from src.utils import bancos
 
@@ -103,6 +106,42 @@ def get_projecao(temporada):
         # Chaves em texto para o JSON e para a URL.
         "clubes": {str(clube_id): dados for clube_id, dados in clubes.items()},
     }
+
+
+def get_votos(temporada, votacao_id):
+    """Marcas e placares de uma votação fechada, com as pessoas na ordem do ranking.
+
+    Retorna None se a votação não existe ou não está fechada.
+    """
+    dados = get_dados_votacao(temporada, votacao_id)
+    if not dados:
+        return None
+
+    marcas = calcular_marcas(dados["votos"], dados["tiers_servidor"], dados["partidas"], dados["fechada_em"])
+    return {**marcas, "pessoas": list(marcas["pessoas"].values())}
+
+
+def _chave_nome(nome):
+    """Ordem alfabética sem diferenciar acentos nem maiúsculas."""
+    decomposto = unicodedata.normalize("NFKD", nome)
+    return "".join(c for c in decomposto if not unicodedata.combining(c)).casefold()
+
+
+def ordenar_ranking(pessoas):
+    """Ordem do ranking com os empatados em ordem alfabética (pessoas já com "membro")."""
+    return sorted(pessoas, key=lambda p: (p["posicao"], _chave_nome(p["membro"]["nome"])))
+
+
+def montar_tierlist_pessoa(pessoa, temporada):
+    """Voto da pessoa separado por tier, com escudo e marcas, em ordem alfabética."""
+    clubes = sorted(
+        ({**montar_clube(clube_id, temporada), **voto} for clube_id, voto in pessoa["clubes"].items()),
+        key=lambda c: _chave_nome(c["nome"]),
+    )
+    return [
+        {"tier": tier, "nome": nome, "clubes": [c for c in clubes if c["tier"] == tier]}
+        for tier, nome in NOMES_TIERS.items()
+    ]
 
 
 def montar_grafico(clube):

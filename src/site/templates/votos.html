@@ -1,0 +1,281 @@
+{% extends "base.html" %}
+{% from "_macros.html" import avatar, escudo %}
+{% block titulo %}{% if pessoa %}{{ pessoa.membro.nome }} · {% endif %}Votos · Quack Bet{% endblock %}
+
+{% block cabecalho %}
+{% include "_tierlist_estilo.html" %}
+<style>
+  /* Marcas de acerto: .agora (verde, tabela atual), .fech (amarelo, fechamento) e .serv (azul, servidor). */
+  .votos { --tinta-agora: #fff; --tinta-serv: #fff; --tinta-fech: #1b1400; --voto-agora: color-mix(in srgb, var(--acerto) 20%, var(--card)); }
+  @media (prefers-color-scheme: dark) { .votos { --tinta-agora: #08150d; --tinta-serv: #0a1020; } }
+  .votos .so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .votos .sinal { flex: none; display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 5px; vertical-align: -3px; }
+  .votos .sinal svg { width: 11px; height: 11px; }
+  .votos .sinal.agora { background: var(--acerto); color: var(--tinta-agora); }
+  .votos .sinal.fech { background: var(--destaque); color: var(--tinta-fech); }
+  .votos .sinal.serv { background: var(--casa); color: var(--tinta-serv); }
+  .votos .voto { border: 2px solid var(--borda); background: var(--card); }
+  .votos .voto.agora { background: var(--voto-agora); border-color: transparent; }
+  .votos .voto.fech { border-color: var(--destaque); }
+  .votos .voto.serv { border-color: var(--casa); }
+  .votos .leg { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 13px; color: var(--suave); margin: 0 0 16px; padding: 0; list-style: none; }
+  .votos .leg li { display: flex; align-items: center; gap: 8px; }
+  .votos .leg .voto { width: 30px; height: 24px; border-radius: 7px; display: grid; place-items: center; flex: none; }
+  .votos .aviso { border-left: 3px solid var(--acerto); background: var(--card); padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 0 0 20px; font-size: 14px; color: var(--suave); }
+
+  .votos .sub a { text-decoration: underline; text-underline-offset: 2px; }
+  .votos a:focus-visible, .votos th:focus-visible { outline: 2px solid var(--casa); outline-offset: 2px; }
+  .votos .hero h2 { font-size: 22px; margin: 0 0 8px; }
+
+  /* Seletor de votação */
+  .votacoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin-bottom: 20px; }
+  .votacoes a { background: var(--card); border: 1px solid var(--borda); border-radius: 10px; padding: 9px 12px; font-weight: 600; }
+  .votacoes a:hover { text-decoration: none; border-color: var(--suave); }
+  .votacoes a.ativo { background: var(--destaque-fundo); border-color: transparent; }
+  .votacoes small { display: block; font-weight: 400; color: var(--suave); font-size: 12px; }
+
+  /* Pessoa escolhida */
+  .ficha { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 16px 24px; margin-bottom: 24px; }
+  .quem { display: flex; align-items: center; gap: 16px; min-width: 0; }
+  .quem > div { min-width: 0; }
+  .quem .avatar { flex: none; }
+  .quem h1 { font-size: 28px; line-height: 1.15; overflow-wrap: anywhere; }
+  .quem .sub { margin: 0; }
+  .placas { display: flex; gap: 10px; }
+  .placa { border-radius: 14px; padding: 12px 16px; min-width: 190px; }
+  .placa .n { font-size: 40px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .placa .n small { font-size: 15px; font-weight: 500; }
+  .placa .r { display: flex; align-items: center; gap: 7px; margin-top: 8px; font-size: 13px; font-weight: 500; }
+
+  /* Tierlist da pessoa */
+  .fileira { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 16px; padding: 14px 0; border-top: 1px solid var(--borda); }
+  .fileira:first-child { border-top: 0; padding-top: 0; }
+  .fileira h2 { margin: 0; font-size: 15px; display: flex; gap: 8px; align-items: center; }
+  .fileira .nome-tier { font-size: 13px; color: var(--suave); }
+  .pecas { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+  .peca { border-radius: 12px; padding: 12px 6px 10px; display: flex; flex-direction: column; align-items: center; gap: 6px; text-align: center; font-size: 13px; font-weight: 600; min-width: 0; min-height: 126px; }
+  .peca .escudo { width: 40px; height: 40px; }
+  .peca .nome { max-width: 100%; overflow-wrap: anywhere; }
+  .peca .selos { display: grid; gap: 3px; font-size: 11.5px; font-weight: 500; }
+  .peca .selos > span { display: inline-flex; align-items: center; gap: 5px; }
+  .peca .sinal { width: 15px; height: 15px; }
+
+  /* Ranking: a table.ordenavel com o cabeçalho virando barra de ordenação e cada linha, um bloco. */
+  .titulo-ranking { margin: 28px 0 12px; }
+  .votos table, .votos thead, .votos tbody { display: block; }
+  .votos thead { margin-bottom: 10px; }
+  .votos thead tr { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .votos thead tr::before { content: "Ordenar por"; font-size: 13px; color: var(--suave); margin-right: 4px; }
+  .votos th { border: 1px solid var(--borda); border-radius: 999px; padding: 5px 12px; background: var(--card); }
+  .votos th.ordem { background: var(--destaque-fundo); border-color: transparent; font-weight: 600; }
+  .votos tbody { display: grid; gap: 8px; }
+  .votos tbody tr { display: grid; grid-template-columns: 44px minmax(220px, 1fr) minmax(0, 220px) minmax(0, 220px); align-items: center; gap: 0 20px; background: var(--card); border: 1px solid var(--borda); border-radius: 12px; padding: 10px 16px; position: relative; }
+  .votos table.sem-agora tbody tr { grid-template-columns: 44px minmax(220px, 1fr) minmax(0, 300px); }
+  .votos tbody tr:hover { border-color: var(--suave); }
+  .votos tbody tr.escolhida { border: 2px solid var(--texto); padding: 9px 15px; }
+  .votos td { border: 0; padding: 0; min-width: 0; }
+  .votos td.lugar { font-size: 22px; font-weight: 700; text-align: center; font-variant-numeric: tabular-nums; }
+  .votos td.num { text-align: left; }
+  .votos td .pessoa { font-weight: 600; font-size: 16px; max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .votos tr.escolhida .pessoa { font-weight: 700; }
+  .votos td .avatar { width: 44px; height: 44px; flex: none; }
+  /* O link do nome cobre o bloco inteiro. */
+  .votos td .pessoa::after { content: ""; position: absolute; inset: 0; }
+  .medida { display: block; font-size: 13px; color: var(--suave); }
+  .medida strong { font-size: 20px; color: var(--texto); }
+  .pontos { display: grid; grid-template-columns: repeat(20, 1fr); gap: 2px; margin-top: 4px; }
+  .pontos i { height: 7px; border-radius: 2px; background: var(--borda); }
+  .pontos.agora i.on { background: var(--acerto); }
+  .pontos.fech i.on { background: var(--destaque); }
+  .pontos.serv i.on { background: var(--casa); }
+
+  @media (max-width: 820px) {
+    .fileira { grid-template-columns: minmax(0, 1fr); gap: 10px; }
+    .fileira > div:first-child { display: flex; align-items: center; gap: 8px; }
+    .ficha { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 640px) {
+    .votacoes { grid-template-columns: 1fr 1fr; }
+    .votos .card { padding: 14px 12px; }
+    .quem h1 { font-size: 23px; }
+    .placa { flex: 1; min-width: 0; padding: 12px; }
+    .pecas { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    .peca { font-size: 12px; padding: 10px 2px; }
+    .peca .escudo { width: 36px; height: 36px; }
+    .votos .leg { flex-direction: column; }
+    .votos th { padding: 7px 10px; }
+    .votos thead tr::before { flex-basis: 100%; }
+    /* Posição e nome em cima; os placares embaixo, lado a lado. */
+    .votos tbody tr { grid-template-columns: 32px calc(50% - 50px) minmax(0, 1fr); gap: 10px 12px; padding: 12px; }
+    .votos table.sem-agora tbody tr { grid-template-columns: 32px minmax(0, 1fr); }
+    .votos tbody tr.escolhida { padding: 11px; }
+    .votos td.nome-pessoa { grid-column: 2 / -1; }
+    .votos td.num.primeira { grid-column: 1 / 3; grid-row: 2; }
+    .votos td.num.segunda { grid-column: 3; grid-row: 2; }
+    .votos table.sem-agora td.num { grid-column: 1 / -1; grid-row: 2; }
+    .votos td .avatar { width: 38px; height: 38px; }
+  }
+</style>
+{% endblock %}
+
+{# Classe e textos de cada marca (as chaves são as constantes de quack_tierlist/marcas.py). #}
+{% set MARCAS = {
+  'verde': {
+    'classe': 'agora', 'curto': 'agora', 'longo': 'certos agora', 'frase': 'acertou na tabela atual',
+    'legenda': 'Fundo verde: acertou o tier na tabela atual',
+  },
+  'amarelo': {
+    'classe': 'fech', 'curto': 'fechamento', 'longo': 'certos no fechamento', 'frase': 'acertou na tabela do fechamento',
+    'legenda': 'Borda amarela: acertou o tier na tabela do dia em que a votação fechou',
+    'desempate': 'pela tabela do fechamento',
+  },
+  'azul': {
+    'classe': 'serv', 'curto': 'servidor', 'longo': 'iguais ao servidor', 'frase': 'igual à tierlist do servidor',
+    'legenda': 'Borda azul: igual à tierlist do servidor nesta votação',
+    'desempate': 'pela tierlist do servidor',
+  },
+} %}
+
+{% macro sinal(classe) -%}
+  <span class="sinal {{ classe }}" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    {%- if classe == 'agora' -%}<path d="M2 6.5 5 9.5 10.5 3"/>
+    {%- elif classe == 'fech' -%}<path d="M3 11V1.5h7L8 4.2 10 7H3"/>
+    {%- else -%}<path d="M2 4.2h8M2 7.8h8"/>{%- endif -%}
+  </svg></span>
+{%- endmacro %}
+
+{% macro placa(acertos, marca, total) -%}
+  <div class="placa voto {{ marca.classe }}">
+    <div class="n">{{ acertos }}<small> de {{ total }}</small></div>
+    <div class="r">{{ sinal(marca.classe) }}{{ marca.longo }}</div>
+  </div>
+{%- endmacro %}
+
+{% macro medida(acertos, marca, total) -%}
+  <span class="medida">{{ sinal(marca.classe) }} <strong>{{ acertos }}</strong> <span aria-hidden="true">{{ marca.curto }}</span><span class="so-leitor">de {{ total }}: {{ marca.frase }}</span></span>
+  <span class="pontos {{ marca.classe }}" aria-hidden="true">{% for n in range(total) %}<i class="{{ 'on' if n < acertos }}"></i>{% endfor %}</span>
+{%- endmacro %}
+
+{% block conteudo %}
+{% set pre = prefixo | default('') %}
+<div class="votos">
+  {% set verde = MARCAS['verde'] %}
+  {% set fixa = MARCAS[votos.marca_fixa] if votos else none %}
+  {% if pessoa %}
+  <div class="ficha">
+    <div class="quem">
+      {{ avatar(pessoa.membro, 'grande') }}
+      <div>
+        <h1>{{ pessoa.membro.nome }}</h1>
+        <p class="sub">{{ pessoa.posicao }}º entre {{ votos.pessoas | length }} {{ 'votante' if votos.pessoas | length == 1 else 'votantes' }}. <a href="{{ pre }}/projecao/votos/{{ votacao.votacao_id }}">Ver só o ranking</a></p>
+      </div>
+    </div>
+    <div class="placas">
+      {% if votos.tem_verde %}{{ placa(pessoa.acertos_verdes, verde, total_clubes) }}{% endif %}
+      {{ placa(pessoa.acertos_fixos, fixa, total_clubes) }}
+    </div>
+  </div>
+  {% else %}
+  <h1>Quem está acertando a tierlist?</h1>
+  <p class="sub">Votos do Brasileirão {{ temporada }}. <a href="{{ pre }}/projecao">Voltar para a projeção</a></p>
+  {% endif %}
+
+  {% if not votos %}
+  <div class="card hero calmo">
+    <h2>Nenhuma votação fechada em {{ temporada }}</h2>
+    <p>Os votos de cada pessoa aparecem aqui depois que a primeira votação da tierlist for fechada no Discord.</p>
+    <a class="botao secundario" href="{{ pre }}/projecao">Ver a projeção</a>
+  </div>
+  {% else %}
+
+  {# Não usar <nav>: o base.html estiliza todo nav como o menu do topo. #}
+  <div class="votacoes" role="group" aria-label="Escolher votação">
+    {% for v in votacoes %}
+    {% set ativa = v.votacao_id == votacao.votacao_id %}
+    <a href="{{ v.href }}" class="{{ 'ativo' if ativa }}" {{ 'aria-current="page"' | safe if ativa }}>
+      {{ 'Rodada ' ~ v.rodada_referencia if v.rodada_referencia is not none else 'Votação' }}
+      <small>fechada em {{ (v.fechada_em | data)[:10] }}</small>
+    </a>
+    {% endfor %}
+  </div>
+
+  {% if not votos.tem_verde %}
+  <p class="aviso">Os acertos na tabela atual, em verde, aparecem quando todos os {{ total_clubes }} times tiverem jogado. Até lá, o ranking segue os times iguais à tierlist do servidor.</p>
+  {% endif %}
+
+  {% if pessoa %}
+  <div class="card">
+    {% for t in tiers %}
+    <div class="fileira">
+      <div>
+        <h2><span class="marca-tier" style="background: var(--tier{{ t.tier }})" aria-hidden="true">{{ t.tier }}</span>Tier {{ t.tier }}</h2>
+        <span class="nome-tier">{{ t.nome }}</span>
+      </div>
+      <ul class="pecas">
+        {% for c in t.clubes %}
+        <li class="peca voto {{ verde.classe if c.verde }} {{ fixa.classe if c.fixa }}">
+          {{ escudo(c) }}
+          <span class="nome">{{ c.nome }}</span>
+          <span class="selos">
+            {% if not c.verde and not c.fixa %}<span class="so-leitor">sem acerto</span>{% endif %}
+            {% for marca, acertou in [(verde, c.verde), (fixa, c.fixa)] if acertou %}
+            <span>{{ sinal(marca.classe) }}<span aria-hidden="true">{{ marca.curto }}</span><span class="so-leitor">{{ marca.frase }}</span></span>
+            {% endfor %}
+          </span>
+        </li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endfor %}
+  </div>
+  {% endif %}
+
+  <ul class="leg">
+    {% for marca in ([verde, fixa] if votos.tem_verde else [fixa]) %}
+    <li><span class="voto {{ marca.classe }}">{{ sinal(marca.classe) }}</span>{{ marca.legenda }}</li>
+    {% endfor %}
+  </ul>
+
+  {% if pessoa %}<h2 class="titulo-ranking">Ranking desta votação</h2>{% endif %}
+
+  {# Sem verde, a coluna "Agora" não existe e o ranking começa pela marca fixa. #}
+  {% set coluna_inicial = 2 %}
+  {# Os atributos role mantêm a tabela para o leitor de tela, já que o CSS a transforma em blocos. #}
+  <table class="ordenavel {{ 'sem-agora' if not votos.tem_verde }}" role="table" aria-label="Ranking da votação">
+    <thead role="rowgroup">
+      <tr role="row">
+        {% set colunas = [('#', 'posicao', '', none), ('Pessoa', 'texto', '', none)]
+          + ([('Agora', 'num', 'num', verde)] if votos.tem_verde else [])
+          + [(fixa.curto | capitalize, 'num', 'num', fixa)] %}
+        {% for rotulo, tipo_coluna, classe, marca in colunas %}
+        <th role="columnheader" class="{{ classe }} {{ 'ordem' if loop.index0 == coluna_inicial }}" data-tipo="{{ tipo_coluna }}"
+            tabindex="0" aria-sort="{{ 'descending' if loop.index0 == coluna_inicial else 'none' }}">{% if marca %}{{ sinal(marca.classe) }} {% endif %}{{ rotulo }}<span class="seta">{{ ' ↓' if loop.index0 == coluna_inicial else ' ↕' }}</span></th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody role="rowgroup">
+      {% for linha in votos.pessoas %}
+      {% set escolhida = pessoa and linha.user_id == pessoa.user_id %}
+      <tr role="row" data-posicao="{{ loop.index0 }}" class="{{ 'escolhida' if escolhida }}">
+        <td role="cell" class="lugar" data-valor="{{ linha.posicao }}">{{ {1: '👑', 2: '🥈', 3: '🥉'}.get(linha.posicao, linha.posicao) }}</td>
+        <td role="cell" class="nome-pessoa" data-valor="{{ linha.membro.nome }}"><a class="pessoa" href="{{ pre }}/projecao/votos/{{ votacao.votacao_id }}/{{ linha.user_id }}" {{ 'aria-current="page"' | safe if escolhida }}>{{ avatar(linha.membro) }}<span>{{ linha.membro.nome }}</span></a></td>
+        {% if votos.tem_verde %}
+        <td role="cell" class="num primeira" data-valor="{{ linha.acertos_verdes }}">{{ medida(linha.acertos_verdes, verde, total_clubes) }}</td>
+        {% endif %}
+        <td role="cell" class="num {{ 'segunda' if votos.tem_verde else 'primeira' }}" data-valor="{{ linha.acertos_fixos }}">{{ medida(linha.acertos_fixos, fixa, total_clubes) }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+
+  <p class="sub nota-rodape">Acertos em {{ total_clubes }} times.
+    {% if votos.tem_verde %}Vale primeiro o acerto na tabela atual; o empate é decidido {{ fixa.desempate }}. Quem empata nos dois divide a posição.
+    {% else %}Quem empata divide a posição.{% endif %}
+  </p>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if votos %}{% include "_ordenavel.html" %}{% endif %}
+{% endblock %}

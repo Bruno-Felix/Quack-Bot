@@ -5,6 +5,8 @@ paths:
     - 'src/site/consultas_projecao.py'
     - 'src/site/templates/projecao.html'
     - 'src/site/templates/projecao_clube.html'
+    - 'src/site/templates/votos.html'
+    - 'src/site/templates/_tierlist_estilo.html'
     - 'src/data/times_br.json'
     - 'src/data/times_br_2027.json'
     - 'src/utils/clubes_br.py'
@@ -14,8 +16,8 @@ paths:
 # Quack Tierlist (projeção do Brasileirão)
 
 **Arquivo:** `commands/quack_tierlist.py` (Cog `QuackTierlist`)
-**Lógica/dados:** `src/quack_tierlist/projecao.py` (regras, consenso, projeção; funções puras), `src/quack_tierlist/tierlist_banco.py` (banco), `src/quack_tierlist/endpoints_espn.py` (API da ESPN, fonte dos jogos), `src/utils/clubes_br.py` (clubes por temporada) · bancos `data/quack_bet/quack_bet_{ano}_br_tierlist.db`, **um por temporada** (`bancos.caminho_tierlist(ano)`)
-**Site:** páginas `/projecao` e `/projecao/{clube_id}` (Brasileirão 27) e `/2026/projecao...` (ver [site.md](site.md))
+**Lógica/dados:** `src/quack_tierlist/projecao.py` (regras, consenso, projeção; funções puras), `src/quack_tierlist/tierlist_banco.py` (banco), `src/quack_tierlist/marcas.py` (marcas de acerto do voto de cada pessoa; funções puras), `src/quack_tierlist/endpoints_espn.py` (API da ESPN, fonte dos jogos), `src/utils/clubes_br.py` (clubes por temporada) · bancos `data/quack_bet/quack_bet_{ano}_br_tierlist.db`, **um por temporada** (`bancos.caminho_tierlist(ano)`)
+**Site:** páginas `/projecao` e `/projecao/{clube_id}` (Brasileirão 27) e `/2026/projecao...`, e a página "Votos" em `/projecao/votos...`, só a partir de 2027 (ver [site.md](site.md))
 
 `src/quack_tierlist/endpoints_partidas.py` (API do Cartola, usada até 2026) continua no repositório, mas **não é mais chamada**.
 
@@ -66,6 +68,28 @@ Sem tierlist fechada, as medidas de projeção ficam `None`; realizado e simula�
 
 **Calendário incompleto** (`completar_calendario`): o Brasileirão é turno e returno, então cada clube recebe cada adversário uma vez. Antes de calcular, os confrontos (casa, fora) que ainda não estão em `partidas` entram como jogos futuros "a definir" (`partida_id`, `rodada` e `partida_data` = `None`, `a_definir: true`, no fim da lista do clube). Assim a projeção final e a simulação valem para os 38 jogos mesmo que o Cartola só publique a rodada atual. Quando a rodada é publicada, o jogo real entra na sincronização e o virtual deixa de ser gerado.
 
+## Marcas de acerto (voto de cada pessoa)
+
+Só em votações **fechadas** e a partir de 2027 (`marcas.PRIMEIRA_TEMPORADA_VOTOS`). `marcas.calcular_marcas` é a regra única do bot (`/tierlist pessoa`) e do site (página "Votos"). Nada é gravado: tudo é calculado na leitura, a partir de `votos`, `tierlists` e `partidas`.
+
+**Tier real:** posição do time na tabela, fatiada em 3-5-5-5-2 (1º–3º, 4º–8º, 9º–13º, 14º–18º, 19º–20º). A tabela vem de `projecao.calcular_projecao` sobre os jogos que contam (pontos, vitórias, saldo, gols pró e, por fim, ID do clube) e só existe quando os **20 times** têm ao menos um jogo que conta.
+
+Cada time do voto pode ter até duas marcas:
+
+| Marca | Acerta quando o tier do voto é igual a | Quando existe |
+|---|---|---|
+| 🟢 Verde ("agora") | tier na tabela atual | os 20 times têm ao menos um jogo com placar |
+| 🟡 Amarelo ("no fechamento") | tier na tabela do fechamento | os 20 times já tinham ao menos um jogo encerrado no fechamento |
+| 🔵 Azul ("igual ao servidor") | tier da tierlist do servidor naquela votação | todos os outros casos |
+
+- Amarelo e azul são a **marca fixa** da votação: cada votação tem um ou outro, nunca os dois. O verde acompanha a tabela atual em todas as votações fechadas.
+- **Jogo encerrado no fechamento:** tem placar e começou pelo menos 2h30 antes de `fechada_em` (`marcas.DURACAO_JOGO`), porque o banco não guarda a hora do término.
+- **Placar:** acertos sobre os 20 times, um número por marca, sem somar.
+- **Ranking:** verde primeiro e marca fixa no desempate; sem verde, vale só a marca fixa. Empate nos dois divide a posição (1, 2, 2, 4). A ordem alfabética entre empatados é aplicada pelo site.
+- A tierlist do servidor não é participante do ranking.
+
+**Leituras no banco** (`tierlist_banco`): `get_votacoes_fechadas(temporada)` (mais recente primeiro) e `get_dados_votacao(temporada, votacao_id)` (`None` se a votação não existe, está aberta ou é de outra temporada). As duas abrem sempre em **somente leitura**, inclusive na temporada ativa. Temporada anterior a 2027 ou arquivo ausente é "sem dados", sem abrir nem criar o banco; `sqlite3.Error` é impresso e propagado (o site responde 500).
+
 ## Clubes por temporada
 
 `src/utils/clubes_br.py`: `TIMES_POR_TEMPORADA` liga cada ano a um JSON e `get_clube(clube_id, temporada)` devolve o clube (`nome`, `abreviacao`, `id`, `emoji`) ou `None`.
@@ -108,12 +132,22 @@ Os jogos não vêm da tabela `jogos` do Quack Bet: os placares da projeção vê
 | Comando | Quem | Fluxo |
 |---|---|---|
 | `/tierlist_votar` | todos | Mensagem privada passo a passo: um menu por tier com os clubes que sobraram (`min_values = max_values` = tamanho do tier). Escolher no menu **não avança sozinho**: a escolha fica marcada (`SelectOption(default=True)`, guardada em `pendente`) e pode ser trocada; o botão **Avançar ➡️** leva ao próximo tier e só fica ativo com exatamente os N times do tier. **Voltar** devolve o tier anterior com os times já marcados (e Avançar ativo), inclusive a partir da tela de confirmação (volta ao tier 4); descarta a escolha pendente do tier atual. **Recomeçar** limpa escolhas e escolha pendente. O tier 5 é completado sozinho e o botão Confirmar voto aparece depois do tier 4. Na mensagem privada (escolha pendente e tiers já escolhidos) e no voto público, os clubes de cada tier saem em ordem alfabética pelo nome, sem diferenciar acentos nem maiúsculas; clube fora do cadastro entra na ordem como "Clube {id}". Confirmar valida (`validar_tiers`) e grava, substituindo o voto anterior do usuário na mesma votação. Só quem abriu a view pode usá-la; timeout de 10 min. **Voto público:** depois de gravar, o bot posta no canal onde o comando foi usado um embed **público** (`embed_voto`) com título "🗳️ Voto de {display_name} · Brasileirão {ano} · rodada {N} {emoji}" (ou "Voto atualizado de ..." se a pessoa já tinha votado na votação; `ja_votou_agora` consulta `usuario_ja_votou` na confirmação e, se falhar, usa o valor de quando a view abriu), os 5 tiers da pessoa (sem média) e o avatar como miniatura. Cada revoto gera nova postagem. Se não conseguir postar (`discord.HTTPException` ou canal indisponível), o voto continua salvo, o erro vai para o log e a pessoa recebe em privado "✅ Voto registrado, mas não consegui postar no canal." Votação encerrada (`ValueError` em `salvar_voto`): nada é postado. Precisa de "Enviar mensagens" e "Inserir links" no canal. Exige votação aberta e exatamente 20 clubes no JSON da temporada; senão responde "Confira o cadastro em src/data/{arquivo}" |
-| `/tierlist [temporada]` | todos | Embed com a última tierlist fechada da temporada (padrão: `TEMPORADA_TIERLIST`; outro ano, como `temporada:2026`, é só leitura; escudo, nome, média). O aviso de votação aberta só aparece se ela for da mesma temporada, e não mostra a contagem de votos se não conseguir lê-la (sem "(None votos)"). Sem tierlist ou sem o arquivo do ano: "Ainda não há tierlist fechada em {ano}" |
+| `/tierlist [temporada] [pessoa]` | todos | Sem `pessoa`: embed com a última tierlist fechada da temporada (padrão: `TEMPORADA_TIERLIST`; outro ano, como `temporada:2026`, é só leitura; escudo, nome, média). O aviso de votação aberta só aparece se ela for da mesma temporada, e não mostra a contagem de votos se não conseguir lê-la (sem "(None votos)"). Sem tierlist ou sem o arquivo do ano: "Ainda não há tierlist fechada em {ano}". Com `pessoa`: voto dela com marcas (ver [abaixo](#tierlist-pessoa)) |
 | `/tierlist_abrir [rodada]` | admin | Abre a votação (só uma aberta por vez). Abre para `TEMPORADA_TIERLIST`; `rodada` padrão = `get_rodada_atual` (1 se não há jogos). Se o banco não tem jogos, tenta sincronizar; se falhar, imprime `Tierlist: erro ao sincronizar partidas na abertura: ...` no log e **abre mesmo assim**, e a resposta do comando leva, junto do embed, o aviso "⚠️ Não consegui baixar os jogos da ESPN (...)" (a projeção aparece depois, com `/tierlist_sincronizar`). Responde com um embed e o repete no canal `ESPORTES_CHANNEL_ID`, se for outro canal (esse canal recebe só o embed) |
 | `/tierlist_fechar` | admin | Calcula o consenso, grava em `tierlists` e marca a votação como fechada (`fechada_em` = agora). Sem votos, a votação continua aberta |
 | `/tierlist_sincronizar` | admin | Sincroniza os jogos pela ESPN e responde com baixados e total da temporada. Avisos: clubes sem cadastro no JSON da temporada (`arquivo_times(temporada)`; aparecem como "Clube ID"); total acima de 380 jogos (`TOTAL_JOGOS_TEMPORADA`), indício de duplicados por troca de ID; `ValueError` → "Sincronização cancelada" |
 
 Os títulos dos embeds e da votação trazem o ano ("Tierlist do Brasileirão 2027 · rodada N"). Os clubes mostrados usam o cadastro da temporada da votação/tierlist.
+
+### `/tierlist pessoa`
+
+`pessoa` é um `discord.User`, então aceita quem já saiu do servidor. A resposta é pública (`resposta_tierlist_pessoa`), não passa por `get_votacao_aberta` e não mostra o aviso de votação aberta.
+
+1. Temporada anterior a 2027: "A tierlist por pessoa só existe a partir de 2027."
+2. Usa **só a última votação fechada**. Sem nenhuma: "Ainda não há votação de tierlist fechada em {ano}."
+3. Se a pessoa não votou nela: aviso com o nome, sem buscar votação anterior e sem mencionar ninguém.
+4. Embed "Tierlist de {nome} · Brasileirão {ano} · rodada N" (sem rodada gravada, "votação de {data do fechamento}"): data do fechamento, placar, legenda, os 5 tiers da pessoa (clubes em ordem alfabética, com as marcas em símbolo e texto) e o avatar como miniatura. Sem verde, o placar mostra só a marca fixa, e a legenda diz quando o verde aparece.
+5. **Link "Ver no site"** (`{SITE_URL}/projecao/votos/{votação}/{pessoa}`, sem barra duplicada): só com `SITE_URL` começando por `http://` ou `https://` e a temporada igual a `TEMPORADA_TIERLIST`. Fora disso o embed sai sem link.
 
 ## Tabelas (cada banco `quack_bet_{ano}_br_tierlist.db`)
 
@@ -159,3 +193,6 @@ Sem jogos disputados, não há leituras e o card não aparece.
 7. **Backup e migração antes do deploy:** a versão com um banco por ano exige o roteiro de migração manual de [arquitetura.md](arquitetura.md#bancos-de-dados). O bot só cria o banco da temporada ativa (`quack_bet_2027_br_tierlist.db`); sem o arquivo de 2026 no lugar, `/tierlist temporada:2026` e `/2026/projecao` dizem que não há tierlist, e o bot não o recria.
 8. **Voto público depende de permissão no canal:** sem "Enviar mensagens" ou "Inserir links" onde `/tierlist_votar` foi usado, o voto é gravado mas a postagem falha; só vai ao log e ao aviso privado. Não há canal alternativo, e cada revoto posta de novo (o canal pode acumular embeds da mesma pessoa).
 9. **Duas sincronizações com a ESPN:** o Quack Bet cataloga pela ESPN em banco próprio (`quack_bet_2027_br.db`), identificando o jogo pelo confronto e ignorando adiados. A tierlist continua por `partida_id` e sem ignorar adiados, então os dois podem divergir.
+10. **A marca fixa não é gravada:** é recalculada a cada leitura. Um placar que chega depois do fechamento, de um jogo iniciado pelo menos 2h30 antes dele, pode mudar os acertos amarelos e até trocar azul por amarelo. Isso inclui jogo interrompido e concluído dias depois com a data original. Correção de um placar antigo também altera a marca. A margem de 2h30 é uma estimativa: um jogo que atrase muito pode contar antes de terminar.
+11. **Um time sem jogar segura as marcas:** com uma estreia adiada, ninguém tem verde, e as votações fechadas enquanto o time não tinha jogo encerrado ficam azuis (salvo o caso do item 10).
+12. **`SITE_URL` é preenchida à mão** no `.env` da produção. Sem ela, `/tierlist pessoa` funciona, mas sem o link.
