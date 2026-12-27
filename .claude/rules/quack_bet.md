@@ -99,7 +99,7 @@ Ranking geral dos usuários.
 
 ## Pontos de atenção
 
-- `get_proximos_jogos` usa `datetime.now()` **sem fuso**. Em servidor UTC, jogos que já começaram (até 3 h antes) ainda aparecem como "próximos".
+- `get_proximos_jogos` usa `datetime.now()` **sem fuso**, mas `partida_data` está no horário de Brasília. Em servidor UTC, os jogos somem de `/proximos_jogos` 3 horas antes de começar. O fuso da Square Cloud não foi confirmado.
 - `/ranking_quack_bet` faz um `fetch_user` por usuário, sem `try/except`: um usuário apagado derruba o comando, e rankings grandes ficam lentos.
 - A descrição do embed tem limite de 4096 caracteres; com muitos usuários o envio falha. Blocos vazios (menos de 4 ou 11 usuários) aparecem como blocos de código vazios.
 - **Horário provisório:** `/proximos_jogos` esconde o horário não confirmado, mas o filtro e a ordem continuam usando a `partida_data` do banco. O jogo some da lista quando o horário provisório passa (decisão).

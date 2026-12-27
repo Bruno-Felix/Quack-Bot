@@ -74,6 +74,13 @@ bot e/ou site:  planejador → ⛔ entrevista → guardiao-dados (plano) → ⛔
 - **Documentação:** `CLAUDE.md`, `README.md` (raiz), `.claude/rules/`, `docs/` e os `.md` de `.github/` são responsabilidade do `documentador`, que confere o `CLAUDE.md` e o `README.md` em toda execução.
 - **Qualidade:** as regras de Clean Code e SOLID ficam na skill `.claude/skills/padrao-qualidade-quack/SKILL.md`. Sugestões que não mudam o comportamento são aplicadas sem perguntar; as outras vão listadas no PR.
 
+### Situações sem fluxo próprio
+
+- **PR recusado ou com correções pedidas:** peça a correção na mesma conversa, citando os comentários do PR. `/nova-feature <nº>` não serve: não retoma uma execução concluída nem lê os comentários do PR. Se a conversa foi encerrada:
+  1. Na mesma worktree, rode `claude --resume` e escolha a conversa.
+  2. Se não der, rode ali `/nova-feature <correção em texto, citando o PR e os comentários>`. É uma execução nova, na mesma branch, que atualiza o PR se ele ainda estiver aberto. **Este caminho ainda não foi testado.**
+- **Worktree do Orca que abre sem iniciar a esteira:** aconteceu na #30, sem causa conhecida. Envie `/nova-feature <nº>` à mão na conversa da worktree.
+
 ### Plugins do Claude Code
 
 A **lista oficial** fica em `.claude/settings.json`: `enabledPlugins` diz quais plugins o projeto usa e `extraKnownMarketplaces` diz de onde baixar os que não vêm do diretório da Anthropic. Ao abrir o projeto, o Claude Code oferece a instalação. Esta tabela explica o uso e **deve listar exatamente os mesmos plugins** que o `enabledPlugins`. Plugins pessoais vão em `.claude/settings.local.json` e não entram aqui.
@@ -101,4 +108,4 @@ python main.py
 
 Planejamento da próxima temporada: [docs/planejamento_brasileirao_2027.md](../../docs/planejamento_brasileirao_2027.md).
 
-Configuração em `.env` (ver [arquitetura.md](arquitetura.md#variáveis-de-ambiente)). Deploy na Square Cloud (`squarecloud.config`, `MAIN=main.py`, 1792 MB, `SUBDOMAIN` do site). Não há testes automatizados.
+Configuração em `.env` (ver [arquitetura.md](arquitetura.md#variáveis-de-ambiente)). Deploy na Square Cloud (`squarecloud.config`, `MAIN=main.py`, 1792 MB, `SUBDOMAIN` do site). Não há testes automatizados: para testar sem tocar no Discord nem nos bancos, siga [docs/como_testar.md](../../docs/como_testar.md).

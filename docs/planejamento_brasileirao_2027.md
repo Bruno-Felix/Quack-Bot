@@ -97,15 +97,21 @@ O banco não separa temporadas por dentro (`usuarios.pontos` e `acertos` são ac
 
 **Deploy:**
 1. Parar o bot e **só então** fazer backup de todos os `.db`, sem `-journal`, `-wal` ou `-shm` pendentes. Guardar o hash e os totais do banco de 2026.
-2. Confirmar que `quack_bet_2027_br.db` ainda não existe em produção.
-3. Enviar o código **sem** `data/`, `*.db` nem `backup_bancos/` (não há `.squarecloudignore`).
-4. Ligar o bot.
+2. Guardar **fora do servidor** uma cópia de `data/quack_bet/quack_bet_2026_copa.db` (#44). O bot não recria mais seleções e jogos: as páginas da Copa e o `/ranking_copa` dependem só desse arquivo.
+3. Confirmar que `quack_bet_2027_br.db` ainda não existe em produção.
+4. Apagar do servidor, se ainda existirem, os arquivos removidos na #41: `commands/cartola.py`, `commands/aniversario_idol.py`, `src/cartola/`, `src/aniversario_idol/` e `src/utils/paginator.py`. O bot carrega todo `.py` de `commands/`: se um dos dois Cogs ficar sem os módulos de `src/`, a carga para, os comandos não sincronizam e os palpites não são postados nem fechados.
+5. Enviar o código **sem** `data/`, `*.db` nem `backup_bancos/` (não há `.squarecloudignore`).
+6. Ligar o bot.
 
 **Depois de ligar:**
-1. O log não pode ter `[bancos] AVISO`, `[temporadas] AVISO`, `[sincronizacao] AVISO` nem `[rotina_quack_bet] ERRO`.
-2. Rodar `/catalogar_jogos` duas vezes: 380 novos e depois 0. Como o bot também sincroniza sozinho às :00 e :30, o comando pode responder 0 já na primeira vez; o que vale é o total de 380 jogos em `/jogos`.
-3. Conferir `/`, `/jogos` e o ranking em `/2026`.
-4. Nos primeiros dias, acompanhar as linhas `[sincronizacao] jogo id=...` e fazer backup periódico de `quack_bet_2027_br.db`.
+1. O log precisa ter "Schedule Sincronizado!!". Se não tiver e a lista "Comandos sincronizados:" não terminar com a linha de traços, um Cog falhou ao carregar: é o último nome da lista, e o erro aparece em seguida.
+2. O log não pode ter `[bancos] AVISO`, `[temporadas] AVISO`, `[sincronizacao] AVISO` nem `[rotina_quack_bet] ERRO`.
+3. Outros dois avisos podem aparecer (#28):
+   - `[postagem] AVISO` é **esperado**: o jogo começa em até 5 dias e a ESPN ainda não confirmou o horário. Repete a cada `:00` até a confirmação.
+   - `[espn] AVISO` **pede conferência**: a ESPN devolveu o mesmo confronto duas vezes, e o bot usou a data mais recente. Comparar na ESPN as duas partidas citadas no aviso com a data do confronto na página `/jogos` do site.
+4. Rodar `/catalogar_jogos` duas vezes: 380 novos e depois 0. Como o bot também sincroniza sozinho às :00 e :30, o comando pode responder 0 já na primeira vez; o que vale é o total de 380 jogos em `/jogos`.
+5. Conferir `/`, `/jogos` e o ranking em `/2026`.
+6. Nos primeiros dias, acompanhar as linhas `[sincronizacao] jogo id=...` e fazer backup periódico de `quack_bet_2027_br.db`.
 
 **Caminho de volta:** restaurar o código anterior **inteiro**, nunca só a constante `TEMPORADA_QUACK_BET`. Não apagar `quack_bet_2027_br.db`.
 
