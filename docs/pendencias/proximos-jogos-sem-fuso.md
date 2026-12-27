@@ -8,6 +8,6 @@
 
 **Quando acontece:** quando o servidor roda em UTC. O fuso da Square Cloud não foi confirmado.
 
-**Impacto:** os jogos somem da lista 3 horas antes de começar. O `.claude/rules/quack_bet.md`, em "Pontos de atenção", descreve o efeito ao contrário: diz que jogos já iniciados continuam aparecendo.
+**Impacto:** os jogos somem da lista 3 horas antes de começar.
 
-**Sugestão:** usar a hora de Brasília, como `get_jogos_postagem` já faz, e corrigir o doc.
+**Sugestão:** usar a hora de Brasília, como `get_jogos_postagem` já faz.
