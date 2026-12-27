@@ -22,8 +22,8 @@
 | Testador e guardião após a volta 1 | concluída | PASSOU, sem falhas; LIBERADO, 7 condições cumpridas |
 | Documentador | concluída | 6 arquivos atualizados; nenhuma pendência resolvida |
 | Revisor | concluída | APROVADO, com 2 observações menores não aplicadas |
-| PR | em andamento | |
-| Pendências | pendente | |
+| PR | concluída | https://github.com/Bruno-Felix/Quack-Bot/pull/49 |
+| Pendências | concluída | 7 achados de gravidade baixa, todos documentados (6 arquivos novos e 1 complementado) |
 
 ## Decisões da entrevista
 Rodada 1:
@@ -240,7 +240,7 @@ Diferenças do design C, decididas pelo dev-site:
 **Impacto:** o texto contradiz a coluna mostrada na página.
 **Sugestão:** montar o texto pela marca fixa da votação.
 - Etapa: revisor
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/votos-aviso-sem-verde-supoe-marca-azul.md
 
 ### O nome da pessoa entra sem escape no título do embed
 - Tipo: bug
@@ -252,7 +252,7 @@ Diferenças do design C, decididas pelo dev-site:
 **Impacto:** só aparência: o nome pode sair formatado.
 **Sugestão:** usar `discord.utils.escape_markdown` também no título.
 - Etapa: revisor
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/tierlist-pessoa-titulo-sem-escape.md
 
 ### Um número enorme no link de um jogo causa erro interno no site
 - Tipo: bug
@@ -264,7 +264,7 @@ Diferenças do design C, decididas pelo dev-site:
 **Impacto:** A pessoa deve receber um erro 500 em texto puro, em vez de "Jogo não encontrado.". O bot continua funcionando.
 **Sugestão:** Tratar como inexistente um ID fora do limite do SQLite, em `parse_int` ou antes da consulta.
 - Etapa: planejador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/site-numero-enorme-no-link-do-jogo.md
 
 ### A Projeção trata qualquer erro do banco como "sem jogos"
 - Tipo: risco
@@ -276,7 +276,7 @@ Diferenças do design C, decididas pelo dev-site:
 **Impacto:** a página mostra o estado sem jogos e a API responde 404, mesmo com os dados intactos, e o log não indica a falha. Dura só aquele acesso, porque esse resultado não fica em cache. A página "Votos" vai se comportar diferente, porque o plano imprime e propaga o erro.
 **Sugestão:** devolver `None` só quando o arquivo não existe, como em `get_tierlist_atual`, e imprimir e propagar os demais erros.
 - Etapa: guardiao-dados (plano)
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/projecao-trata-erro-do-banco-como-sem-jogos.md
 
 ### Uma falha num slash command deixa o Discord sem resposta
 - Tipo: melhoria
@@ -288,7 +288,7 @@ Diferenças do design C, decididas pelo dev-site:
 **Impacto:** quem usou o comando fica sem saber que falhou.
 **Sugestão:** um tratador geral em `bot.tree` que responda com um aviso.
 - Etapa: dev-bot
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/tierlist-comandos-sem-tratamento-de-erro.md (já existia, complementada)
 
 ### O CSS do menu do topo vale para qualquer `<nav>` do site
 - Tipo: dívida técnica
@@ -300,7 +300,7 @@ Diferenças do design C, decididas pelo dev-site:
 **Impacto:** quem for mexer no site; hoje nenhuma página é afetada.
 **Sugestão:** limitar os seletores a `.topo nav`.
 - Etapa: dev-site
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/site-css-do-menu-vale-para-qualquer-nav.md
 
 ### O script de teste mostra acentos quebrados no Windows
 - Tipo: documentação
@@ -312,4 +312,4 @@ Diferenças do design C, decididas pelo dev-site:
 **Impacto:** só a leitura do log de quem testa.
 **Sugestão:** documentar a execução com `PYTHONUTF8=1` ou reconfigurar a saída no início do script.
 - Etapa: testador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/script-de-teste-com-acentos-quebrados.md
