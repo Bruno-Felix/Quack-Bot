@@ -41,7 +41,7 @@ NOME_NA_COPIA = "_testar_bot.py"
 FORA_DA_COPIA = (".git", ".env", ".venv", "venv", "env", "__pycache__", "backup_bancos")
 VARIAVEIS_REMOVIDAS = ("DISCORD_TOKEN", "PYTHONPATH")
 PAGINAS = (
-    "/", "/jogos", "/projecao",
+    "/", "/jogos", "/projecao", "/projecao/votos",
     "/2026", "/2026/jogos", "/2026/projecao",
     "/copa", "/copa/jogos",
 )

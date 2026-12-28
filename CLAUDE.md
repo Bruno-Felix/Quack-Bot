@@ -51,7 +51,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-- Variáveis em `.env` (ver `.env.example`). Principal: `DISCORD_TOKEN`, `ESPORTES_CHANNEL_ID`.
+- Variáveis em `.env` (ver `.env.example`). Principal: `DISCORD_TOKEN`, `ESPORTES_CHANNEL_ID`. `SITE_URL` (opcional) é o endereço do site usado no link do `/tierlist pessoa`.
 - Deploy na Square Cloud (`squarecloud.config`, `MAIN=main.py`).
 - Não há testes automatizados.
 
@@ -113,6 +113,7 @@ Padrão de acesso: `conn, cursor = get_db_connection()` → SQL cru com parâmet
 - O bot assume um único servidor (`bot.guilds[0]`).
 - Clubes (Quack Bet, tierlist, projeção e site): use `src/utils/clubes_br.py` sempre com a temporada do jogo, `get_clube(id, temporada)`, `nome_clube` ou `titulo_confronto` (2026 = IDs do Cartola, 2027 = IDs da ESPN). `src/quack_bet/times.py` é uma lista antiga.
 - **Tierlist/projeção (2027):** jogos sincronizados pela ESPN (`src/quack_tierlist/endpoints_espn.py`); a temporada ativa é `bancos.TEMPORADA_TIERLIST`, e a de 2026 está congelada (banco só leitura). O site mostra Brasileirão 27 (sem prefixo) e 26 (`/2026`) pelo seletor do header. Na virada de temporada, trocar à mão e juntos `TEMPORADA_TIERLIST` e `TEMPORADA_QUACK_BET` (em `src/utils/bancos.py`), `TEMPORADAS_BRASILEIRAO` e `COMPETICOES` (site), e fechar antes qualquer votação da tierlist aberta. Se não combinarem, o site imprime `[temporadas] AVISO` ao iniciar. Roteiro em `docs/planejamento_brasileirao_2027.md`. Detalhes em `.claude/rules/quack_tierlist.md` e `site.md`.
+- **Voto de cada pessoa (2027 em diante):** a página "Votos" (`/projecao/votos`) e `/tierlist pessoa` mostram os votos das votações fechadas com marcas de acerto. A regra é única para bot e site (`src/quack_tierlist/marcas.py`) e é calculada na leitura, sem gravar.
 - Há IDs de canais/emojis fixos no código (ex.: canal em `processar_palpites`, emoji `<:brasileirao:...>`).
 - Embeds usam `get_sort_triples_color()` para a cor.
 - Comandos de admin (catalogar, registrar resultado, listar) não têm checagem de permissão no código. A exceção é `/arquivar_jogo`, restrito ao cargo `quack mod`.

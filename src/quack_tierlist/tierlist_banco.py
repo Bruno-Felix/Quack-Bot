@@ -2,6 +2,7 @@ import sqlite3
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
+from src.quack_tierlist.marcas import PRIMEIRA_TEMPORADA_VOTOS
 from src.quack_tierlist.projecao import TAMANHOS_TIERS, calcular_consenso
 from src.utils import bancos
 from src.utils.clubes_br import clubes_da_temporada
@@ -340,6 +341,90 @@ def get_tierlist_atual(temporada):
         "votantes": votantes,
         "clubes": clubes,
     }
+
+
+def _ler_votos_fechados(temporada, contexto, leitura):
+    """Executa leitura(cursor) no banco da temporada, sempre em modo somente leitura.
+
+    Vale também para a temporada ativa: nunca cria nem altera o arquivo. Devolve None,
+    sem abrir o banco, para temporada anterior aos votos por pessoa ou sem arquivo.
+    Erro do SQLite é impresso e propagado.
+    """
+    if int(temporada) < PRIMEIRA_TEMPORADA_VOTOS or not _banco_existe(temporada):
+        return None
+
+    try:
+        conn = bancos.conectar_somente_leitura(bancos.caminho_tierlist(temporada))
+        try:
+            return leitura(conn.cursor())
+        finally:
+            conn.close()
+    except sqlite3.Error as erro:
+        _registrar_erro(contexto, erro)
+        raise
+
+
+def get_votacoes_fechadas(temporada):
+    """Votações fechadas da temporada, a mais recente primeiro (lista vazia se não há).
+
+    [{"votacao_id", "rodada_referencia", "fechada_em"}]
+    """
+    def leitura(cursor):
+        cursor.execute("""
+            SELECT id, rodada_referencia, fechada_em FROM votacoes
+            WHERE temporada = ? AND status = ?
+            ORDER BY fechada_em DESC, id DESC
+        """, (temporada, VOTACAO_FECHADA))
+        return [
+            {"votacao_id": r[0], "rodada_referencia": r[1], "fechada_em": r[2]}
+            for r in cursor.fetchall()
+        ]
+
+    return _ler_votos_fechados(temporada, "get_votacoes_fechadas", leitura) or []
+
+
+def get_dados_votacao(temporada, votacao_id):
+    """Tudo o que marcas.calcular_marcas precisa de uma votação fechada.
+
+    None se a votação não existe, está aberta ou é de outra temporada.
+    {"votacao_id", "rodada_referencia", "fechada_em",
+     "votos": {user_id (str): {clube_id: tier}}, "tiers_servidor": {clube_id: tier},
+     "partidas": [dicts de todos os jogos da temporada]}
+    """
+    def leitura(cursor):
+        cursor.execute(
+            "SELECT id, rodada_referencia, fechada_em FROM votacoes WHERE id = ? AND temporada = ? AND status = ?",
+            (votacao_id, temporada, VOTACAO_FECHADA),
+        )
+        votacao = cursor.fetchone()
+        if not votacao:
+            return None
+
+        cursor.execute("SELECT user_id, clube_id, tier FROM votos WHERE votacao_id = ?", (votacao_id,))
+        votos = {}
+        for user_id, clube_id, tier in cursor.fetchall():
+            votos.setdefault(user_id, {})[clube_id] = tier
+
+        cursor.execute("SELECT clube_id, tier FROM tierlists WHERE votacao_id = ?", (votacao_id,))
+        tiers_servidor = dict(cursor.fetchall())
+
+        colunas = (
+            "partida_id", "rodada", "partida_data", "clube_casa_id",
+            "clube_visitante_id", "placar_casa", "placar_visitante",
+        )
+        cursor.execute(f"SELECT {', '.join(colunas)} FROM partidas WHERE temporada = ?", (temporada,))
+        partidas = [dict(zip(colunas, r)) for r in cursor.fetchall()]
+
+        return {
+            "votacao_id": votacao[0],
+            "rodada_referencia": votacao[1],
+            "fechada_em": votacao[2],
+            "votos": votos,
+            "tiers_servidor": tiers_servidor,
+            "partidas": partidas,
+        }
+
+    return _ler_votos_fechados(temporada, "get_dados_votacao", leitura)
 
 
 def validar_tiers(tiers, clube_ids):

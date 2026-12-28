@@ -7,11 +7,12 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
-from src.quack_tierlist import tierlist_banco
+from src.quack_tierlist import marcas, tierlist_banco
 from src.quack_tierlist.endpoints_espn import get_partidas_espn
 from src.quack_tierlist.projecao import NOMES_TIERS, TAMANHOS_TIERS, TOTAL_CLUBES
 from src.utils.bancos import TEMPORADA_TIERLIST
 from src.utils.clubes_br import arquivo_times, clubes_sem_cadastro, get_clube
+from src.utils.datas import formatar_data
 from src.utils.triples_colors import get_sort_triples_color
 
 ESPORTES_CHANNEL_ID = os.getenv('ESPORTES_CHANNEL_ID')
@@ -56,6 +57,122 @@ def embed_tierlist(titulo, clubes, descricao=None, temporada=None):
         )
 
     return embed
+
+
+# ----------------------------------------------------------------------------------
+# Tierlist de uma pessoa (votação fechada), com as marcas de acerto
+
+def link_votos(temporada, votacao_id, user_id):
+    """Link da pessoa na página Votos do site, ou None.
+
+    Sem SITE_URL válida (http/https) não há link. O endereço sem prefixo é o da
+    temporada ativa, então outra temporada também fica sem link.
+    """
+    base = (os.getenv("SITE_URL") or "").strip().rstrip("/")
+    if temporada != TEMPORADA_TIERLIST or not base.lower().startswith(("http://", "https://")):
+        return None
+    return f"{base}/projecao/votos/{votacao_id}/{user_id}"
+
+
+def nome_votacao(votacao):
+    rodada = votacao["rodada_referencia"]
+    return f"rodada {rodada}" if rodada else f"votação de {formatar_data(votacao['fechada_em'])}"
+
+
+def texto_marca(marca):
+    return f"{marcas.SIMBOLOS_MARCAS[marca]} {marcas.ROTULOS_MARCAS[marca]}"
+
+
+def descricao_marcas(votacao, resultado, voto, link):
+    """Placar, legenda e link do embed de uma pessoa."""
+    fixa = resultado["marca_fixa"]
+    total = len(voto["clubes"])
+
+    placar = []
+    if resultado["tem_verde"]:
+        placar.append(f"{texto_marca(marcas.VERDE)}: **{voto['acertos_verdes']}/{total}**")
+    placar.append(f"{texto_marca(fixa)}: **{voto['acertos_fixos']}/{total}**")
+
+    explicacoes = {
+        marcas.VERDE: "mesmo tier da tabela atual",
+        marcas.AMARELO: "mesmo tier da tabela no fechamento da votação",
+        marcas.AZUL: "mesmo tier da tierlist do servidor",
+    }
+    if not resultado["tem_verde"]:
+        explicacoes[marcas.VERDE] += f" (aparece quando os {TOTAL_CLUBES} times tiverem jogado)"
+    legenda = [f"{texto_marca(marca)} = {explicacoes[marca]}" for marca in (marcas.VERDE, fixa)]
+
+    linhas = [
+        f"Votação fechada em {formatar_data(votacao['fechada_em'])}.",
+        " · ".join(placar),
+        "",
+        *legenda,
+    ]
+    if link:
+        linhas += ["", f"[Ver no site]({link})"]
+    return "\n".join(linhas)
+
+
+def embed_marcas(pessoa, temporada, votacao, resultado, link):
+    """Embed com o voto da pessoa por tier e as marcas escritas ao lado de cada time."""
+    voto = resultado["pessoas"][str(pessoa.id)]
+    embed = discord.Embed(
+        title=f"Tierlist de {pessoa.display_name} · Brasileirão {temporada} · "
+              f"{nome_votacao(votacao)} {EMOJI_BRASILEIRAO}",
+        description=descricao_marcas(votacao, resultado, voto, link),
+        color=get_sort_triples_color(),
+    )
+
+    ordenados = sorted(voto["clubes"], key=lambda c: chave_nome_clube(c, temporada))
+    for tier in range(1, len(TAMANHOS_TIERS) + 1):
+        linhas = []
+        for clube_id in ordenados:
+            clube = voto["clubes"][clube_id]
+            if clube["tier"] != tier:
+                continue
+            acertos = []
+            if clube["verde"]:
+                acertos.append(texto_marca(marcas.VERDE))
+            if clube["fixa"]:
+                acertos.append(texto_marca(resultado["marca_fixa"]))
+            linhas.append(" · ".join([texto_clube(clube_id, temporada), *acertos]))
+
+        embed.add_field(
+            name=f"Tier {tier} · {NOMES_TIERS[tier]}",
+            value="\n".join(linhas) or "-",
+            inline=False,
+        )
+
+    embed.set_thumbnail(url=pessoa.display_avatar.url)
+    return embed
+
+
+def resposta_tierlist_pessoa(temporada, pessoa):
+    """Argumentos do followup.send do /tierlist com pessoa: o embed ou um aviso.
+
+    Usa só a última votação fechada e lê o banco somente para leitura.
+    """
+    if temporada < marcas.PRIMEIRA_TEMPORADA_VOTOS:
+        return {"content": f"A tierlist por pessoa só existe a partir de {marcas.PRIMEIRA_TEMPORADA_VOTOS}."}
+
+    fechadas = tierlist_banco.get_votacoes_fechadas(temporada)
+    votacao = tierlist_banco.get_dados_votacao(temporada, fechadas[0]["votacao_id"]) if fechadas else None
+    if not votacao:
+        return {"content": f"Ainda não há votação de tierlist fechada em {temporada}."}
+
+    user_id = str(pessoa.id)
+    if user_id not in votacao["votos"]:
+        nome = discord.utils.escape_markdown(pessoa.display_name)
+        return {
+            "content": f"{nome} não votou na última votação fechada ({nome_votacao(votacao)} de {temporada}).",
+            "allowed_mentions": discord.AllowedMentions.none(),
+        }
+
+    resultado = marcas.calcular_marcas(
+        votacao["votos"], votacao["tiers_servidor"], votacao["partidas"], votacao["fechada_em"]
+    )
+    link = link_votos(temporada, votacao["votacao_id"], user_id)
+    return {"embed": embed_marcas(pessoa, temporada, votacao, resultado, link)}
 
 
 # ----------------------------------------------------------------------------------
@@ -316,11 +433,24 @@ class QuackTierlist(commands.Cog):
         await interaction.response.send_message(embed=view.embed(), view=view, ephemeral=True)
 
     @app_commands.command(name="tierlist", description="Mostra a tierlist atual do servidor")
-    @app_commands.describe(temporada="Ano da temporada (padrão: a temporada ativa; outros anos só leitura)")
-    async def tierlist(self, interaction: discord.Interaction, temporada: Optional[int] = None):
+    @app_commands.describe(
+        temporada="Ano da temporada (padrão: a temporada ativa; outros anos só leitura)",
+        pessoa="Mostra o voto de uma pessoa na última votação fechada, com os acertos",
+    )
+    async def tierlist(
+        self,
+        interaction: discord.Interaction,
+        temporada: Optional[int] = None,
+        pessoa: Optional[discord.User] = None,
+    ):
         await interaction.response.defer()
 
         temporada = temporada or TEMPORADA_TIERLIST
+        # Antes de get_votacao_aberta, que abre o banco ativo com escrita.
+        if pessoa:
+            await interaction.followup.send(**resposta_tierlist_pessoa(temporada, pessoa))
+            return
+
         votacao = tierlist_banco.get_votacao_aberta()
         aviso = ""
         if votacao and votacao["temporada"] == temporada:
