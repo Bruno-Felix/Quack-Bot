@@ -1,6 +1,8 @@
 {% extends "base.html" %}
-{% from "_macros.html" import escudo %}
+{% from "_macros.html" import escudo, sinal %}
 {% block titulo %}Projeção · Quack Bet{% endblock %}
+{# Marcas dos times no tier: só com tierlist fechada e tabela formada (zero acertos também conta). #}
+{% set com_marcas = dados and dados.acertos_servidor is defined and dados.acertos_servidor is not none %}
 
 {% block cabecalho %}
 {% include "_tierlist_estilo.html" %}
@@ -29,6 +31,20 @@
   .chamada h2 { margin: 0 0 2px; }
   .chamada p { margin: 0; color: var(--suave); }
   @media (max-width: 640px) { .chamada .botao { width: 100%; text-align: center; } }
+</style>
+{% endif %}
+{% if com_marcas %}
+{% include "_acerto_estilo.html" %}
+<style>
+  /* Times com a posição atual na faixa do tier do servidor */
+  .tabela-wrap { position: relative; } /* segura o texto oculto, que é absoluto, dentro da rolagem */
+  .peca-tier { background: var(--voto-agora); border-radius: 8px; padding: 4px 8px; margin: -4px -8px; }
+  .no-tier { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin-bottom: 12px; }
+  .no-tier p { margin: 0; }
+  .no-tier .placa { background: var(--voto-agora); border-radius: 14px; padding: 12px 16px; }
+  .no-tier .placa strong { font-size: 32px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; }
+  .no-tier .legenda-tier { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--suave); }
+  @media (max-width: 640px) { .no-tier { flex-direction: column; align-items: flex-start; } }
 </style>
 {% endif %}
 {% endblock %}
@@ -168,6 +184,12 @@
   {% endif %}
 
   <div class="card">
+    {% if com_marcas %}
+    <div class="no-tier">
+      <p class="placa"><strong>{{ D.acertos_servidor }}</strong> de {{ D.tabela | length }} times no tier</p>
+      <p class="legenda-tier">{{ sinal('agora') }}Posição atual na faixa do tier dado pelo servidor</p>
+    </div>
+    {% endif %}
     <div class="tabela-wrap">
       {% set colunas = [
         ('#', 'posicao', ''),
@@ -197,7 +219,7 @@
           {% for c in D.tabela %}
           <tr>
             <td data-valor="{{ c.posicao }}">{{ c.posicao }}</td>
-            <td data-valor="{{ c.clube.nome }}"><a class="confronto" href="{{ pre }}/projecao/{{ c.clube.id }}">{{ escudo(c.clube) }}<span>{{ c.clube.nome }}</span></a></td>
+            <td data-valor="{{ c.clube.nome }}"><a class="confronto{{ ' peca-tier' if c.no_tier }}" href="{{ pre }}/projecao/{{ c.clube.id }}">{{ escudo(c.clube) }}<span>{{ c.clube.nome }}</span>{% if c.no_tier %}{{ sinal('agora') }}<span class="so-leitor">no tier</span>{% endif %}</a></td>
             <td class="num" data-valor="{{ c.tier or '' }}">{{ marca_tier(c.tier) }}</td>
             <td class="num" data-valor="{{ c.jogos_disputados }}">{{ c.jogos_disputados }}</td>
             <td class="num" data-valor="{{ c.pontos }}"><strong>{{ c.pontos }}</strong></td>

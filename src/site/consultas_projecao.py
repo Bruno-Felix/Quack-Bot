@@ -5,7 +5,7 @@ from collections import defaultdict
 
 from markupsafe import Markup
 
-from src.quack_tierlist.marcas import calcular_marcas
+from src.quack_tierlist.marcas import PRIMEIRA_TEMPORADA_VOTOS, calcular_marcas, tiers_da_tabela
 from src.quack_tierlist.projecao import NOMES_TIERS, calcular_projecao
 from src.quack_tierlist.tierlist_banco import get_dados_votacao, get_votacoes_fechadas
 from src.site.consultas import montar_clube
@@ -94,7 +94,7 @@ def get_projecao(temporada):
             ],
         }
 
-    return {
+    resultado = {
         "temporada": temporada,
         "atualizado_em": max((p["atualizado_em"] or "" for p in partidas), default=None),
         "jogos_disputados": sum(1 for p in partidas if p["placar_casa"] is not None),
@@ -106,6 +106,28 @@ def get_projecao(temporada):
         # Chaves em texto para o JSON e para a URL.
         "clubes": {str(clube_id): dados for clube_id, dados in clubes.items()},
     }
+    if temporada >= PRIMEIRA_TEMPORADA_VOTOS:
+        resultado["acertos_servidor"] = marcar_no_tier(clubes, partidas)
+    return resultado
+
+
+def marcar_no_tier(clubes, partidas):
+    """Preenche "no_tier" em cada clube: a posição real está na faixa do tier do servidor.
+
+    Retorna o total de times no tier. Sem tierlist fechada ou sem a tabela (algum
+    time sem jogar), não há marcas: "no_tier" e o total ficam None.
+    """
+    tem_tierlist = any(c["tier"] is not None for c in clubes.values())
+    tiers_reais = tiers_da_tabela(partidas) if tem_tierlist else None
+
+    if tiers_reais is None:
+        for dados in clubes.values():
+            dados["no_tier"] = None
+        return None
+
+    for clube_id, dados in clubes.items():
+        dados["no_tier"] = clube_id in tiers_reais and dados["tier"] == tiers_reais[clube_id]
+    return sum(c["no_tier"] for c in clubes.values())
 
 
 def get_votos(temporada, votacao_id):

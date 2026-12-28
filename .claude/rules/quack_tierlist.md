@@ -7,6 +7,7 @@ paths:
     - 'src/site/templates/projecao_clube.html'
     - 'src/site/templates/votos.html'
     - 'src/site/templates/_tierlist_estilo.html'
+    - 'src/site/templates/_acerto_estilo.html'
     - 'src/data/times_br.json'
     - 'src/data/times_br_2027.json'
     - 'src/utils/clubes_br.py'
@@ -89,6 +90,15 @@ Cada time do voto pode ter até duas marcas:
 - A tierlist do servidor não é participante do ranking.
 
 **Leituras no banco** (`tierlist_banco`): `get_votacoes_fechadas(temporada)` (mais recente primeiro) e `get_dados_votacao(temporada, votacao_id)` (`None` se a votação não existe, está aberta ou é de outra temporada). As duas abrem sempre em **somente leitura**, inclusive na temporada ativa. Temporada anterior a 2027 ou arquivo ausente é "sem dados", sem abrir nem criar o banco; `sqlite3.Error` é impresso e propagado (o site responde 500).
+
+### Times no tier (Projeção)
+
+A página `/projecao` (só 2027 em diante) usa a mesma divisão do **tier real** para marcar a tierlist **do servidor**, e não os votos de cada pessoa. `consultas_projecao.marcar_no_tier` compara o `tier` de cada time (última tierlist fechada) com `marcas.tiers_da_tabela(partidas)`, a tabela atual.
+
+- `no_tier` (por time): verdadeiro quando a posição atual está na faixa do tier.
+- `acertos_servidor`: total de times no tier (pode ser 0).
+- Sem tierlist fechada, ou enquanto os 20 times não têm ao menos um jogo com placar, os dois ficam `None`.
+- Calculado na leitura, sem gravar. O bot não mostra essas marcas. Exibição em [site.md](site.md#times-no-tier-na-projeção).
 
 ## Clubes por temporada
 
@@ -194,5 +204,5 @@ Sem jogos disputados, não há leituras e o card não aparece.
 8. **Voto público depende de permissão no canal:** sem "Enviar mensagens" ou "Inserir links" onde `/tierlist_votar` foi usado, o voto é gravado mas a postagem falha; só vai ao log e ao aviso privado. Não há canal alternativo, e cada revoto posta de novo (o canal pode acumular embeds da mesma pessoa).
 9. **Duas sincronizações com a ESPN:** o Quack Bet cataloga pela ESPN em banco próprio (`quack_bet_2027_br.db`), identificando o jogo pelo confronto e ignorando adiados. A tierlist continua por `partida_id` e sem ignorar adiados, então os dois podem divergir.
 10. **A marca fixa não é gravada:** é recalculada a cada leitura. Um placar que chega depois do fechamento, de um jogo iniciado pelo menos 2h30 antes dele, pode mudar os acertos amarelos e até trocar azul por amarelo. Isso inclui jogo interrompido e concluído dias depois com a data original. Correção de um placar antigo também altera a marca. A margem de 2h30 é uma estimativa: um jogo que atrase muito pode contar antes de terminar.
-11. **Um time sem jogar segura as marcas:** com uma estreia adiada, ninguém tem verde, e as votações fechadas enquanto o time não tinha jogo encerrado ficam azuis (salvo o caso do item 10).
+11. **Um time sem jogar segura as marcas:** com uma estreia adiada, ninguém tem verde, a Projeção não marca os times no tier, e as votações fechadas enquanto o time não tinha jogo encerrado ficam azuis (salvo o caso do item 10).
 12. **`SITE_URL` é preenchida à mão** no `.env` da produção. Sem ela, `/tierlist pessoa` funciona, mas sem o link.
