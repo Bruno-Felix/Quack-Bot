@@ -37,17 +37,24 @@ def _montar_jogo(evento):
         "clube_visitante_id": partida["clube_visitante_id"],
         "horario_confirmado": evento["competitions"][0].get("timeValid") is True,
         "iniciado": situacao.get("state") in ("in", "post") or situacao["completed"],
+        "duplicado": False,
     }
 
 
 def get_lista_jogos(temporada):
     """Jogos da temporada pela ESPN, um por confronto (mandante x visitante).
 
-    Eventos adiados são ignorados. Chamada bloqueante: use em asyncio.to_thread.
+    Devolve (jogos, adiados). Os eventos adiados não entram em jogos; adiados traz os
+    confrontos que só têm evento adiado, ou seja, sem nova data. Jogo com "duplicado"
+    tem dois ou mais eventos não adiados. Chamada bloqueante: use em asyncio.to_thread.
     """
     jogos = {}
+    adiados = set()
     for evento in buscar_eventos_espn(temporada):
+        # Não montar o jogo adiado: a ESPN o devolve com state "post", como se tivesse começado.
         if evento["status"]["type"].get("name") == STATUS_ADIADO:
+            partida = montar_partida(evento)
+            adiados.add((partida["clube_casa_id"], partida["clube_visitante_id"]))
             continue
 
         jogo = _montar_jogo(evento)
@@ -59,6 +66,7 @@ def get_lista_jogos(temporada):
                 f"(partidas {repetido['partida_id']} e {jogo['partida_id']}); usando a data mais recente."
             )
             jogo = max(repetido, jogo, key=lambda j: j["partida_data"])
+            jogo["duplicado"] = True
         jogos[confronto] = jogo
 
-    return list(jogos.values())
+    return list(jogos.values()), list(adiados - jogos.keys())

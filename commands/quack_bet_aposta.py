@@ -18,15 +18,32 @@ def titulo_jogo(clube_casa, clube_visitante, partida_data):
     return titulo_confronto(clube_casa, clube_visitante, temporada)
 
 
-def montar_embed_jogo(jogo):
+def montar_embed_jogo(jogo, remarcado=False):
     """Embed da mensagem de palpites, usado ao postar e ao atualizar a data."""
+    descricao = f"{jogo['partida_data']}"
+    if remarcado:
+        descricao += "\nJogo remarcado: palpite de novo, os palpites anteriores não valem"
+
     embed = discord.Embed(
         title=titulo_jogo(jogo['clube_casa_id'], jogo['clube_visitante_id'], jogo['partida_data']),
-        description=f"{jogo['partida_data']}",
+        description=descricao,
         color=get_sort_triples_color()
     )
     embed.set_footer(text=f"ID: {jogo['partida_id']}")
     return embed
+
+
+def montar_embed_adiado(jogo):
+    """Embed que substitui a mensagem de um jogo apagado por adiamento."""
+    descricao = "Jogo adiado: os palpites não valem"
+    if jogo['nova_data']:
+        descricao += f"\nNova data: {jogo['nova_data']}"
+
+    return discord.Embed(
+        title=titulo_jogo(jogo['clube_casa'], jogo['clube_visitante'], jogo['partida_data']),
+        description=descricao,
+        color=get_sort_triples_color()
+    )
 
 
 class QuackBetApostas(commands.Cog):
@@ -36,6 +53,10 @@ class QuackBetApostas(commands.Cog):
         self.trava_jogos = asyncio.Lock()
         # jogos.id das mensagens postadas que ainda precisam mostrar a data/ID novos.
         self.embeds_pendentes = set()
+        # jogos.id -> jogo apagado por adiamento cuja mensagem ainda precisa ser editada.
+        self.adiados_pendentes = {}
+        # (casa, visitante) dos jogos apagados: a repostagem avisa que é remarcado.
+        self.confrontos_remarcados = set()
 
         super().__init__()
 
@@ -45,7 +66,12 @@ class QuackBetApostas(commands.Cog):
         Cada etapa trata o próprio erro, para uma falha não impedir as seguintes.
         """
         async with self.trava_jogos:
-            etapas = [self._sincronizar_jogos, self.editar_embeds_pendentes, self.fechar_palpites]
+            etapas = [
+                self._sincronizar_jogos,
+                self.editar_mensagens_adiadas,
+                self.editar_embeds_pendentes,
+                self.fechar_palpites,
+            ]
             if postar:
                 etapas.append(self.postar_jogos)
 
@@ -57,26 +83,62 @@ class QuackBetApostas(commands.Cog):
 
     async def _sincronizar_jogos(self):
         """Chamar com a trava. Devolve a quantidade de jogos novos."""
-        novos, alterados = await asyncio.to_thread(quack_banco.catalogar_novos_jogos)
+        novos, alterados, apagados = await asyncio.to_thread(quack_banco.catalogar_novos_jogos)
         self.embeds_pendentes.update(
-            jogo["id"] for jogo in alterados if jogo["status"] == quack_banco.STATUS_POSTADO and jogo["message_id"]
+            jogo["id"] for jogo in alterados
+            if jogo["status"] in quack_banco.STATUS_COM_PALPITES and jogo["message_id"]
         )
+        for jogo in apagados:
+            self.embeds_pendentes.discard(jogo["id"])
+            self.confrontos_remarcados.add((jogo["clube_casa"], jogo["clube_visitante"]))
+            if jogo["message_id"]:
+                self.adiados_pendentes[jogo["id"]] = jogo
         return novos
+
+    def _embed_do_jogo(self, jogo):
+        confronto = (jogo["clube_casa_id"], jogo["clube_visitante_id"])
+        return montar_embed_jogo(jogo, remarcado=confronto in self.confrontos_remarcados)
+
+    async def _editar_mensagem(self, jogo_id, preparar):
+        """Troca o embed da mensagem. Devolve False se vale tentar de novo no próximo ciclo.
+
+        preparar() devolve (message_id, embed), ou None se o jogo não existe mais. Ela é chamada
+        aqui dentro para que o erro de um jogo não interrompa a edição dos outros.
+        """
+        try:
+            preparado = preparar()
+            if preparado is None:
+                print(f"[embed] AVISO: jogo id={jogo_id} não existe mais no banco; nada a editar.")
+                return True
+
+            message_id, embed = preparado
+            channel = self.bot.guilds[0].get_channel(int(QUACK_BOT_CHANNEL_ID))
+            mensagem = await channel.fetch_message(int(message_id))
+            await mensagem.edit(embed=embed)
+        except (discord.NotFound, discord.Forbidden) as e:
+            print(f"[embed] AVISO: desistindo de editar a mensagem do jogo id={jogo_id}: {e}")
+        except Exception as e:
+            print(f"[embed] ERRO ao editar o jogo id={jogo_id}, tento no próximo ciclo: {e!r}")
+            return False
+
+        return True
+
+    def _preparar_edicao_de_data(self, jogo_id):
+        jogo = quack_banco.get_jogo(jogo_id)
+        if jogo is None:
+            return None
+
+        return jogo["message_id"], self._embed_do_jogo(jogo)
 
     async def editar_embeds_pendentes(self):
         for jogo_id in sorted(self.embeds_pendentes):
-            try:
-                jogo = quack_banco.get_jogo(jogo_id)
-                channel = self.bot.guilds[0].get_channel(int(QUACK_BOT_CHANNEL_ID))
-                mensagem = await channel.fetch_message(int(jogo["message_id"]))
-                await mensagem.edit(embed=montar_embed_jogo(jogo))
-            except (discord.NotFound, discord.Forbidden) as e:
-                print(f"[embed] AVISO: desistindo de editar a mensagem do jogo id={jogo_id}: {e}")
-            except Exception as e:
-                print(f"[embed] ERRO ao editar o jogo id={jogo_id}, tento no próximo ciclo: {e!r}")
-                continue
+            if await self._editar_mensagem(jogo_id, lambda: self._preparar_edicao_de_data(jogo_id)):
+                self.embeds_pendentes.discard(jogo_id)
 
-            self.embeds_pendentes.discard(jogo_id)
+    async def editar_mensagens_adiadas(self):
+        for jogo_id, jogo in sorted(self.adiados_pendentes.items()):
+            if await self._editar_mensagem(jogo_id, lambda: (jogo["message_id"], montar_embed_adiado(jogo))):
+                del self.adiados_pendentes[jogo_id]
 
     @app_commands.command(description='catalogar jogos')
     async def catalogar_jogos(self, interaction: discord.Interaction):
@@ -90,6 +152,7 @@ class QuackBetApostas(commands.Cog):
                 await interaction.followup.send(f"❌ Erro ao catalogar os jogos: {e}")
                 return
 
+            await self.editar_mensagens_adiadas()
             await self.editar_embeds_pendentes()
 
         embed = discord.Embed(
@@ -178,7 +241,7 @@ class QuackBetApostas(commands.Cog):
 
         for jogo in quack_banco.get_jogos_postagem():
             try:
-                mensagem = await channel.send(embed=montar_embed_jogo(jogo))
+                mensagem = await channel.send(embed=self._embed_do_jogo(jogo))
 
                 for emoji in ["1️⃣", "🇪", "2️⃣"]:
                     await mensagem.add_reaction(emoji)

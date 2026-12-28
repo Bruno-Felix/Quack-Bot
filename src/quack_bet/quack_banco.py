@@ -1,10 +1,12 @@
+import contextlib
+import json
 import os
 import sqlite3
 from datetime import datetime, timedelta
 import discord
 from zoneinfo import ZoneInfo
 
-from src.utils.bancos import CAMINHO_QUACK_BET, TEMPORADA_QUACK_BET
+from src.utils.bancos import CAMINHO_PALPITES_APAGADOS, CAMINHO_QUACK_BET, TEMPORADA_QUACK_BET
 from src.utils.clubes_br import arquivo_times, clubes_sem_cadastro, nome_clube
 
 from .endpoints_get_jogos import get_lista_jogos
@@ -28,12 +30,27 @@ FAIXAS_POR_TEMPORADA = {
 STATUS_ARQUIVADO = 4
 STATUS_CADASTRADO = 0
 STATUS_POSTADO = 1
+STATUS_ENCERRADO = 2
+STATUS_COM_PALPITES = (STATUS_POSTADO, STATUS_ENCERRADO)
 
 DIAS_ANTECEDENCIA_POSTAGEM = 5
 FORMATO_DATA = "%Y-%m-%d %H:%M:%S"
 
+# Jogo com palpites: mudança de até este número de dias de calendário só atualiza a data;
+# acima disso (ou sem nova data), o jogo e os palpites são apagados.
+DIAS_DE_TOLERANCIA_ADIAMENTO = 5
+# A exclusão exige duas detecções do adiamento separadas por este intervalo.
+INTERVALO_ENTRE_DETECCOES = timedelta(minutes=20)
+ANTECEDENCIA_MINIMA_PARA_APAGAR = timedelta(hours=1)
+# Acima disso numa sincronização, a ESPN provavelmente errou: nada é apagado.
+LIMITE_DE_EXCLUSOES = 10
+
 # Confrontos com horário confirmado na última sincronização completa (só em memória).
 confrontos_confirmados = frozenset()
+# Primeira detecção de cada adiamento: (jogos.id, sem nova data) -> data e hora (só em memória).
+deteccoes_de_adiamento = {}
+# Avisos de adiamento que continuam valendo, para não repeti-los no log: (jogos.id, motivo).
+avisos_de_adiamento = frozenset()
 
 
 def get_db_connection():
@@ -160,12 +177,13 @@ def horario_confirmado(temporada, status, clube_casa, clube_visitante):
 
 
 def _buscar_jogos_da_temporada():
-    """Jogos da ESPN que podem ser gravados no banco da temporada ativa.
+    """Jogos da ESPN que podem ser gravados no banco da temporada ativa, e os confrontos adiados.
 
     Levanta ValueError se algum clube não estiver no cadastro da temporada.
     """
     jogos = []
-    for jogo in get_lista_jogos(TEMPORADA_QUACK_BET):
+    lista, adiados = get_lista_jogos(TEMPORADA_QUACK_BET)
+    for jogo in lista:
         if temporada_do_jogo(jogo["partida_data"]) != TEMPORADA_QUACK_BET:
             print(
                 f"[sincronizacao] AVISO: partida {jogo['partida_id']} em {jogo['partida_data']} "
@@ -181,7 +199,7 @@ def _buscar_jogos_da_temporada():
             f"Clubes sem cadastro em {arquivo_times(TEMPORADA_QUACK_BET)}: {sem_cadastro}. Nada foi gravado."
         )
 
-    return jogos
+    return jogos, adiados
 
 
 def _jogos_do_banco_por_confronto(cursor):
@@ -199,10 +217,28 @@ def _jogos_do_banco_por_confronto(cursor):
     return jogos
 
 
+def _ler_data(texto):
+    return datetime.strptime(texto, FORMATO_DATA)
+
+
+def _passa_da_tolerancia(jogo_banco, jogo_espn):
+    """Se a data da ESPN é posterior à do banco em mais dias que a tolerância."""
+    dias = (_ler_data(jogo_espn["partida_data"]).date() - _ler_data(jogo_banco["partida_data"]).date()).days
+    return dias > DIAS_DE_TOLERANCIA_ADIAMENTO
+
+
 def _data_a_gravar(jogo_banco, jogo_espn, agora):
-    """Data nova da ESPN, exceto quando mudar um jogo já postado reabriria ou fecharia os palpites à toa."""
+    """Data nova da ESPN, com as exceções dos jogos que já têm palpites.
+
+    Adiamento acima da tolerância mantém a data (quem trata é a exclusão). No jogo postado,
+    também mantém quando mudar reabriria ou fecharia os palpites à toa.
+    """
     atual, nova = jogo_banco["partida_data"], jogo_espn["partida_data"]
-    if jogo_banco["status"] != STATUS_POSTADO or nova == atual:
+    if jogo_banco["status"] not in STATUS_COM_PALPITES or nova == atual:
+        return nova
+    if _passa_da_tolerancia(jogo_banco, jogo_espn):
+        return atual
+    if jogo_banco["status"] != STATUS_POSTADO:
         return nova
 
     motivo = None
@@ -222,14 +258,20 @@ def _data_a_gravar(jogo_banco, jogo_espn, agora):
 
 
 def _atualizar_jogo(cursor, jogo_banco, jogo_espn, agora):
-    """Atualiza partida_id e partida_data de um jogo com status 0 ou 1.
+    """Atualiza partida_id e partida_data de um jogo com status 0 ou 1, e a data no status 2.
 
+    No status 2 o ID não muda, para continuar igual ao da mensagem de encerramento.
     Devolve o jogo alterado (com os valores anteriores) ou None se nada mudou.
     """
-    if jogo_banco["status"] not in (STATUS_CADASTRADO, STATUS_POSTADO):
+    if jogo_banco["status"] not in (STATUS_CADASTRADO, *STATUS_COM_PALPITES):
         return None
 
     partida_id = jogo_espn["partida_id"]
+    if jogo_banco["status"] == STATUS_ENCERRADO:
+        if jogo_espn["duplicado"]:
+            return None
+        partida_id = jogo_banco["partida_id"]
+
     partida_data = _data_a_gravar(jogo_banco, jogo_espn, agora)
     if (partida_id, partida_data) == (jogo_banco["partida_id"], jogo_banco["partida_data"]):
         return None
@@ -238,7 +280,7 @@ def _atualizar_jogo(cursor, jogo_banco, jogo_espn, agora):
         UPDATE jogos
         SET partida_id = ?,
             partida_data = ?
-        WHERE id = ? AND status IN (0, 1)
+        WHERE id = ? AND status IN (0, 1, 2)
     """, (partida_id, partida_data, jogo_banco["id"]))
 
     if cursor.rowcount != 1:
@@ -261,17 +303,168 @@ def _conferir_ids_unicos(cursor, partida_ids):
             raise ValueError(f"O ID {partida_id} já pertence a outro jogo. Nada foi gravado.")
 
 
+def _inserir_jogo(cursor, jogo_espn, confronto):
+    cursor.execute("""
+        INSERT INTO jogos (
+            partida_id,
+            partida_data,
+            clube_casa,
+            clube_visitante
+        ) VALUES (?, ?, ?, ?)
+    """, (jogo_espn["partida_id"], jogo_espn["partida_data"], *confronto))
+
+
+def _motivo_para_nao_apagar(jogo_espn, agora):
+    """Por que um jogo remarcado para longe ainda não pode ser apagado, ou None."""
+    if _ler_data(jogo_espn["partida_data"]) < _ler_data(agora) + ANTECEDENCIA_MINIMA_PARA_APAGAR:
+        return "a nova data já passou ou está a menos de 1 hora; um quack mod precisa decidir"
+    if not jogo_espn["horario_confirmado"]:
+        return "o novo horário não está confirmado"
+    return None
+
+
+def _candidatos_a_exclusao(jogos, adiados, jogos_do_banco, agora):
+    """Jogos com palpites que o adiamento manda apagar.
+
+    Devolve ([(jogo do banco, jogo da ESPN ou None se não há nova data)],
+    {(jogos.id, motivo): texto do aviso} dos adiados que ainda não podem ser apagados).
+    """
+    da_espn = [(_confronto(j["clube_casa_id"], j["clube_visitante_id"]), j) for j in jogos]
+    da_espn += [(_confronto(*adiado), None) for adiado in adiados]
+
+    candidatos, avisos = [], {}
+    for confronto, jogo_espn in da_espn:
+        existentes = jogos_do_banco.get(confronto, [])
+        if len(existentes) != 1 or existentes[0]["status"] not in STATUS_COM_PALPITES:
+            continue
+
+        jogo_banco = existentes[0]
+        if jogo_espn:
+            if jogo_espn["duplicado"] or not _passa_da_tolerancia(jogo_banco, jogo_espn):
+                continue
+            motivo = _motivo_para_nao_apagar(jogo_espn, agora)
+            if motivo:
+                avisos[(jogo_banco["id"], motivo)] = (
+                    f"[adiamento] AVISO: jogo id={jogo_banco['id']} mantém a data {jogo_banco['partida_data']} "
+                    f"(ESPN: {jogo_espn['partida_data']}), porque {motivo}."
+                )
+                continue
+
+        candidatos.append((jogo_banco, jogo_espn))
+
+    return candidatos, avisos
+
+
+def _confirmar_exclusoes(candidatos, agora):
+    """Separa os candidatos já vistos há tempo suficiente.
+
+    Devolve (a apagar, detecções a guardar). Quem deixou de ser candidato sai das detecções.
+    """
+    deteccoes, a_apagar = {}, []
+    for jogo_banco, jogo_espn in candidatos:
+        chave = (jogo_banco["id"], jogo_espn is None)
+        deteccoes[chave] = deteccoes_de_adiamento.get(chave, agora)
+        if _ler_data(agora) - _ler_data(deteccoes[chave]) >= INTERVALO_ENTRE_DETECCOES:
+            a_apagar.append((jogo_banco, jogo_espn))
+
+    if len(a_apagar) > LIMITE_DE_EXCLUSOES:
+        print(
+            f"[adiamento] AVISO: {len(a_apagar)} jogos para apagar, acima do limite de "
+            f"{LIMITE_DE_EXCLUSOES}; nenhum foi apagado."
+        )
+        a_apagar = []
+
+    return a_apagar, deteccoes
+
+
+def _guardar_copia(registro):
+    """Acrescenta o registro ao arquivo e só volta com ele no disco."""
+    with open(CAMINHO_PALPITES_APAGADOS, "a", encoding="utf-8") as arquivo:
+        arquivo.write(json.dumps(registro, ensure_ascii=False) + "\n")
+        arquivo.flush()
+        os.fsync(arquivo.fileno())
+
+
+def _apagar_jogo(cursor, jogo_banco, jogo_espn, agora):
+    """Guarda a cópia, apaga o jogo e os palpites e recadastra se houver nova data.
+
+    Não faz commit. Devolve os dados do jogo apagado.
+    """
+    jogo_id = jogo_banco["id"]
+    cursor.execute("SELECT * FROM jogos WHERE id = ?", (jogo_id,))
+    colunas = [coluna[0] for coluna in cursor.description]
+    linha = dict(zip(colunas, cursor.fetchone()))
+    cursor.execute("SELECT user_id, palpite FROM palpites WHERE jogo_id = ?", (jogo_id,))
+    palpites = cursor.fetchall()
+
+    _guardar_copia({"apagado_em": agora, "jogo": linha, "palpites": palpites})
+
+    cursor.execute("DELETE FROM palpites WHERE jogo_id = ?", (jogo_id,))
+    cursor.execute("DELETE FROM jogos WHERE id = ? AND status IN (1, 2)", (jogo_id,))
+    if cursor.rowcount != 1:
+        raise ValueError(f"Jogo id={jogo_id} não pôde ser apagado (status mudou).")
+
+    if jogo_espn:
+        _inserir_jogo(cursor, jogo_espn, _confronto(jogo_banco["clube_casa"], jogo_banco["clube_visitante"]))
+
+    return {
+        **jogo_banco,
+        "nova_data": jogo_espn["partida_data"] if jogo_espn else None,
+        "total_palpites": len(palpites),
+    }
+
+
+def _registrar_no_log(novos, alterados, apagados, avisos):
+    for aviso in avisos:
+        print(aviso)
+
+    for jogo in apagados:
+        temporada = temporada_do_jogo(jogo["partida_data"])
+        print(
+            f"[adiamento] APAGADO jogo id={jogo['id']} ({nome_clube(jogo['clube_casa'], temporada)} x "
+            f"{nome_clube(jogo['clube_visitante'], temporada)}), status={jogo['status']}, "
+            f"partida_data {jogo['partida_data']} -> {jogo['nova_data'] or 'sem data'}, "
+            f"palpites apagados: {jogo['total_palpites']}"
+        )
+
+    for jogo in alterados:
+        print(
+            f"[sincronizacao] jogo id={jogo['id']} status={jogo['status']} "
+            f"partida_id {jogo['partida_id_anterior']} -> {jogo['partida_id']}, "
+            f"partida_data {jogo['partida_data_anterior']} -> {jogo['partida_data']}"
+        )
+    print(f'NOVOS JOGOS CATALOGADOS - {novos}')
+
+
+def _atualizar_memoria(jogos, deteccoes, avisos):
+    """Guarda o que a sincronização gravada deixa em memória.
+
+    Devolve os textos dos avisos de adiamento que ainda não foram para o log.
+    """
+    global confrontos_confirmados, deteccoes_de_adiamento, avisos_de_adiamento
+
+    confrontos_confirmados = frozenset(
+        _confronto(jogo["clube_casa_id"], jogo["clube_visitante_id"])
+        for jogo in jogos
+        if jogo["horario_confirmado"]
+    )
+    deteccoes_de_adiamento = deteccoes
+    avisos_novos = [texto for chave, texto in avisos.items() if chave not in avisos_de_adiamento]
+    avisos_de_adiamento = frozenset(avisos)
+
+    return avisos_novos
+
+
 def catalogar_novos_jogos():
     """Sincroniza o banco com a ESPN numa única transação.
 
-    Insere os jogos novos e atualiza partida_id e partida_data dos jogos com status 0 ou 1.
-    Devolve (quantidade de novos, lista dos alterados). Levanta exceção sem gravar nada
-    se a ESPN falhar ou os dados não puderem ser gravados.
+    Insere os jogos novos, atualiza partida_id e partida_data (status 0 a 2) e apaga os
+    jogos com palpites que foram adiados. Devolve (quantidade de novos, lista dos
+    alterados, lista dos apagados). Levanta exceção sem gravar nada no banco se a ESPN
+    falhar ou os dados não puderem ser gravados.
     Chamada bloqueante: use em asyncio.to_thread.
     """
-    global confrontos_confirmados
-
-    jogos = _buscar_jogos_da_temporada()
+    jogos, adiados = _buscar_jogos_da_temporada()
     novos = 0
     alterados = []
     ids_gravados = []
@@ -282,19 +475,16 @@ def catalogar_novos_jogos():
         jogos_do_banco = _jogos_do_banco_por_confronto(cursor)
         agora = _agora()
 
+        candidatos, avisos = _candidatos_a_exclusao(jogos, adiados, jogos_do_banco, agora)
+        a_apagar, deteccoes = _confirmar_exclusoes(candidatos, agora)
+        ids_a_apagar = {jogo_banco["id"] for jogo_banco, _ in a_apagar}
+
         for jogo in jogos:
             confronto = _confronto(jogo["clube_casa_id"], jogo["clube_visitante_id"])
             existentes = jogos_do_banco.get(confronto)
 
             if not existentes:
-                cursor.execute("""
-                    INSERT INTO jogos (
-                        partida_id,
-                        partida_data,
-                        clube_casa,
-                        clube_visitante
-                    ) VALUES (?, ?, ?, ?)
-                """, (jogo["partida_id"], jogo["partida_data"], *confronto))
+                _inserir_jogo(cursor, jogo, confronto)
                 ids_gravados.append(jogo["partida_id"])
                 novos += 1
             elif len(existentes) > 1:
@@ -302,12 +492,18 @@ def catalogar_novos_jogos():
                     f"[sincronizacao] AVISO: confronto {confronto[0]} x {confronto[1]} tem mais de um jogo "
                     f"no banco (ids {[j['id'] for j in existentes]}); nenhum foi atualizado."
                 )
-            else:
+            elif existentes[0]["id"] not in ids_a_apagar:
                 alterado = _atualizar_jogo(cursor, existentes[0], jogo, agora)
                 if alterado:
                     alterados.append(alterado)
                     if alterado["partida_id"] != alterado["partida_id_anterior"]:
                         ids_gravados.append(alterado["partida_id"])
+
+        apagados = []
+        for jogo_banco, jogo_espn in a_apagar:
+            apagados.append(_apagar_jogo(cursor, jogo_banco, jogo_espn, agora))
+            if jogo_espn:
+                ids_gravados.append(jogo_espn["partida_id"])
 
         _conferir_ids_unicos(cursor, ids_gravados)
         conn.commit()
@@ -317,21 +513,13 @@ def catalogar_novos_jogos():
     finally:
         conn.close()
 
-    confrontos_confirmados = frozenset(
-        _confronto(jogo["clube_casa_id"], jogo["clube_visitante_id"])
-        for jogo in jogos
-        if jogo["horario_confirmado"]
-    )
+    avisos_novos = _atualizar_memoria(jogos, deteccoes, avisos)
 
-    for jogo in alterados:
-        print(
-            f"[sincronizacao] jogo id={jogo['id']} status={jogo['status']} "
-            f"partida_id {jogo['partida_id_anterior']} -> {jogo['partida_id']}, "
-            f"partida_data {jogo['partida_data_anterior']} -> {jogo['partida_data']}"
-        )
-    print(f'NOVOS JOGOS CATALOGADOS - {novos}')
+    # O banco já foi gravado: uma falha no log não pode impedir o Cog de editar as mensagens.
+    with contextlib.suppress(Exception):
+        _registrar_no_log(novos, alterados, apagados, avisos_novos)
 
-    return novos, alterados
+    return novos, alterados, apagados
 
 
 async def processar_palpites(bot):
@@ -465,12 +653,17 @@ async def registrar_resultado(partida_id: int, resultado: str):
         conn.close()
         raise ValueError(f"Jogo {partida_id} não pode ser atualizado. Status atual: {status_atual}")
 
+    # Pelo ID interno e pelo status: a sincronização pode ter apagado o jogo depois do SELECT.
     cursor.execute("""
         UPDATE jogos
         SET status = 3,
             resultado = ?
-        WHERE partida_id = ?
-    """, (resultado, partida_id))
+        WHERE id = ? AND status = 2
+    """, (resultado, id))
+
+    if cursor.rowcount != 1:
+        conn.close()
+        raise ValueError(f"Jogo {partida_id} mudou durante o registro. Ninguém pontuou.")
 
     conn.commit()
     conn.close()

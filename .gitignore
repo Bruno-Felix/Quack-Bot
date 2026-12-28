@@ -13,3 +13,4 @@ env.bak/
 venv.bak/
 
 *.db
+data/quack_bet/*.jsonl

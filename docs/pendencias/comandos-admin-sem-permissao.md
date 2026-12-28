@@ -8,6 +8,6 @@
 
 **Quando acontece:** Sempre que alguém sem cargo usar um desses comandos. Não foi verificado se há restrição configurada no próprio Discord.
 
-**Impacto:** Alguém pode registrar um resultado errado e distribuir pontos, por engano ou de propósito, sem comando para desfazer.
+**Impacto:** Alguém pode registrar um resultado errado e distribuir pontos, por engano ou de propósito, sem comando para desfazer. Desde a #29, o `/catalogar_jogos` também conta como detecção de adiamento e pode apagar jogo e palpites (só na segunda detecção, 20 minutos ou mais depois da primeira).
 
 **Sugestão:** Aplicar a mesma checagem do `/arquivar_jogo` aos comandos que alteram dados.
