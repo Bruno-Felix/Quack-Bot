@@ -7,6 +7,7 @@ paths:
     - 'src/site/templates/projecao_clube.html'
     - 'src/site/templates/votos.html'
     - 'src/site/templates/_tierlist_estilo.html'
+    - 'src/site/templates/_votos_time.html'
     - 'src/data/times_br.json'
     - 'src/data/times_br_2027.json'
     - 'src/utils/clubes_br.py'
@@ -49,7 +50,7 @@ Cada ano tem o seu arquivo: `quack_bet_2026_br_tierlist.db` e `quack_bet_2027_br
 
 A regra foi escolhida com os dados do Brasileirão 2026, usando a tierlist 3-5-5-5-2 montada a partir da tabela final. Sem a exceção, o erro médio é de 2,7 pontos por time (projeção 76 / 59 / 53 / 44 / 32 por tier). Com a exceção, sobe para 2,8 (81 / 59 / 47 / 44 / 32), contra a média real de 76 / 58 / 50 / 43 / 29. A exceção foi adotada para evitar a "derrota prevista" do tier 1 fora de casa contra o tier 3. Aplicar a mesma exceção a todos os tiers (tier 2 x 4, tier 3 x 5) foi testado e descartado: erro médio de 5,8. Também foram testadas regras otimizadas (gerais por distância, com exceções e uma regra por par de tiers, até 2,35 de erro em 2026), mas no teste fora da amostra (escolher a regra num turno e medir no outro) todas erraram mais que a atual, então ficou a atual.
 
-**Consenso** (`calcular_consenso`): média do tier de cada clube nos votos, ordenada da menor para a maior. Desempate: mais votos no tier 1, depois no 2, e assim por diante, e por fim o nome. A lista ordenada é fatiada em 3-5-5-5-2. Clube sem voto vai para o fim.
+**Consenso** (`calcular_consenso`): média do tier de cada clube nos votos, ordenada da menor para a maior. Desempate: mais votos no tier 1, depois no 2, e assim por diante, e por fim o nome. A lista ordenada é fatiada em 3-5-5-5-2. Clube sem voto vai para o fim. O site repete esse desempate para explicar empates no modal dos times (ver Pontos de atenção).
 
 **Qual tierlist vale** (`tierlist_vigente`): jogo disputado usa a última tierlist fechada até a data do jogo (jogos anteriores à primeira tierlist usam a primeira). Jogo futuro usa a tierlist mais recente.
 
@@ -87,6 +88,7 @@ Cada time do voto pode ter até duas marcas:
 - **Placar:** acertos sobre os 20 times, um número por marca, sem somar.
 - **Ranking:** verde primeiro e marca fixa no desempate; sem verde, vale só a marca fixa. Empate nos dois divide a posição (1, 2, 2, 4). A ordem alfabética entre empatados é aplicada pelo site.
 - A tierlist do servidor não é participante do ranking.
+- O site usa a mesma tabela (`marcas.tiers_da_tabela`) para dizer se cada time está no lugar certo, acima ou abaixo do tier da tierlist do servidor, inclusive em 2026.
 
 **Leituras no banco** (`tierlist_banco`): `get_votacoes_fechadas(temporada)` (mais recente primeiro) e `get_dados_votacao(temporada, votacao_id)` (`None` se a votação não existe, está aberta ou é de outra temporada). As duas abrem sempre em **somente leitura**, inclusive na temporada ativa. Temporada anterior a 2027 ou arquivo ausente é "sem dados", sem abrir nem criar o banco; `sqlite3.Error` é impresso e propagado (o site responde 500).
 
@@ -178,7 +180,7 @@ Schema criado no `__init__` do Cog (`setup_tierlist_database`). Datas em `YYYY-M
 
 Sem jogos disputados, não há leituras e o card não aparece.
 
-`consultas_projecao.get_projecao(temporada)` abre `caminho_tierlist(temporada)` em modo somente leitura e devolve `None` se o arquivo não existe ou não tem jogos **daquela temporada**. Devolve também `primeira_partida` e `tierlists_fechadas`, usados no estado de pré-temporada. `gerar_leituras` recebe o prefixo da temporada (`""` ou `/2026`) para os links dos adversários. `montar_grafico(clube)` gera as séries do gráfico: eixo com os jogos disputados (por data) e depois os que faltam. Realizado e projetado vão até o último jogo disputado, e projeção final e simulação final partem dele até o fim. Detalhes das páginas em [site.md](site.md).
+`consultas_projecao.get_projecao(temporada)` abre `caminho_tierlist(temporada)` em modo somente leitura e devolve `None` se o arquivo não existe ou não tem jogos **daquela temporada**. Devolve também `primeira_partida` e `tierlists_fechadas`, usados no estado de pré-temporada. Na tierlist exibida (a última fechada), traz o `votacao_id` e, por time, os votos em cada tier, o empate e a situação na tabela, usados no modal dos times e no resumo da página do time (regras e telas em [site.md](site.md#modal-do-time-e-resumo-da-tierlist)). `gerar_leituras` recebe o prefixo da temporada (`""` ou `/2026`) para os links dos adversários. `montar_grafico(clube)` gera as séries do gráfico: eixo com os jogos disputados (por data) e depois os que faltam. Realizado e projetado vão até o último jogo disputado, e projeção final e simulação final partem dele até o fim. Detalhes das páginas em [site.md](site.md).
 
 ---
 
@@ -196,3 +198,4 @@ Sem jogos disputados, não há leituras e o card não aparece.
 10. **A marca fixa não é gravada:** é recalculada a cada leitura. Um placar que chega depois do fechamento, de um jogo iniciado pelo menos 2h30 antes dele, pode mudar os acertos amarelos e até trocar azul por amarelo. Isso inclui jogo interrompido e concluído dias depois com a data original. Correção de um placar antigo também altera a marca. A margem de 2h30 é uma estimativa: um jogo que atrase muito pode contar antes de terminar.
 11. **Um time sem jogar segura as marcas:** com uma estreia adiada, ninguém tem verde, e as votações fechadas enquanto o time não tinha jogo encerrado ficam azuis (salvo o caso do item 10).
 12. **`SITE_URL` é preenchida à mão** no `.env` da produção. Sem ela, `/tierlist pessoa` funciona, mas sem o link.
+13. **Desempate repetido no site:** o critério de `calcular_consenso` também está em `consultas_projecao.achar_empate` e no texto da regra em `_votos_time.html`. Quem mudar um precisa mudar os outros.
