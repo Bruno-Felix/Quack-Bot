@@ -19,8 +19,8 @@
 | Reteste da volta 1 | concluída | Testador: PASSOU; guardião: APROVADO |
 | Documentador | concluída | 12 arquivos `.md`; 2 pendências resolvidas removidas |
 | Revisor | concluída | APROVADO; 1 ajuste menor de documentação, corrigido |
-| PR | em andamento | |
-| Pendências (conversa) | pendente | |
+| PR | concluída | https://github.com/Bruno-Felix/Quack-Bot/pull/63 |
+| Pendências (conversa) | concluída | Usuário preferiu não conversar agora; 8 achados documentados |
 
 ## Decisões da entrevista
 ### Rodada 1
@@ -218,7 +218,7 @@ Ajuste menor: `docs/pendencias/conexoes-sqlite-podem-ficar-abertas.md` citava `s
 **Impacto:** alguém pode tentar registrar um jogo de 2026 pelo comando e não conseguir.
 **Sugestão:** reescrever a seção com o que foi feito com esses jogos, o que não foi confirmado.
 - Etapa: documentador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/planejamento-2027-manda-registrar-jogos-de-2026.md
 
 ### Linha com ID negativo pode deixar o confronto repetido na projeção
 - Tipo: risco
@@ -230,7 +230,7 @@ Ajuste menor: `docs/pendencias/conexoes-sqlite-podem-ficar-abertas.md` citava `s
 **Impacto:** os dois times ficam com um jogo a mais, e a projeção e a simulação saem infladas. Placar e pontos não são afetados.
 **Sugestão:** em `_linha_alvo`, se o confronto já tiver uma linha de ID negativo, gravar nela, ou tratar junto da pendência que identifica a partida pelo confronto.
 - Etapa: guardiao-dados (diff) e testador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/linha-com-id-negativo-repete-confronto-na-projecao.md
 
 ### `/arquivar_jogo` pode arquivar o jogo recém-remarcado
 - Tipo: risco
@@ -242,7 +242,7 @@ Ajuste menor: `docs/pendencias/conexoes-sqlite-podem-ficar-abertas.md` citava `s
 **Impacto:** o jogo remarcado não é postado, e não há comando para desarquivar.
 **Sugestão:** ler o ID interno antes da trava e recusar se ele mudou, como `registrar_manual` já faz.
 - Etapa: guardiao-dados (diff)
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/arquivar-jogo-pode-arquivar-o-remarcado.md
 
 ### O aviso no canal mostra o caminho do banco no servidor
 - Tipo: melhoria
@@ -254,7 +254,7 @@ Ajuste menor: `docs/pendencias/conexoes-sqlite-podem-ficar-abertas.md` citava `s
 **Impacto:** expõe a estrutura de pastas do servidor. Nenhum dado é afetado.
 **Sugestão:** mensagem genérica no canal e o detalhe só no log.
 - Etapa: guardiao-dados (diff)
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/aviso-de-resultado-mostra-caminho-do-banco.md
 
 ### Falha ao adicionar reação deixa o jogo para ser postado de novo
 - Tipo: risco
@@ -266,7 +266,7 @@ Ajuste menor: `docs/pendencias/conexoes-sqlite-podem-ficar-abertas.md` citava `s
 **Impacto:** o ciclo de postagem seguinte publica o mesmo jogo de novo, e os membros podem reagir na mensagem que o bot não lê.
 **Sugestão:** apagar a mensagem também quando as reações ou a gravação falharem. O comportamento já existia antes desta task.
 - Etapa: analista-qualidade
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/falha-na-reacao-posta-o-jogo-de-novo.md
 
 ### Aviso de adiado sem data sai pouco antes de o jogo ser apagado
 - Tipo: melhoria
@@ -278,7 +278,7 @@ Ajuste menor: `docs/pendencias/conexoes-sqlite-podem-ficar-abertas.md` citava `s
 **Impacto:** o mod pode ler o aviso e já não encontrar o jogo.
 **Sugestão:** um texto próprio para esse motivo.
 - Etapa: testador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/aviso-de-adiado-sai-antes-de-o-jogo-ser-apagado.md
 
 ### Jogo com palpites que não fecham fica sem resultado e sem aviso
 - Tipo: melhoria
@@ -290,7 +290,7 @@ Ajuste menor: `docs/pendencias/conexoes-sqlite-podem-ficar-abertas.md` citava `s
 **Impacto:** só o log mostra o problema; a projeção fica sem o placar até alguém arquivar.
 **Sugestão:** um aviso próprio para status 1 após 2h30, orientando o `/arquivar_jogo`.
 - Etapa: dev-bot
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/jogo-em-status-1-fica-sem-resultado-e-sem-aviso.md
 
 ### Troca de ID pela ESPN impede corrigir o placar antigo da projeção
 - Tipo: risco
@@ -302,7 +302,7 @@ Ajuste menor: `docs/pendencias/conexoes-sqlite-podem-ficar-abertas.md` citava `s
 **Impacto:** a projeção mostra o placar antigo e não há comando para corrigir.
 **Sugestão:** tratar junto da pendência que identifica a partida pelo confronto.
 - Etapa: dev-bot
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/projecao-nao-corrige-placar-se-espn-trocar-id.md
 
 ### Arquivamento pode ser desfeito por uma corrida com o fechamento
 - Tipo: bug
@@ -326,4 +326,4 @@ Ajuste menor: `docs/pendencias/conexoes-sqlite-podem-ficar-abertas.md` citava `s
 **Impacto:** o time fica com 39 jogos, e a projeção e a simulação finais saem infladas. A condição 5 evita só o placar em dobro.
 **Sugestão:** identificar a partida pelo confronto, como o Quack Bet já faz.
 - Etapa: guardiao-dados (plano)
-- Destino: a tratar (conferir com docs/pendencias/jogos-duplicados-se-espn-trocar-id.md)
+- Destino: já documentada em docs/pendencias/jogos-duplicados-se-espn-trocar-id.md
