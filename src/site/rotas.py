@@ -1,4 +1,5 @@
 import asyncio
+import sqlite3
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime
 from pathlib import Path
@@ -10,7 +11,7 @@ from aiohttp import web
 
 from src.quack_bet import quack_banco
 from src.quack_tierlist.marcas import PRIMEIRA_TEMPORADA_VOTOS
-from src.quack_tierlist.projecao import TOTAL_CLUBES
+from src.quack_tierlist.projecao import TAMANHOS_TIERS, TOTAL_CLUBES
 from src.site import consultas, consultas_copa, consultas_projecao
 from src.site.protecao import Cache, criar_limitador
 from src.utils import bancos
@@ -159,6 +160,7 @@ def criar_app(bot):
     env.filters["porcentagem"] = formatar_porcentagem
     env.globals["rotulos"] = ROTULOS_PALPITE
     env.globals["menu_competicoes"] = montar_menu_competicoes
+    env.globals["vagas_tiers"] = "-".join(map(str, TAMANHOS_TIERS))
 
     # Brasileirão: a temporada padrão não tem prefixo e as outras usam /{ano}
     # (páginas) e /api/{ano} (API). O ano é validado por get_temporada.
@@ -521,6 +523,25 @@ async def dados_projecao(request, temporada):
     return await request.app["cache"].obter(("projecao", temporada), produzir)
 
 
+def achar_time(tierlist, clube_id):
+    """Time do card da tierlist, ou None (sem tierlist fechada ou fora dela)."""
+    faixas = tierlist["tiers"] if tierlist else []
+    return next((t for faixa in faixas for t in faixa["clubes"] if t["id"] == clube_id), None)
+
+
+def montar_resumo_tierlist(tierlist, clube_id):
+    """Resumo do time na tierlist, para a página dele e a API (sem quem votou)."""
+    time = achar_time(tierlist, clube_id)
+    if not time:
+        return None
+
+    return {
+        **{campo: time[campo] for campo in ("media", "posicao", "tier", "tier_tabela", "situacao")},
+        "rodada_referencia": tierlist["rodada_referencia"],
+        "votantes": tierlist["votantes"],
+    }
+
+
 async def dados_projecao_clube(request, temporada):
     """(dados gerais, clube) ou (dados, None) se o clube não existe."""
     dados = await dados_projecao(request, temporada)
@@ -533,6 +554,7 @@ async def dados_projecao_clube(request, temporada):
         **dados["clubes"][clube_id],
         "grafico": dados["graficos"][clube_id],
         "leituras": dados["leituras"][clube_id],
+        "resumo_tierlist": montar_resumo_tierlist(dados["tierlist"], clube_id),
     }
 
 
@@ -551,6 +573,30 @@ async def dados_votos(request, temporada, votacao_id):
 
 def achar_pessoa(votos, user_id):
     return next((p for p in votos["pessoas"] if p["user_id"] == user_id), None)
+
+
+async def contexto_modal_time(request, temporada, tierlist):
+    """O que o modal de um time usa além da tierlist. Vai só para o template, nunca para a API.
+
+    "pessoas_votacao" fica None quando não há lista (sem tierlist ou temporada sem votos por
+    pessoa) e também quando a leitura falha; nesse caso o modal mostra um aviso.
+    """
+    mostrar_pessoas = temporada >= PRIMEIRA_TEMPORADA_VOTOS
+    pessoas = None
+
+    if tierlist and mostrar_pessoas:
+        votacao_id = tierlist["votacao_id"]
+        try:
+            votos = await dados_votos(request, temporada, votacao_id)
+        except sqlite3.Error as error:
+            print(f"Site: erro ao ler quem votou na votação {votacao_id} de {temporada}: {error}")
+        else:
+            if votos:
+                pessoas = consultas_projecao.agrupar_pessoas(votos["pessoas"])
+            else:
+                print(f"Site: sem dados de quem votou na votação {votacao_id} de {temporada}.")
+
+    return {"mostrar_pessoas": mostrar_pessoas, "pessoas_votacao": pessoas, "total_clubes": TOTAL_CLUBES}
 
 
 async def links_votacoes(request, temporada, votacoes, user_id):
@@ -615,10 +661,12 @@ async def pagina_jogador(request, temporada):
 @pagina_brasileirao
 async def pagina_projecao(request, temporada):
     dados = await dados_projecao(request, temporada)
+    modal = await contexto_modal_time(request, temporada, dados["tierlist"] if dados else None)
     return aiohttp_jinja2.render_template(
         "projecao.html", request,
         {
             "dados": dados,
+            **modal,
             "tem_votos": temporada >= PRIMEIRA_TEMPORADA_VOTOS,
             **contexto_brasileirao(temporada),
             "pagina": "projecao",
@@ -675,9 +723,18 @@ async def pagina_projecao_clube(request, temporada):
         return nao_encontrado(request, "Time não encontrado.", contexto)
 
     opcoes = sorted((c["clube"] for c in dados["tabela"]), key=lambda c: c["nome"])
+    modal = await contexto_modal_time(request, temporada, dados["tierlist"])
     return aiohttp_jinja2.render_template(
         "projecao_clube.html", request,
-        {"dados": dados, "clube": clube, "opcoes": opcoes, **contexto, "pagina": "projecao"},
+        {
+            "dados": dados,
+            "clube": clube,
+            "time_tierlist": achar_time(dados["tierlist"], clube["clube"]["id"]),
+            "opcoes": opcoes,
+            **modal,
+            **contexto,
+            "pagina": "projecao",
+        },
     )
 
 

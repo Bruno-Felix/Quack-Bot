@@ -19,6 +19,107 @@ def get_db_connection(temporada):
     return conn, conn.cursor()
 
 
+def _contar_votos(cursor, votacao_id):
+    """{clube_id: [votos no tier 1, ..., no tier 5]} da votação."""
+    cursor.execute(
+        "SELECT clube_id, tier, COUNT(*) FROM votos WHERE votacao_id = ? GROUP BY clube_id, tier",
+        (votacao_id,),
+    )
+    contagem = defaultdict(lambda: [0] * len(NOMES_TIERS))
+    for clube_id, tier, total in cursor.fetchall():
+        contagem[clube_id][tier - 1] = total
+    return contagem
+
+
+def _soma_e_total(votos):
+    """Soma dos tiers votados e quantidade de votos (a média sem arredondar)."""
+    return sum(tier * total for tier, total in enumerate(votos, start=1)), sum(votos)
+
+
+def achar_empate(time, times):
+    """Time de outro tier com a mesma média e o que decidiu a ordem entre os dois.
+
+    times: os da tierlist, com nome, tier, posicao e votos (quantidade em cada tier).
+    Times sem voto não entram, e a média é comparada em inteiros. Entre vários, vale o
+    mais próximo na ordem. Retorna {"rival", "a_frente", "tier"}, em que "tier" é o tier
+    cuja quantidade de votos decidiu (None: a ordem alfabética), ou None se não há empate
+    ou se o que está gravado não confirma o motivo.
+    """
+    soma, total = _soma_e_total(time["votos"])
+    if not total:
+        return None
+
+    rivais = []
+    for outro in times:
+        soma_outro, total_outro = _soma_e_total(outro["votos"])
+        if total_outro and outro["tier"] != time["tier"] and soma * total_outro == soma_outro * total:
+            rivais.append(outro)
+    if not rivais:
+        return None
+
+    rival = min(rivais, key=lambda r: (abs(r["posicao"] - time["posicao"]), r["posicao"]))
+    a_frente = time["posicao"] < rival["posicao"]
+    primeiro, segundo = (time, rival) if a_frente else (rival, time)
+    pares = zip(primeiro["votos"], segundo["votos"])
+    tier = next((t for t, (a, b) in enumerate(pares, start=1) if a != b), None)
+
+    if tier is None:
+        # Mesma comparação de nomes do projecao.calcular_consenso.
+        confirmado = primeiro["nome"] < segundo["nome"]
+    else:
+        confirmado = primeiro["votos"][tier - 1] > segundo["votos"][tier - 1]
+
+    return {"rival": rival["nome"], "a_frente": a_frente, "tier": tier} if confirmado else None
+
+
+def situacao_do_time(tier, tier_tabela):
+    """Posição na tabela em relação à tierlist: "certo", "acima" ou "abaixo".
+
+    None enquanto a tabela não existe.
+    """
+    if tier_tabela is None:
+        return None
+    if tier_tabela == tier:
+        return "certo"
+    return "acima" if tier_tabela < tier else "abaixo"
+
+
+def _montar_times(clubes_tierlist, contagem, partidas, temporada):
+    """Times da tierlist com a média gravada, os votos por tier, o empate e a situação."""
+    tiers_tabela = tiers_da_tabela(partidas) or {}
+    times = []
+    for gravado in clubes_tierlist:
+        clube_id, tier = gravado["clube_id"], gravado["tier"]
+        votos = contagem[clube_id]
+        tier_tabela = tiers_tabela.get(clube_id)
+        times.append({
+            **montar_clube(clube_id, temporada),
+            "media": gravado["media"],
+            "tier": tier,
+            "posicao": gravado["posicao"],
+            "votos": votos,
+            "total_votos": sum(votos),
+            "tier_tabela": tier_tabela,
+            "situacao": situacao_do_time(tier, tier_tabela),
+        })
+    return [{**time, "empate": achar_empate(time, times)} for time in times]
+
+
+def agrupar_pessoas(pessoas):
+    """Quem votou em cada tier de cada time, em ordem alfabética.
+
+    pessoas: as de get_votos, já com "membro"; não são alteradas.
+    Retorna {clube_id (str): [pessoas do tier 1, ..., do tier 5]}.
+    """
+    por_clube = defaultdict(lambda: [[] for _ in NOMES_TIERS])
+    for pessoa in sorted(pessoas, key=lambda p: _chave_nome(p["membro"]["nome"])):
+        for clube_id, voto in pessoa["clubes"].items():
+            por_clube[str(clube_id)][voto["tier"] - 1].append(
+                {"user_id": pessoa["user_id"], "membro": pessoa["membro"]}
+            )
+    return dict(por_clube)
+
+
 def get_projecao(temporada):
     """Tabela dos clubes e jogos de cada um na temporada, com realizado, projeção e simulação.
 
@@ -60,6 +161,9 @@ def get_projecao(temporada):
                 "clubes": clubes,
                 "tiers": {c["clube_id"]: c["tier"] for c in clubes},
             })
+
+        # Votos por tier só da votação exibida (a última fechada).
+        contagem = _contar_votos(cursor, votacoes[-1]["id"]) if votacoes else {}
     except sqlite3.OperationalError:
         # Banco criado, mas sem as tabelas ainda.
         return None
@@ -77,7 +181,11 @@ def get_projecao(temporada):
     atual = tierlists[-1] if tierlists else None
     tierlist = None
     if atual:
+        times = _montar_times(atual["clubes"], contagem, partidas, temporada)
+        # O card só mostra times que aparecem nos jogos; o empate considera todos.
+        com_jogos = {str(clube_id) for clube_id in escudos}
         tierlist = {
+            "votacao_id": atual["id"],
             "rodada_referencia": atual["rodada_referencia"],
             "fechada_em": atual["fechada_em"],
             "votantes": atual["votantes"],
@@ -85,10 +193,7 @@ def get_projecao(temporada):
                 {
                     "tier": tier,
                     "nome": nome,
-                    "clubes": [
-                        {**escudos[c["clube_id"]], "media": c["media"]}
-                        for c in atual["clubes"] if c["tier"] == tier and c["clube_id"] in escudos
-                    ],
+                    "clubes": [t for t in times if t["tier"] == tier and t["id"] in com_jogos],
                 }
                 for tier, nome in NOMES_TIERS.items()
             ],

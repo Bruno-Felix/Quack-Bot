@@ -1,0 +1,239 @@
+{#- Modal com os votos de um time na tierlist, usado pela Projeção e pela página do time.
+    Cada time tem o seu <template>, copiado para o <dialog> único ao abrir.
+    As cores dos tiers (--tier1 a --tier5) vêm da página. -#}
+{% from "_macros.html" import avatar, escudo %}
+
+{% macro linha_votacao(tierlist) -%}
+  Votação{% if tierlist.rodada_referencia is not none %} da rodada {{ tierlist.rodada_referencia }}{% endif %} · {{ tierlist.votantes }} {{ 'votante' if tierlist.votantes == 1 else 'votantes' }}
+{%- endmacro %}
+
+{% macro texto_media(media) -%}
+  {%- if media is none -%}sem votos{%- else -%}<small>média</small> {{ media | numero }}{%- endif -%}
+{%- endmacro %}
+
+{% macro frase_empate(time) -%}
+  {%- set e = time.empate -%}
+  {%- if not time.total_votos -%}
+    <p class="frase">Sem votos: fica no fim da ordem.</p>
+  {%- elif e and e.tier is none -%}
+    <p class="frase">Empate na média e nos votos com {{ e.rival }}. A ordem alfabética decidiu.</p>
+  {%- elif e -%}
+    <p class="frase">Empate na média com {{ e.rival }}. Fica {{ 'à frente por ter mais' if e.a_frente else 'atrás por ter menos' }} votos no Tier&nbsp;{{ e.tier }}.</p>
+  {%- endif -%}
+{%- endmacro %}
+
+{% macro lista_pessoas(time, tierlist, pessoas, prefixo) %}
+  <section class="quem-votou">
+    <h3>Quem votou em cada tier</h3>
+    {% if pessoas is none %}
+    <p class="falha">Não foi possível carregar quem votou.</p>
+    {% else %}
+    {% for grupo in pessoas.get(time.id, []) %}
+    {% if grupo %}
+    <div class="linha-tier">
+      <div>
+        <span class="marca-tier" style="background: var(--tier{{ loop.index }})">Tier {{ loop.index }}</span>
+        <span class="total">{{ grupo | length }} {{ 'voto' if grupo | length == 1 else 'votos' }}</span>
+      </div>
+      <ul class="pessoas">
+        {% for p in grupo %}
+        <li><a class="pessoa" href="{{ prefixo }}/projecao/votos/{{ tierlist.votacao_id }}/{{ p.user_id }}">{{ avatar(p.membro) }}<span>{{ p.membro.nome }}</span></a></li>
+        {% endfor %}
+      </ul>
+    </div>
+    {% endif %}
+    {% endfor %}
+    {% endif %}
+  </section>
+{% endmacro %}
+
+{#- link_time: o modal aberto pela tierlist leva à página do time. -#}
+{% macro conteudo_time(time, tierlist, pessoas, mostrar_pessoas, total_clubes, prefixo, link_time) %}
+<template data-time="{{ time.id }}">
+  <div class="modal-topo">
+    {{ escudo(time) }}
+    <h2 id="modal-time-titulo">{{ time.nome }}</h2>
+    <span class="media">{{ texto_media(time.media) }}</span>
+    <button type="button" class="fechar" aria-label="Fechar"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M2 2l8 8M10 2l-8 8"/></svg></button>
+  </div>
+  <div class="modal-corpo">
+    <div>
+      <p class="posicao">{{ time.posicao }}º de {{ total_clubes }} na tierlist</p>
+      <p class="nota">{{ linha_votacao(tierlist) }}</p>
+    </div>
+    <div class="placar">
+      {% for quantidade in time.votos %}
+      <div class="celula {{ 'zero' if not quantidade }}" {% if quantidade %}style="background: var(--tier{{ loop.index }})"{% endif %}>
+        <span class="rotulo-tier"><span aria-hidden="true">T{{ loop.index }}</span><span class="so-leitor">Tier {{ loop.index }}: </span></span>
+        <span class="qtd">{{ quantidade }}<span class="so-leitor"> {{ 'voto' if quantidade == 1 else 'votos' }}</span></span>
+      </div>
+      {% endfor %}
+    </div>
+    {{ frase_empate(time) }}
+    <p class="regra">Ordem pela média, em <span class="nao-quebra">{{ vagas_tiers }}</span> vagas. No empate, vale ter mais votos nos tiers melhores.</p>
+    {% if mostrar_pessoas and time.total_votos %}{{ lista_pessoas(time, tierlist, pessoas, prefixo) }}{% endif %}
+    {% if link_time %}<a class="botao" href="{{ prefixo }}/projecao/{{ time.id }}">Ver página do time</a>{% endif %}
+  </div>
+</template>
+{% endmacro %}
+
+{#- Resumo na página do time. O botão só aparece com JavaScript. -#}
+{% macro resumo_time(resumo, time_id, total_clubes) %}
+<div class="card resumo-caixa">
+  <div class="card-topo">
+    <h2>Tierlist do servidor</h2>
+    <span class="nota">{{ linha_votacao(resumo) }}</span>
+  </div>
+  <div class="resumo-tierlist">
+    <div class="valor">
+      <strong>{% if resumo.media is none %}sem votos{% else %}Média {{ resumo.media | numero }}{% endif %}</strong>
+      <span class="nota">{{ resumo.posicao }}º de {{ total_clubes }} na tierlist</span>
+    </div>
+    {% set SINAIS = {
+      'certo': 'M2 6.5 5 9.5 10.5 3',
+      'acima': 'M6 10V2M2.5 5.5 6 2l3.5 3.5',
+      'abaixo': 'M6 2v8M2.5 6.5 6 10l3.5-3.5',
+      'aviso': 'M6 2.5V6l2.5 1.5',
+    } %}
+    {% set tipo = resumo.situacao or 'aviso' %}
+    <div class="situacao {{ tipo }}">
+      <span class="sinal {{ tipo }}"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="{{ SINAIS[tipo] }}"/></svg></span>
+      <p>
+        {%- if tipo == 'certo' -%}
+          <strong>No lugar certo:</strong> Tier&nbsp;{{ resumo.tier }} na tierlist e na tabela.
+        {%- elif tipo == 'aviso' -%}
+          A comparação aparece quando os {{ total_clubes }} times tiverem jogado.
+        {%- else -%}
+          <strong>{{ 'Acima' if tipo == 'acima' else 'Abaixo' }} do previsto:</strong> Tier&nbsp;{{ resumo.tier }} na tierlist, Tier&nbsp;{{ resumo.tier_tabela }} na tabela.
+        {%- endif -%}
+      </p>
+    </div>
+    <button type="button" class="botao secundario" data-modal-time="{{ time_id }}" hidden>Ver detalhes</button>
+  </div>
+</div>
+{% endmacro %}
+
+{% macro estilo_votos_time() %}
+<style>
+  /* Quem abre o modal */
+  a.chip-clube:hover { border-color: var(--suave); }
+  a.chip-clube:focus-visible, .resumo-tierlist button:focus-visible,
+  .modal-time a:focus-visible, .modal-time button:focus-visible { outline: 2px solid var(--casa); outline-offset: 2px; }
+
+  /* Modal: a centralização é a padrão do navegador; o cabeçalho fica fixo e o corpo rola. */
+  .modal-time { width: 480px; max-width: calc(100% - 24px); max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); padding: 0; background: var(--card); color: var(--texto); border: 1px solid var(--borda); border-radius: 14px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14); font-size: 14px; overflow: hidden; }
+  .modal-time[open] { display: flex; flex-direction: column; }
+  .modal-time::backdrop { background: rgba(0, 0, 0, 0.55); }
+  :root:has(.modal-time[open]) { overflow: hidden; scrollbar-gutter: stable; }
+  .modal-time p, .modal-time ul { margin: 0; padding: 0; list-style: none; }
+  .modal-time .so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .modal-time .nota { font-size: 13px; color: var(--suave); }
+
+  .modal-topo { flex: none; display: flex; align-items: center; gap: 12px; padding: 12px 10px 12px 18px; border-bottom: 1px solid var(--borda); }
+  .modal-topo .escudo { flex: none; width: 36px; height: 36px; }
+  .modal-topo h2 { flex: 1; min-width: 0; margin: 0; font-size: 18px; line-height: 1.25; overflow-wrap: break-word; }
+  .modal-topo .media { font-size: 18px; font-weight: 700; white-space: nowrap; font-variant-numeric: tabular-nums; }
+  .modal-topo .media small { font-size: 13px; font-weight: 400; color: var(--suave); }
+  .modal-time .fechar { flex: none; display: grid; place-items: center; width: 40px; height: 40px; padding: 0; border: 0; border-radius: 10px; background: none; color: var(--suave); }
+  .modal-time .fechar:hover { background: var(--bg); color: var(--texto); }
+  .fechar svg { width: 16px; height: 16px; }
+  /* Tela estreita: a média desce para baixo do nome, que assim não é partido no meio. */
+  @media (max-width: 480px) {
+    .modal-topo { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; column-gap: 12px; }
+    .modal-topo .escudo { grid-column: 1; grid-row: 1 / 3; }
+    .modal-topo h2 { grid-column: 2; grid-row: 1; }
+    .modal-topo .media { grid-column: 2; grid-row: 2; font-size: 15px; }
+    .modal-topo .fechar { grid-column: 3; grid-row: 1 / 3; }
+  }
+
+  .modal-corpo { flex: 0 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 14px 18px 18px; display: grid; grid-template-columns: minmax(0, 1fr); gap: 12px; align-content: start; }
+  .modal-corpo .posicao { font-weight: 600; }
+  .modal-corpo > .botao { text-align: center; }
+  .placar { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 6px; }
+  .placar .celula { display: flex; flex-direction: column; align-items: center; padding: 6px 2px 7px; border-radius: 8px; border: 1px solid transparent; color: #16191f; }
+  .placar .celula.zero { background: var(--bg); border-color: var(--borda); color: var(--suave); }
+  .placar .rotulo-tier { font-size: 12px; font-weight: 600; line-height: 1.3; }
+  .placar .qtd { font-size: 22px; font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .modal-time .frase { padding: 8px 12px; border-radius: 8px; background: var(--destaque-fundo); }
+  .modal-time .regra { font-size: 12px; line-height: 1.5; color: var(--suave); }
+  .modal-time .nao-quebra { white-space: nowrap; }
+
+  .quem-votou h3 { font-size: 15px; margin: 0 0 4px; }
+  .linha-tier { display: grid; grid-template-columns: 62px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--borda); }
+  .quem-votou .linha-tier:first-of-type { border-top: 0; }
+  .modal-time .linha-tier .marca-tier { display: block; padding: 3px 6px; }
+  .linha-tier .total { display: block; margin-top: 3px; text-align: center; font-size: 12px; color: var(--suave); font-variant-numeric: tabular-nums; }
+  .modal-time .linha-tier .pessoas { display: flex; flex-wrap: wrap; gap: 6px 14px; align-content: start; }
+  .pessoas li { min-width: 0; max-width: 100%; }
+  .modal-time .pessoa { gap: 8px; min-height: 28px; max-width: 100%; }
+  .modal-time .pessoa .avatar { flex: none; width: 26px; height: 26px; }
+  .modal-time .pessoa > span:last-child { min-width: 0; overflow-wrap: anywhere; }
+  .modal-time .falha { margin-top: 8px; padding: 10px 12px; border: 1px solid var(--borda); border-radius: 8px; background: var(--bg); color: var(--suave); }
+
+  /* Resumo na página do time */
+  .resumo-caixa { container-type: inline-size; }
+  .resumo-caixa .nota { font-size: 13px; color: var(--suave); }
+  .resumo-tierlist { --tinta-sinal: #fff; display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  @media (prefers-color-scheme: dark) { .resumo-tierlist { --tinta-sinal: #0a1020; } }
+  .resumo-tierlist .valor strong { display: block; font-size: 22px; line-height: 1.2; font-variant-numeric: tabular-nums; }
+  .resumo-tierlist p { margin: 0; }
+  /* .botao define display, o que anularia o atributo hidden. */
+  .resumo-tierlist .botao[hidden] { display: none; }
+  .situacao { display: flex; align-items: flex-start; gap: 10px; }
+  .situacao strong { display: block; }
+  .situacao.aviso { color: var(--suave); }
+  .situacao .sinal { flex: none; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 6px; color: var(--tinta-sinal); }
+  .situacao .sinal svg { width: 14px; height: 14px; }
+  .situacao .sinal.certo { background: var(--acerto); }
+  .situacao .sinal.acima { background: var(--casa); }
+  .situacao .sinal.abaixo { background: var(--visitante); }
+  .situacao .sinal.aviso { color: var(--suave); box-shadow: inset 0 0 0 1px var(--suave); }
+  @container (min-width: 560px) {
+    .resumo-tierlist { grid-template-columns: 150px minmax(0, 1fr) auto; align-items: center; gap: 24px; }
+  }
+</style>
+{% endmacro %}
+
+{#- O <dialog> e o script. Chamar uma vez por página, depois dos <template>. -#}
+{% macro modal_time() %}
+<dialog class="modal-time" id="modal-time" aria-labelledby="modal-time-titulo"></dialog>
+<script>
+  (() => {
+    const modal = document.getElementById("modal-time");
+    // Sem suporte a <dialog>, o time continua sendo só um link.
+    if (typeof modal.showModal !== "function") return;
+    let origem = null;
+    let comecouFora = false;
+
+    for (const gatilho of document.querySelectorAll("[data-modal-time]")) {
+      gatilho.hidden = false;
+      gatilho.setAttribute("aria-haspopup", "dialog");
+      gatilho.addEventListener("click", (e) => {
+        // Com tecla modificadora, vale o link (nova aba, nova janela).
+        if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+        const modelo = document.querySelector(`template[data-time="${gatilho.dataset.modalTime}"]`);
+        if (!modelo) return;
+        e.preventDefault();
+        origem = gatilho;
+        modal.replaceChildren(document.importNode(modelo.content, true));
+        modal.showModal();
+      });
+    }
+
+    // Clique fora só fecha se começou fora (arrastar uma seleção não fecha).
+    const estaFora = (e) => {
+      if (e.target !== modal) return false;
+      const r = modal.getBoundingClientRect();
+      return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom;
+    };
+    modal.addEventListener("pointerdown", (e) => { comecouFora = estaFora(e); });
+    modal.addEventListener("click", (e) => {
+      if (e.target.closest(".fechar") || (comecouFora && estaFora(e))) modal.close();
+    });
+    modal.addEventListener("close", () => {
+      if (origem) origem.focus({ preventScroll: true });
+      origem = null;
+    });
+  })();
+</script>
+{% endmacro %}

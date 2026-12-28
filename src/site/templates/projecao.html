@@ -1,11 +1,13 @@
 {% extends "base.html" %}
 {% from "_macros.html" import escudo, sinal %}
+{% from "_votos_time.html" import conteudo_time, estilo_votos_time, modal_time %}
 {% block titulo %}Projeção · Quack Bet{% endblock %}
 {# Marcas dos times no tier: só com tierlist fechada e tabela formada (zero acertos também conta). #}
 {% set com_marcas = dados and dados.acertos_servidor is defined and dados.acertos_servidor is not none %}
 
 {% block cabecalho %}
 {% include "_tierlist_estilo.html" %}
+{{ estilo_votos_time() }}
 <style>
   .dif-pos { color: var(--acerto); font-weight: 600; }
   .dif-neg { color: var(--erro); font-weight: 600; }
@@ -171,14 +173,19 @@
         <div class="tier-nome" style="background: var(--tier{{ t.tier }})">Tier {{ t.tier }}<small>{{ t.nome }}</small></div>
         <div class="tier-clubes">
           {% for c in t.clubes %}
-          <a class="chip-clube" href="{{ pre }}/projecao/{{ c.id }}">{{ escudo(c) }}<span>{{ c.nome }}</span>{% if c.media is not none %}<small>{{ c.media | numero }}</small>{% endif %}</a>
+          <a class="chip-clube" href="{{ pre }}/projecao/{{ c.id }}" data-modal-time="{{ c.id }}">{{ escudo(c) }}<span>{{ c.nome }}</span></a>
           {% endfor %}
         </div>
       </div>
       {% endfor %}
     </div>
-    <p class="sub nota-rodape">O número ao lado do time é a média do tier nos votos. Clique num time para ver o gráfico jogo a jogo.</p>
   </div>
+  {% for t in T.tiers %}
+  {% for c in t.clubes %}
+  {{ conteudo_time(c, T, pessoas_votacao, mostrar_pessoas, total_clubes, pre, link_time=true) }}
+  {% endfor %}
+  {% endfor %}
+  {{ modal_time() }}
   {% else %}
   <div class="card"><p class="vazio">Ainda não há tierlist fechada nesta temporada: a tabela mostra só o realizado e a simulação. Vote com /tierlist_votar no Discord.</p></div>
   {% endif %}

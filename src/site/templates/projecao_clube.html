@@ -1,8 +1,10 @@
 {% extends "base.html" %}
 {% from "_macros.html" import escudo %}
+{% from "_votos_time.html" import conteudo_time, estilo_votos_time, modal_time, resumo_time %}
 {% block titulo %}{{ clube.clube.nome }} · Projeção · Quack Bet{% endblock %}
 
 {% block cabecalho %}
+{{ estilo_votos_time() }}
 <style>
   :root { --tier1: #3fb950; --tier2: #8bc34a; --tier3: #d4a72c; --tier4: #f0883e; --tier5: #e5534b; --projetado: #d6408f; }
   @media (prefers-color-scheme: dark) { :root { --projetado: #f07aa8; } }
@@ -89,6 +91,12 @@
       <div class="detalhe">de {{ C.total_jogos }}</div>
     </div>
   </div>
+
+  {% if C.resumo_tierlist %}
+  {{ resumo_time(C.resumo_tierlist, time_tierlist.id, total_clubes) }}
+  {{ conteudo_time(time_tierlist, dados.tierlist, pessoas_votacao, mostrar_pessoas, total_clubes, pre, link_time=false) }}
+  {{ modal_time() }}
+  {% endif %}
 
   <div class="card">
     <div class="card-topo">
