@@ -59,7 +59,7 @@ palpites (
 )
 ```
 
-> Há dois identificadores de jogo: `jogos.id` (interno, usado em `palpites.jogo_id`, não muda) e `jogos.partida_id` (da API, exibido nos rodapés `ID: …` e usado em `/registrar_resultado`; pode mudar na sincronização enquanto o jogo está em status 0 ou 1).
+> Há dois identificadores de jogo: `jogos.id` (interno, usado em `palpites.jogo_id`; não muda na linha, mas um jogo apagado por adiamento e recadastrado ganha outro) e `jogos.partida_id` (da API, exibido nos rodapés `ID: …` e usado em `/registrar_resultado`; pode mudar na sincronização enquanto o jogo está em status 0 ou 1).
 
 ## Status do jogo
 
@@ -81,18 +81,21 @@ stateDiagram-v2
     0 --> 4: /arquivar_jogo
     1 --> 4: /arquivar_jogo
     2 --> 4: /arquivar_jogo
+    1 --> [*]: adiado (linha apagada)
+    2 --> [*]: adiado (linha apagada)
 ```
 
-> O ciclo normal é **0 → 1 → 2 → 3**. `processar_palpites` aceita `status IN (0, 1)` para continuar fechando jogos postados manualmente (status 0 com `message_id` gravado). O status 4 é um beco sem saída: nenhuma rotina nem comando tira o jogo dele.
+> O ciclo normal é **0 → 1 → 2 → 3**. `processar_palpites` aceita `status IN (0, 1)` para continuar fechando jogos postados manualmente (status 0 com `message_id` gravado). O status 4 é um beco sem saída: nenhuma rotina nem comando tira o jogo dele. Um jogo apagado por [adiamento](#jogos-adiados) com nova data volta como uma linha nova, com status 0.
 
 ## Origem dos dados — API da ESPN
 
-`endpoints_get_jogos.get_lista_jogos(temporada)` (chamada bloqueante):
+`endpoints_get_jogos.get_lista_jogos(temporada)` (chamada bloqueante), que devolve `(jogos, adiados)`:
 
 1. `endpoints_espn.buscar_eventos_espn(temporada)`: **uma** requisição que traz a temporada inteira (hosts, cabeçalhos e erros em [quack_tierlist.md](quack_tierlist.md#jogos-sincronização-com-a-espn)). Sem eventos → `ValueError`.
-2. Ignora eventos `STATUS_POSTPONED` (`STATUS_ADIADO`).
-3. De cada evento, monta `partida_id`, `partida_data` (Brasília), `clube_casa_id`, `clube_visitante_id` (IDs da ESPN, via `montar_partida`), `horario_confirmado` (`competitions[0].timeValid is True`; ausente = não confirmado) e `iniciado` (`state` `in`/`post` ou `completed`).
-4. Devolve **um jogo por confronto** (mandante x visitante). Confronto repetido: fica a data mais recente e o log avisa (`[espn] AVISO`).
+2. Eventos `STATUS_POSTPONED` (`STATUS_ADIADO`) não entram em `jogos`; só o confronto é guardado. A ESPN os devolve com `state` `post`, por isso não são montados como os outros.
+3. De cada um dos demais eventos, monta `partida_id`, `partida_data` (Brasília), `clube_casa_id`, `clube_visitante_id` (IDs da ESPN, via `montar_partida`), `horario_confirmado` (`competitions[0].timeValid is True`; ausente = não confirmado) e `iniciado` (`state` `in`/`post` ou `completed`).
+4. `jogos` tem **um jogo por confronto** (mandante x visitante). Confronto repetido entre os eventos não adiados: fica a data mais recente, o jogo é marcado com `duplicado` e o log avisa (`[espn] AVISO`).
+5. `adiados` são os confrontos que **só** têm evento adiado, ou seja, sem nova data.
 
 `get_partidas_cartola` foi removida. `request_clubes_e_prox_rodada` e `extrair_jogos` continuam no arquivo, sem uso.
 
@@ -100,7 +103,7 @@ Nomes e emojis dos clubes vêm de `src/utils/clubes_br.py`, pelo cadastro da tem
 
 ## Sincronização (`quack_banco.catalogar_novos_jogos`)
 
-Função síncrona (chamada com `asyncio.to_thread`). Devolve `(quantidade de novos, lista dos alterados)`.
+Função síncrona (chamada com `asyncio.to_thread`). Devolve `(quantidade de novos, lista dos alterados, lista dos apagados)`.
 
 **Antes de abrir o banco:**
 - jogo cujo ano de `partida_data` não é `TEMPORADA_QUACK_BET` é ignorado, com `[sincronizacao] AVISO`;
@@ -111,19 +114,54 @@ Função síncrona (chamada com `asyncio.to_thread`). Devolve `(quantidade de no
 | Situação no banco | O que faz |
 |---|---|
 | Confronto não existe | `INSERT` (status 0) |
-| Um jogo com status 0 ou 1 | Atualiza `partida_id` e `partida_data`, se mudaram (`WHERE id = ? AND status IN (0, 1)`; `rowcount != 1` desfaz tudo) |
-| Um jogo com status 2, 3 ou 4 | Nada |
-| Mais de um jogo com o confronto | Nenhum é atualizado; `[sincronizacao] AVISO` |
+| Um jogo com status 0 ou 1 | Atualiza `partida_id` e `partida_data`, se mudaram (`rowcount != 1` desfaz tudo) |
+| Um jogo com status 2 | Atualiza só `partida_data`, sem reabrir os palpites; o `partida_id` não muda, para continuar igual ao da mensagem de encerramento. Com confronto `duplicado`, nada muda |
+| Um jogo com status 3 ou 4 | Nada |
+| Jogo com status 1 ou 2 a apagar por adiamento | Ver [Jogos adiados](#jogos-adiados) |
+| Mais de um jogo com o confronto | Nenhum é atualizado nem apagado; `[sincronizacao] AVISO` |
 
-Se um `partida_id` gravado agora ficar em mais de um jogo → `ValueError` e nada é gravado (dois jogos podem trocar de ID entre si). `status`, `message_id`, clubes e contagens nunca são alterados. Depois do `commit`, cada alteração vai para o log: `[sincronizacao] jogo id=… status=… partida_id A -> B, partida_data X -> Y`.
+Se um `partida_id` gravado agora ficar em mais de um jogo → `ValueError` e nada é gravado (dois jogos podem trocar de ID entre si). A atualização nunca altera `status`, `message_id`, clubes nem contagens. Depois do `commit`, o log recebe os avisos de adiamento, os apagados e cada alteração (`[sincronizacao] jogo id=… status=… partida_id A -> B, partida_data X -> Y`). Uma falha ao escrever esse log é ignorada.
 
-**Jogo já postado (status 1)** mantém a data antiga, com aviso no log, quando:
+**Jogo com palpites (status 1 ou 2)** mantém a data antiga se a nova for posterior em **mais de 5 dias** de calendário (`DIAS_DE_TOLERANCIA_ADIAMENTO`). Com até 5 dias (inclusive mesmo dia e antecipação), a data é atualizada na primeira sincronização, no banco e na mensagem postada.
+
+**Jogo já postado (status 1)** também mantém a data antiga, com aviso no log, quando:
 - a ESPN diz que a partida começou ou terminou e a data nova é **posterior** à atual;
 - o horário novo não está confirmado e a data nova já passou.
 
 Nesses casos o `partida_id` novo ainda é gravado.
 
 **Horários confirmados:** `quack_banco.confrontos_confirmados` guarda em memória os confrontos com `horario_confirmado` da última sincronização completa. Se a ESPN falhar, vale a última consulta boa. Ao reiniciar, o conjunto começa vazio. Além da postagem, ele decide quando `/proximos_jogos` e a página do jogo no site mostram "horário a definir", por meio de `quack_banco.horario_confirmado` (ver [quack_bet.md](quack_bet.md#horário-confirmado)).
+
+## Jogos adiados
+
+Vale só para jogos com status 1 ou 2, e só quando há um jogo do confronto no banco. A contagem de dias parte da data gravada: duas mudanças de até 5 dias mantêm os palpites, mesmo somando mais.
+
+| O que a ESPN mostra | O que acontece |
+|---|---|
+| Nova data até 5 dias depois, ou antes | Jogo e palpites ficam; a data é atualizada |
+| Mais de 5 dias, horário confirmado | Jogo e palpites são apagados e o jogo é recadastrado |
+| Só evento adiado (sem nova data) | Jogo e palpites são apagados, sem recadastro |
+| Mais de 5 dias, horário não confirmado | Mantém a data antiga (o jogo fecha nela); só é apagado depois da confirmação |
+| Mais de 5 dias, nova data passada ou a menos de 1 hora | Não apaga; `[adiamento] AVISO` (um quack mod precisa decidir) |
+
+**Quando apaga** (nada é apagado na primeira vez):
+- o adiamento precisa aparecer em duas sincronizações seguidas, com pelo menos **20 minutos** entre elas (`INTERVALO_ENTRE_DETECCOES`). `/catalogar_jogos` também conta;
+- uma sincronização boa sem o adiamento, ou com o jogo ausente da resposta, zera a contagem. Passar de "sem data" para "nova data" (ou o contrário) também zera. Consulta que falha não conta nem zera;
+- confronto `duplicado` ou repetido no banco nunca é apagado;
+- mais de **10** exclusões na mesma sincronização (`LIMITE_DE_EXCLUSOES`): nenhuma é feita, e o resto da sincronização é gravado.
+
+**Como apaga** (`_apagar_jogo`, na mesma transação da sincronização):
+1. Grava a cópia (linha completa de `jogos` e todos os `(user_id, palpite)`) e só segue com ela no disco (`fsync`). Se falhar, nada é gravado.
+2. `DELETE` dos palpites e do jogo (`status IN (1, 2)`; `rowcount != 1` desfaz tudo).
+3. Com nova data, `INSERT` de um jogo novo: status 0, sem mensagem, contagens zeradas, com o `partida_id` atual da ESPN.
+
+`usuarios` não é alterada (jogo apagado não tinha pontuado). O log registra `[adiamento] APAGADO` com confronto, datas, status e total de palpites.
+
+**No Discord:**
+- a mensagem original passa a dizer "Jogo adiado: os palpites não valem", com a nova data, se houver, e sem o rodapé de ID (`editar_mensagens_adiadas`);
+- o jogo recadastrado segue a postagem normal (até 5 dias antes, com horário confirmado), com a linha "Jogo remarcado: palpite de novo, os palpites anteriores não valem". Isso vale também para o jogo que volta depois de apagado sem data.
+
+**Cópia** (`bancos.CAMINHO_PALPITES_APAGADOS`): `data/quack_bet/quack_bet_2027_br_palpites_apagados.jsonl`, um JSON por linha (`apagado_em`, `jogo`, `palpites`), com IDs do Discord, ignorado pelo git. Se a transação for desfeita depois da gravação, sobra um registro de um jogo que não foi apagado. Jogo com status 1 não tem palpites no banco (são só reações na mensagem), então a cópia dele sai sem palpites. Não há comando para restaurar.
 
 ---
 
@@ -136,8 +174,10 @@ Roda a sincronização na hora.
 **Resposta:** pública. Sem checagem de permissão.
 
 1. Sob a trava `trava_jogos` (a mesma da rotina), `catalogar_novos_jogos()`. Se falhar → `❌ Erro ao catalogar os jogos: {erro}` (e `[catalogar_jogos] ERRO` no log).
-2. Edita as mensagens de jogos postados que mudaram (`editar_embeds_pendentes`).
-3. Embed `Quack Bet • Jogos Catalogados` com `"{n} novos jogos"`. Não informa os alterados (só o log).
+2. Edita as mensagens dos jogos apagados (`editar_mensagens_adiadas`) e as dos que mudaram de data (`editar_embeds_pendentes`).
+3. Embed `Quack Bet • Jogos Catalogados` com `"{n} novos jogos"`. Não informa os alterados nem os apagados (só o log), e os recadastrados não entram em `n`.
+
+Conta como detecção de adiamento, então **pode apagar jogo e palpites** (ver [Jogos adiados](#jogos-adiados)).
 
 Não posta nem fecha palpites.
 
@@ -156,7 +196,7 @@ Fecha o jogo e distribui os pontos.
 2. `quack_banco.registrar_resultado(partida_id, resultado)`:
    - Busca o jogo por `partida_id`. Não existe → `ValueError` ("Jogo com id … não encontrado.").
    - Exige `status == 2`. Caso contrário → `ValueError` ("… não pode ser atualizado. Status atual: X"). Isso impede registrar duas vezes ou antes de fechar os palpites.
-   - `UPDATE jogos SET status = 3, resultado = ?`.
+   - `UPDATE jogos SET status = 3, resultado = ? WHERE id = ? AND status = 2`. Se o jogo mudou depois da busca (ex.: a sincronização o apagou) → `ValueError` ("… mudou durante o registro. Ninguém pontuou.").
    - Chama `pontuar_usuarios(jogo.id, resultado)`.
 3. Erros `ValueError` voltam como `❌ Erro: {mensagem}`.
 4. Embed (cor `0x1abc9c`): confronto, resultado, `"{acertadores} usuários ganharam **{pontos} pontos**"` (pontos **por acertador**, sem casas decimais) e rodapé `ID: {partida_id}`, igual ao da postagem e do fechamento, para rastrear as mensagens do mesmo jogo.
@@ -196,7 +236,7 @@ fração      = acertadores / total
 
 ### `/arquivar_jogo partida_id`
 
-Encerra de vez um jogo que não terá resultado (ex.: adiado e nunca remarcado).
+Encerra de vez um jogo que não terá resultado (ex.: cancelado, ou adiado que o bot não apagou).
 
 | Parâmetro | Tipo | Regra |
 |---|---|---|
@@ -214,7 +254,7 @@ Encerra de vez um jogo que não terá resultado (ex.: adiado e nunca remarcado).
 2. Erros `ValueError` voltam como `❌ Erro: {mensagem}`.
 3. Embed: confronto, descrição "Jogo arquivado sem resultado", campos "Status anterior" e "Palpites" ("Palpites mantidos: N, ninguém pontuou") e rodapé `ID: {partida_id}`.
 
-Efeitos: o jogo deixa de ser pego por `processar_palpites` (`status IN (0, 1)`), por `get_jogos_postagem` (`status = 0`) e por `registrar_resultado` (exige 2), e a sincronização não altera sua data nem seu ID. Palpites já gravados ficam no banco, sem pontuar. **Não existe comando para desarquivar**: o `print` do passo 1 é o único rastro do status anterior.
+Efeitos: o jogo deixa de ser pego por `processar_palpites` (`status IN (0, 1)`), por `get_jogos_postagem` (`status = 0`) e por `registrar_resultado` (exige 2), e a sincronização não altera sua data nem seu ID, nem o apaga por adiamento. Palpites já gravados ficam no banco, sem pontuar. **Não existe comando para desarquivar**: o `print` do passo 1 é o único rastro do status anterior.
 
 ### `/listar_jogos status`
 
@@ -263,16 +303,21 @@ Está comentado no Cog. A função de banco `atualizar_usuario(user_id, pontos, 
 
 Agendada a cada hora: `:00` com postagem e `:30` com `postar=False`. Roda inteira sob `self.trava_jogos` (`asyncio.Lock`), nesta ordem:
 
-1. **Sincronizar** (`_sincronizar_jogos`, em `asyncio.to_thread`). Jogos postados (status 1, com `message_id`) que mudaram entram em `self.embeds_pendentes`.
-2. **Editar mensagens** (`editar_embeds_pendentes`).
-3. **Fechar palpites** (`fechar_palpites`).
-4. **Postar** (`postar_jogos`), só às `:00`.
+1. **Sincronizar** (`_sincronizar_jogos`, em `asyncio.to_thread`). Jogos com status 1 ou 2 e `message_id` que mudaram entram em `self.embeds_pendentes`. Os apagados saem dessa lista, entram em `self.adiados_pendentes` (se tiverem `message_id`) e o confronto vai para `self.confrontos_remarcados`.
+2. **Editar mensagens** dos apagados (`editar_mensagens_adiadas`).
+3. **Editar mensagens** com data nova (`editar_embeds_pendentes`).
+4. **Fechar palpites** (`fechar_palpites`).
+5. **Postar** (`postar_jogos`), só às `:00`.
 
 Cada etapa trata o próprio erro (`[rotina_quack_bet] ERRO em …`), então a ESPN fora do ar não impede fechar nem postar o que já está no banco.
 
-### `editar_embeds_pendentes()`
+### `editar_embeds_pendentes()` e `editar_mensagens_adiadas()`
 
-Para cada jogo pendente, relê o jogo (`get_jogo`), busca a mensagem no canal `QUACK_BOT_CHANNEL_ID` e substitui o embed (`montar_embed_jogo`: confronto, data e rodapé `ID: …` atuais). Mensagem inexistente ou sem permissão → desiste e avisa (`[embed] AVISO`). Outro erro → tenta no próximo ciclo (`[embed] ERRO`). A data no banco não é desfeita. A lista fica só em memória.
+As duas buscam a mensagem no canal `QUACK_BOT_CHANNEL_ID` e substituem o embed (`_editar_mensagem`):
+- **data nova:** relê o jogo (`get_jogo`) e monta `montar_embed_jogo` (confronto, data e rodapé `ID: …` atuais). Jogo que não existe mais no banco sai da lista com `[embed] AVISO`;
+- **adiado:** monta `montar_embed_adiado` com os dados guardados na exclusão.
+
+Mensagem inexistente ou sem permissão → desiste e avisa (`[embed] AVISO`). Outro erro → tenta no próximo ciclo (`[embed] ERRO`), sem interromper as demais. O banco não é desfeito. As listas ficam só em memória.
 
 ### `postar_jogos()`
 
@@ -280,7 +325,7 @@ Para cada jogo pendente, relê o jogo (`get_jogo`), busca a mensagem no canal `Q
    - Seleciona jogos `status = 0`, `message_id IS NULL` e `partida_data` entre agora (Brasília) e agora + **5 dias** (`DIAS_ANTECEDENCIA_POSTAGEM`), ordenados por data.
    - Descarta os confrontos sem horário confirmado, com `[postagem] AVISO` no log.
 2. No canal `QUACK_BOT_CHANNEL_ID`, para cada jogo:
-   - Embed: confronto, data e rodapé `ID: {partida_id}`.
+   - Embed: confronto, data e rodapé `ID: {partida_id}`, mais a linha de jogo remarcado se o confronto estiver em `confrontos_remarcados`.
    - Reações `1️⃣`, `🇪`, `2️⃣`.
    - `atualizar_message_id(partida_id, message.id)` grava o `message_id` e muda para **status 1** (filtrando por `partida_id`).
    - Erro num jogo vai para o log (`[postagem] ERRO`) e não impede os seguintes. Se o envio falhar, é tentado de novo na hora seguinte.
@@ -311,8 +356,8 @@ Função de uso único em `quack_banco.py`, com um dicionário fixo `partida_id 
 
 ## Pontos de atenção
 
-1. **Reinício com a ESPN fora do ar:** os horários confirmados ficam só em memória, então nada é postado até uma sincronização dar certo, e os jogos com status 0 aparecem como "horário a definir" em `/proximos_jogos` e na página do jogo. As mensagens pendentes de edição também se perdem no reinício.
-2. **Jogo postado e adiado sem nova data fecha na data antiga** (decisão): o evento `STATUS_POSTPONED` é ignorado e a data do banco não muda. Depois de fechado (status 2), a sincronização não o atualiza mais, mesmo que a ESPN marque nova data.
+1. **Reinício com a ESPN fora do ar:** os horários confirmados ficam só em memória, então nada é postado até uma sincronização dar certo, e os jogos com status 0 aparecem como "horário a definir" em `/proximos_jogos` e na página do jogo. No reinício também se perdem as mensagens pendentes de edição, a contagem das detecções de adiamento, os avisos já dados e a linha de jogo remarcado.
+2. **Jogo adiado pode fechar na data antiga antes de ser apagado:** se ela chegar antes da segunda detecção, ou antes de o novo horário ser confirmado, o jogo vai para status 2 e é apagado depois. Se o resultado for registrado antes, vai para status 3 e não é mais corrigido.
 3. **Jogos sem `message_id` com data passada** não são postados e continuam em status 0. `fechar_palpites` tenta buscá-los a cada ciclo e loga erro. Acontece, por exemplo, com o bot parado ou com horário nunca confirmado.
 4. **Um clube sem cadastro aborta a sincronização inteira** (nada é gravado) até o JSON da temporada ser corrigido.
 5. **Reação que falha reposta o jogo:** o `message_id` só é gravado depois das três reações. Se a mensagem sair e uma reação falhar, o jogo é postado de novo na hora seguinte, e os palpites da primeira mensagem não contam. Risco aceito em 25/12/2026: é raro, nunca aconteceu, e o discord.py já repete as falhas comuns.
@@ -326,3 +371,7 @@ Função de uso único em `quack_banco.py`, com um dicionário fixo `partida_id 
 13. **Arquivar é irreversível pelo bot:** não há `/desarquivar_jogo`. Reverter exige editar o banco à mão, e o status anterior só está na linha `[arquivar_jogo]` do log. Fazer backup do `.db` antes de arquivar em produção.
 14. **`/proximos_jogos` lista jogos arquivados com data futura:** o status 4 não entra em `fechar_palpites`, mas `/proximos_jogos` não filtra status.
 15. **`/listar_jogos` mostra horário provisório como certo:** em status 0, a data do banco aparece sem indicar se a ESPN já confirmou o horário.
+16. **A exclusão por adiamento é automática**, sem confirmação de um mod. Se a ESPN errar em duas sincronizações seguidas, os palpites são apagados; recuperar é manual, pela cópia `.jsonl` (em jogo com status 1, só pelas reações na mensagem antiga).
+17. **Data nova em jogo com palpites encerrados:** a mensagem original passa a mostrar a nova data sem dizer que os palpites fecharam, e novas reações não contam. A data é aplicada mesmo com horário não confirmado.
+18. **Só a mensagem original é editada** num jogo apagado: o aviso "Os palpites desse jogo foram encerrados!", se já foi enviado, continua no canal.
+19. **Acima de 10 adiamentos**, nada é apagado enquanto o total não baixar; o log avisa a cada sincronização.

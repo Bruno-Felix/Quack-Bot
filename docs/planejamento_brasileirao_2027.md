@@ -72,11 +72,32 @@ Ressalva: a simulação usa os palpites como foram feitos. Com a regra nova, as 
 ## Catalogação pela ESPN (issue #28)
 
 A API do Cartola está encerrada, então os jogos de 2027 vêm da ESPN, a temporada inteira de uma vez. Decisões (25/12/2026):
-- o jogo é identificado pelo confronto (mandante x visitante), e eventos adiados são ignorados;
-- `partida_id` e `partida_data` são atualizados automaticamente só nos jogos com status 0 ou 1;
+- o jogo é identificado pelo confronto (mandante x visitante);
+- `partida_id` e `partida_data` são atualizados automaticamente nos jogos com status 0 ou 1 (desde a #29, a data também no status 2);
 - só é postado jogo com horário confirmado, até 5 dias antes;
-- os horários confirmados ficam em memória: após reiniciar com a ESPN fora do ar, nada é postado até ela voltar;
-- jogo postado e adiado sem nova data fecha na data antiga.
+- os horários confirmados ficam em memória: após reiniciar com a ESPN fora do ar, nada é postado até ela voltar.
+
+As decisões da #28 sobre adiamento (eventos adiados ignorados; jogo postado sem nova data fecha na data antiga) foram substituídas pelas da #29.
+
+## Jogos adiados (issue #29)
+
+Decisões (28/12/2026), só para jogos com status 1 ou 2:
+- mudança de até 5 dias de calendário, inclusive antecipação: mantém os palpites e só atualiza a data;
+- mais de 5 dias com horário confirmado, ou adiado sem data: apaga o jogo e os palpites, edita a mensagem antiga e reposta perto da nova data;
+- a exclusão é automática, sem confirmação de um mod, e antes grava uma cópia em `data/quack_bet/quack_bet_2027_br_palpites_apagados.jsonl`;
+- só apaga após duas detecções com 20 minutos ou mais entre elas, e no máximo 10 jogos por sincronização;
+- nova data passada ou a menos de 1 hora: não apaga, um mod decide.
+
+Detalhes em [.claude/rules/quack_bet_aposta.md](../.claude/rules/quack_bet_aposta.md#jogos-adiados).
+
+### Roteiro de deploy
+
+1. Com o bot ainda ligado, conferir `/listar_jogos` com status 1 e 2. Se os dois vierem vazios, isso basta como prévia.
+2. Parar o bot e fazer backup de todos os `.db`, sem `-journal`, `-wal` ou `-shm` pendentes. Guardar uma cópia **fora do servidor**.
+3. Se houver jogo com status 1 ou 2, fazer antes de ligar uma prévia, **sem gravar**, dos jogos que seriam apagados e dos de status 2 que mudariam de data. Não há ferramenta para isso.
+4. Enviar o código **sem** `data/` nem `*.db`. Não sobrescrever o `.jsonl` do servidor, se já existir.
+5. Ligar e acompanhar no log as linhas `[adiamento]` e `[sincronizacao] jogo id=...`.
+6. Incluir o `.jsonl` no backup periódico, junto com `quack_bet_2027_br.db`.
 
 ## Pendências antes do início de 2027
 
@@ -111,7 +132,7 @@ O banco não separa temporadas por dentro (`usuarios.pontos` e `acertos` são ac
    - `[espn] AVISO` **pede conferência**: a ESPN devolveu o mesmo confronto duas vezes, e o bot usou a data mais recente. Comparar na ESPN as duas partidas citadas no aviso com a data do confronto na página `/jogos` do site.
 4. Rodar `/catalogar_jogos` duas vezes: 380 novos e depois 0. Como o bot também sincroniza sozinho às :00 e :30, o comando pode responder 0 já na primeira vez; o que vale é o total de 380 jogos em `/jogos`.
 5. Conferir `/`, `/jogos` e o ranking em `/2026`.
-6. Nos primeiros dias, acompanhar as linhas `[sincronizacao] jogo id=...` e fazer backup periódico de `quack_bet_2027_br.db`.
+6. Nos primeiros dias, acompanhar as linhas `[sincronizacao] jogo id=...` e fazer backup periódico de `quack_bet_2027_br.db` e do `.jsonl` dos [jogos adiados](#jogos-adiados-issue-29).
 
 **Caminho de volta:** restaurar o código anterior **inteiro**, nunca só a constante `TEMPORADA_QUACK_BET`. Não apagar `quack_bet_2027_br.db`.
 

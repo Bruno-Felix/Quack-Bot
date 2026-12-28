@@ -67,6 +67,8 @@ def caminho_copa(ano):
 
 CAMINHO_QUACK_BET = caminho_brasileirao(TEMPORADA_QUACK_BET)
 CAMINHO_COPA = caminho_copa(TEMPORADA_COPA)
+# Cópia dos jogos adiados que o bot apaga (um JSON por linha), ao lado do banco ativo.
+CAMINHO_PALPITES_APAGADOS = CAMINHO_QUACK_BET.with_name(f"{CAMINHO_QUACK_BET.stem}_palpites_apagados.jsonl")
 
 
 def uri_somente_leitura(caminho):

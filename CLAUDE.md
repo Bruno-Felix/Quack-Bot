@@ -70,16 +70,18 @@ python main.py
 Arquivos: `commands/quack_bet.py`, `commands/quack_bet_aposta.py`, `src/quack_bet/quack_banco.py`, `src/quack_bet/endpoints_get_jogos.py`.
 
 Fluxo:
-1. **Sincronizar** — a temporada inteira vem da API da ESPN (`src/quack_bet/endpoints_get_jogos.py`). Jogos novos entram na tabela `jogos` (status 0); `partida_data` e `partida_id` são atualizados só nos status 0 e 1. O jogo é identificado pelo **confronto** (mandante x visitante), e eventos adiados são ignorados.
+1. **Sincronizar** — a temporada inteira vem da API da ESPN (`src/quack_bet/endpoints_get_jogos.py`). Jogos novos entram na tabela `jogos` (status 0); `partida_data` e `partida_id` são atualizados nos status 0 e 1, e só a data no status 2. O jogo é identificado pelo **confronto** (mandante x visitante). Jogos com palpites que foram adiados podem ser apagados (ver abaixo).
 2. **Postar** — jogos com horário **confirmado** pela ESPN, até 5 dias antes, viram um embed no canal do Quack Bot (`QUACK_BOT_CHANNEL_ID`) com as reações `1️⃣` (casa), `🇪` (empate), `2️⃣` (visitante). O `message_id` é salvo no jogo.
 3. **Fechar palpites** — jogos cuja `partida_data` já passou têm as reações lidas; cada reação vira uma linha em `palpites` e o jogo vai para status 2.
 4. **Registrar resultado** — `/registrar_resultado partida_id resultado(1|E|2)` muda para status 3 e pontua.
 
-Os passos 1 a 3 são uma rotina única (`rotina_quack_bet`, sob `asyncio.Lock`): a cada `:00` com postagem e a cada `:30` sem. `/catalogar_jogos` sincroniza sob a mesma trava. Os horários confirmados ficam só em memória: após reiniciar, nada é postado até uma sincronização dar certo. Sem confirmação, o jogo com status 0 da temporada ativa aparece como "horário a definir" em `/proximos_jogos`, `/jogo/{id}` e `/api/jogo/{id}` (`quack_banco.horario_confirmado`; chame a função, sem importar `confrontos_confirmados`). Jogo postado e adiado sem nova data fecha na data antiga.
+Os passos 1 a 3 são uma rotina única (`rotina_quack_bet`, sob `asyncio.Lock`): a cada `:00` com postagem e a cada `:30` sem. `/catalogar_jogos` sincroniza sob a mesma trava. Os horários confirmados ficam só em memória: após reiniciar, nada é postado até uma sincronização dar certo. Sem confirmação, o jogo com status 0 da temporada ativa aparece como "horário a definir" em `/proximos_jogos`, `/jogo/{id}` e `/api/jogo/{id}` (`quack_banco.horario_confirmado`; chame a função, sem importar `confrontos_confirmados`).
+
+**Jogo adiado (status 1 ou 2):** até 5 dias de mudança, o jogo e os palpites ficam e só a data é atualizada (banco e mensagem). Com mais de 5 dias e horário confirmado, ou sem nova data, a sincronização (rotina ou `/catalogar_jogos`) **apaga o jogo e os palpites** após duas detecções separadas por 20 minutos ou mais, guarda uma cópia em `data/quack_bet/*.jsonl`, edita a mensagem antiga e, havendo data, recadastra o jogo para ser postado de novo. Proteções e casos em que não apaga em `.claude/rules/quack_bet_aposta.md`.
 
 Status do jogo: `0=Cadastrado, 1=Postado, 2=Palpites encerrados, 3=Finalizado, 4=Arquivado`.
 
-**Arquivado (4):** jogo sem resultado encerrado de vez (ex.: adiado e nunca remarcado), via `/arquivar_jogo partida_id` (só cargo `quack mod`). Sai do fechamento de palpites, da postagem e do registro de resultado; os palpites ficam guardados e ninguém pontua. Não há comando para desarquivar.
+**Arquivado (4):** jogo sem resultado encerrado de vez (ex.: cancelado, ou adiado que o bot não apagou), via `/arquivar_jogo partida_id` (só cargo `quack mod`). Sai do fechamento de palpites, da postagem e do registro de resultado; os palpites ficam guardados e ninguém pontua. Não há comando para desarquivar.
 
 Pontuação por **faixas de raridade**: quem acerta ganha pontos conforme a fração dos palpites do jogo que acertou o resultado, e +1 acerto. As faixas ficam em `FAIXAS_POR_TEMPORADA` (`src/quack_bet/quack_banco.py`), e a temporada de cada jogo é o ano de `partida_data`. Um ano sem entrada usa a regra mais recente.
 
@@ -102,6 +104,7 @@ Os bancos do Quack Bet ficam em `data/quack_bet/`, um por ano e competição, no
 - `quack_bet_2026_copa.db` — Copa do Mundo (encerrada; o bot não grava registros nele).
 - Fora de `data/quack_bet/`: `data/guess/game_guess.db` e `data/aniversario/aniversario_bobo.db`.
 - `quack_bet.db` (sem uso) fica na raiz.
+- `data/quack_bet/quack_bet_2027_br_palpites_apagados.jsonl` — cópia dos jogos adiados apagados (não é banco; fora do git). Não sobrescrever no deploy e incluir no backup.
 
 Na inicialização, `bancos.avisar_bancos_fora_de_data()` imprime `[bancos] AVISO` no log se encontra um banco com nome ou local antigo (raiz, `data/copa/`, `data/tierlist/` etc.; o bot usaria um banco novo e vazio) ou nos dois lugares. Em produção, a migração é manual: parar o bot, fazer backup, mover/renomear os `.db` com o nome exato, enviar o código sem `data/` nem `*.db` e só então subir. Roteiro em `.claude/rules/arquitetura.md`.
 

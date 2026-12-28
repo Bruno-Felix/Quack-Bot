@@ -103,5 +103,6 @@ Ranking geral dos usuários.
 - `/ranking_quack_bet` faz um `fetch_user` por usuário, sem `try/except`: um usuário apagado derruba o comando, e rankings grandes ficam lentos.
 - A descrição do embed tem limite de 4096 caracteres; com muitos usuários o envio falha. Blocos vazios (menos de 4 ou 11 usuários) aparecem como blocos de código vazios.
 - **Horário provisório:** `/proximos_jogos` esconde o horário não confirmado, mas o filtro e a ordem continuam usando a `partida_data` do banco. O jogo some da lista quando o horário provisório passa (decisão).
-- **Jogo adiado sem nova data** (status 0): a sincronização ignora o evento e o banco guarda a data antiga, então o jogo aparece como "dia antigo · horário a definir", embora o dia também possa ter mudado.
+- **Jogo adiado sem nova data** (status 0): a sincronização não altera o jogo e o banco guarda a data antiga, então ele aparece como "dia antigo · horário a definir", embora o dia também possa ter mudado. Com status 1 ou 2, ele é apagado (ver [quack_bet_aposta.md](quack_bet_aposta.md#jogos-adiados)) e some da lista.
+- **Jogo com palpites encerrados e data adiada em até 5 dias** volta a aparecer em `/proximos_jogos`, sem indicar que os palpites fecharam. Nos status 1 e 2, a data aparece como certa, mesmo sem horário confirmado.
 - A anotação de tipo de `proximos_jogos` está como `discord.Integration` (deveria ser `Interaction`); não afeta a execução.

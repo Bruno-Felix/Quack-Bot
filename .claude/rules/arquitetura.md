@@ -46,7 +46,7 @@ Os Cogs são obtidos uma única vez com `bot.get_cog("<NomeDaClasse>")` no iníc
 | Quando | Job | Documentação |
 |---|---|---|
 | diariamente `03:00`, `15:00`, `21:00` | `select_idol_guess_for_today()` — novo idol do dia + reset de tentativas | [guess.md](guess.md) |
-| a cada hora, `:00` | `QuackBetApostas.rotina_quack_bet()` — sincroniza com a ESPN, edita mensagens, fecha e posta | [quack_bet_aposta.md](quack_bet_aposta.md) |
+| a cada hora, `:00` | `QuackBetApostas.rotina_quack_bet()` — sincroniza com a ESPN (pode apagar jogos adiados), edita mensagens, fecha e posta | [quack_bet_aposta.md](quack_bet_aposta.md) |
 | a cada hora, `:30` | `QuackBetApostas.rotina_quack_bet(postar=False)` — o mesmo, sem postar | [quack_bet_aposta.md](quack_bet_aposta.md) |
 | a cada hora, `:15` | `QuackTierlist.sincronizar_partidas()` | [quack_tierlist.md](quack_tierlist.md) |
 
@@ -74,6 +74,8 @@ Os bancos do Quack Bet ficam todos em `data/quack_bet/`, um arquivo por ano e co
 | `data/aniversario/aniversario_bobo.db` | `aniversario_bobo` | Aniversários |
 
 `quack_bet.db` (sem uso) fica na raiz e é ignorado pelo aviso.
+
+**Cópia dos palpites apagados:** `data/quack_bet/quack_bet_2027_br_palpites_apagados.jsonl` (`bancos.CAMINHO_PALPITES_APAGADOS`, ao lado do banco ativo) não é um banco: guarda os jogos adiados que o bot apaga, com os IDs do Discord ([quack_bet_aposta.md](quack_bet_aposta.md#jogos-adiados)). Fica fora do git (`data/quack_bet/*.jsonl`). É criado na primeira exclusão. No deploy, não sobrescreva o do servidor, e inclua-o no backup periódico. Roteiro em [docs/planejamento_brasileirao_2027.md](../../docs/planejamento_brasileirao_2027.md#jogos-adiados-issue-29).
 
 **Aviso no log:** `bancos.avisar_bancos_fora_de_data()` olha a raiz do projeto e o diretório de trabalho e imprime `[bancos] AVISO: ...` quando encontra um banco com nome ou local antigo: `quack_bet_br_{ano}.db`, `quack_bet_copa.db`, `quack_tierlist.db`, `aniversario_bobo.db`, `game_guess.db` (raiz/diretório de trabalho) e os locais intermediários `data/quack_bet/quack_bet_br_{ano}.db`, `data/copa/quack_bet_copa.db`, `data/tierlist/quack_tierlist.db`. Se só existe o antigo, avisa que "o bot vai usar um banco NOVO e vazio" no nome novo; se existem os dois, mostra o tamanho de cada (o bot usa o novo). Só usa `exists()`/`stat()`: nunca abre, copia ou move arquivos.
 
@@ -105,7 +107,7 @@ conn.close()
 ## Utilitários compartilhados
 
 ### `src/utils/bancos.py`
-Caminhos dos bancos. Constantes de nome: `COMPETICAO_BRASILEIRAO` (`"br"`), `COMPETICAO_COPA` (`"copa"`), `SUFIXO_TIERLIST` (`"tierlist"`). Temporadas ativas: `TEMPORADA_QUACK_BET` (2027), `TEMPORADA_TIERLIST` (2027) e `TEMPORADA_COPA` (2026). Funções: `nome_banco(ano, competicao, sufixo=None)`, `caminho_banco(...)`, `caminho_brasileirao(ano)`, `caminho_tierlist(ano)`, `caminho_copa(ano)`. Atalhos: `CAMINHO_QUACK_BET`, `CAMINHO_COPA`, `CAMINHO_ANIVERSARIO`, `CAMINHO_GUESS` (mais `RAIZ_PROJETO`, `PASTA_DADOS`, `PASTA_QUACK_BET`). Conexão somente leitura: `uri_somente_leitura(caminho)` (URI `?mode=ro`) e `conectar_somente_leitura(caminho)` (nunca cria nem altera o arquivo; levanta `sqlite3.OperationalError` se ele não existe), usadas pelo site e pela tierlist de anos antigos. Também `preparar_pastas()` e `avisar_bancos_fora_de_data()`. Não importa nada de `src/` (evita import circular).
+Caminhos dos bancos. Constantes de nome: `COMPETICAO_BRASILEIRAO` (`"br"`), `COMPETICAO_COPA` (`"copa"`), `SUFIXO_TIERLIST` (`"tierlist"`). Temporadas ativas: `TEMPORADA_QUACK_BET` (2027), `TEMPORADA_TIERLIST` (2027) e `TEMPORADA_COPA` (2026). Funções: `nome_banco(ano, competicao, sufixo=None)`, `caminho_banco(...)`, `caminho_brasileirao(ano)`, `caminho_tierlist(ano)`, `caminho_copa(ano)`. Atalhos: `CAMINHO_QUACK_BET`, `CAMINHO_PALPITES_APAGADOS`, `CAMINHO_COPA`, `CAMINHO_ANIVERSARIO`, `CAMINHO_GUESS` (mais `RAIZ_PROJETO`, `PASTA_DADOS`, `PASTA_QUACK_BET`). Conexão somente leitura: `uri_somente_leitura(caminho)` (URI `?mode=ro`) e `conectar_somente_leitura(caminho)` (nunca cria nem altera o arquivo; levanta `sqlite3.OperationalError` se ele não existe), usadas pelo site e pela tierlist de anos antigos. Também `preparar_pastas()` e `avisar_bancos_fora_de_data()`. Não importa nada de `src/` (evita import circular).
 
 A **virada do Quack Bet** é trocar `TEMPORADA_QUACK_BET` (hoje já em 2027): o bot cria o banco do ano novo vazio no próximo start e os anteriores ficam intactos no disco. A virada da tierlist é `TEMPORADA_TIERLIST` (ver [quack_tierlist.md](quack_tierlist.md)). O site imprime `[temporadas] AVISO` ao iniciar se as temporadas não combinarem (ver [site.md](site.md)); o roteiro de deploy da virada de 2027 está em [docs/planejamento_brasileirao_2027.md](../../docs/planejamento_brasileirao_2027.md). Trocar qualquer `TEMPORADA_*` muda o arquivo que o bot abre, por isso o hook do guardião de dados pede confirmação.
 
