@@ -4,6 +4,7 @@ import discord
 from discord.ext import commands
 from discord import app_commands
 from src.utils.clubes_br import titulo_confronto
+from src.utils.rodadas_br import texto_com_rodada
 from src.utils.triples_colors import get_sort_triples_color
 
 from src.quack_bet import quack_banco
@@ -18,9 +19,14 @@ def titulo_jogo(clube_casa, clube_visitante, partida_data):
     return titulo_confronto(clube_casa, clube_visitante, temporada)
 
 
+def com_rodada_acima(rodada, texto):
+    """Para mensagem sem data: "Rodada N" numa linha própria antes do texto."""
+    return "\n".join(linha for linha in (texto_com_rodada(rodada), texto) if linha)
+
+
 def montar_embed_jogo(jogo, remarcado=False):
     """Embed da mensagem de palpites, usado ao postar e ao atualizar a data."""
-    descricao = f"{jogo['partida_data']}"
+    descricao = texto_com_rodada(jogo['rodada'], jogo['partida_data'])
     if remarcado:
         descricao += "\nJogo remarcado: palpite de novo, os palpites anteriores não valem"
 
@@ -36,8 +42,10 @@ def montar_embed_jogo(jogo, remarcado=False):
 def montar_embed_adiado(jogo):
     """Embed que substitui a mensagem de um jogo apagado por adiamento."""
     descricao = "Jogo adiado: os palpites não valem"
-    if jogo['nova_data']:
-        descricao += f"\nNova data: {jogo['nova_data']}"
+    nova_data = f"Nova data: {jogo['nova_data']}" if jogo['nova_data'] else ""
+    linha_do_jogo = texto_com_rodada(jogo['rodada'], nova_data)
+    if linha_do_jogo:
+        descricao += f"\n{linha_do_jogo}"
 
     return discord.Embed(
         title=titulo_jogo(jogo['clube_casa'], jogo['clube_visitante'], jogo['partida_data']),
@@ -188,7 +196,7 @@ class QuackBetApostas(commands.Cog):
         
         embed = discord.Embed(
             title=titulo_jogo(res['clube_casa'], res['clube_visitante'], res['partida_data']),
-            description=f"Jogo com resultado registrado",
+            description=com_rodada_acima(res['rodada'], "Jogo com resultado registrado"),
             color=0x1abc9c
         )
         embed.add_field(name="Resultado", value=f"**{resultado}**", inline=False)
@@ -215,7 +223,7 @@ class QuackBetApostas(commands.Cog):
 
         embed = discord.Embed(
             title=titulo_jogo(res['clube_casa'], res['clube_visitante'], res['partida_data']),
-            description="Jogo arquivado sem resultado",
+            description=com_rodada_acima(res['rodada'], "Jogo arquivado sem resultado"),
             color=get_sort_triples_color()
         )
         embed.add_field(name="Status anterior", value=str(res['status_anterior']), inline=False)
@@ -264,7 +272,7 @@ class QuackBetApostas(commands.Cog):
 
             embed = discord.Embed(
                 title=titulo_jogo(jogo['clube_casa'], jogo['clube_visitante'], jogo['partida_data']),
-                description=f'Os palpites desse jogo foram encerrados!',
+                description=com_rodada_acima(jogo['rodada'], "Os palpites desse jogo foram encerrados!"),
                 color=0x1abc9c
             )
 
@@ -317,7 +325,10 @@ class QuackBetApostas(commands.Cog):
         for jogo in jogos[:20]:
             embed.add_field(
                 name=titulo_jogo(jogo['clube_casa'], jogo['clube_visitante'], jogo['partida_data']),
-                value=f"📅 {jogo['partida_data']} | 🆔 {jogo['partida_id']} {jogo['message_id']}",
+                value=(
+                    f"📅 {texto_com_rodada(jogo['rodada'], jogo['partida_data'])} "
+                    f"| 🆔 {jogo['partida_id']} {jogo['message_id']}"
+                ),
                 inline=False
             )
 
@@ -386,7 +397,11 @@ class QuackBetApostas(commands.Cog):
             await interaction.followup.send("Nenhum palpite encontrado para este jogo.")
             return
 
-        texto = f"📊 **Palpites do jogo {jogo_id}:**\n\n"
+        jogo = quack_banco.get_jogo(jogo_id)
+        rodada = texto_com_rodada(jogo["rodada"] if jogo else None)
+        titulo = " · ".join(parte for parte in (f"Palpites do jogo {jogo_id}", rodada) if parte)
+
+        texto = f"📊 **{titulo}:**\n\n"
         for user_id, palpite in palpites:
             texto += f"• <@{user_id}> → `{palpite}`\n"
 
