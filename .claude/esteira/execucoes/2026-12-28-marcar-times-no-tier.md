@@ -21,8 +21,8 @@
 | Guardião e testador (2ª vez) | concluída | LIBERADO; testes passaram sem falhas |
 | Documentador | concluída | `site.md`, `quack_tierlist.md` e `README.md`; nenhuma pendência resolvida |
 | Revisor | concluída | APROVADO |
-| PR | em andamento | |
-| Pendências | pendente | |
+| PR | concluída | #52, para a `develop` |
+| Pendências | concluída | Nenhum achado novo nesta execução |
 
 ## Decisões da entrevista
 Sem perguntas em aberto. O usuário confirmou todos os itens abaixo ("Está certo").
