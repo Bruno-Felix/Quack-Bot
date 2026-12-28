@@ -21,8 +21,8 @@
 | Reteste das correções | concluída | PASSOU: projeção de 2027, página do jogo e embed de palpites |
 | Documentação (documentador) | concluída | 11 arquivos; nenhuma pendência resolvida |
 | Revisão (revisor) | concluída | APROVADO; 4 ajustes menores de documentação aplicados |
-| PR | em andamento | |
-| Pendências | pendente | |
+| PR | concluída | https://github.com/Bruno-Felix/Quack-Bot/pull/61 |
+| Pendências | concluída | 2 documentadas; as outras 3 já estavam em `docs/pendencias/` |
 
 ## Decisões da entrevista
 | Decisão | Escolha | Origem |
@@ -178,7 +178,7 @@ Não testado: Discord e ESPN reais, agendador, banco atual de produção, aviso 
 **Impacto:** o envio falha e quem chamou o comando não recebe a lista.
 **Sugestão:** paginar ou cortar com "e mais N".
 - Etapa: dev-bot
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/listar-palpites-falha-com-muitos-palpites.md
 
 ### A anotação de tipo de `/proximos_jogos` usa `Integration` no lugar de `Interaction`
 - Tipo: dívida técnica
@@ -214,7 +214,7 @@ Não testado: Discord e ESPN reais, agendador, banco atual de produção, aviso 
 **Impacto:** só visual. O plano decidiu não ordenar por rodada.
 **Sugestão:** ordenar os "a definir" por rodada.
 - Etapa: testador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/pagina-do-time-rodadas-fora-de-ordem.md
 
 ### Uma falha no setup de um Cog interrompe o carregamento dos comandos seguintes
 - Tipo: risco
