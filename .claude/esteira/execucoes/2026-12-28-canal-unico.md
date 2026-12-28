@@ -17,8 +17,8 @@
 | Testes (testador) | concluída | PASSOU, sem falhas |
 | Documentação (documentador) | concluída | 7 arquivos; nenhuma pendência resolvida |
 | Revisão (revisor) | concluída | APROVADO, sem problemas |
-| PR | concluída | Aberto para a `develop` |
-| Pendências (usuário) | pendente | |
+| PR | concluída | #58, para a `develop` |
+| Pendências (usuário) | concluída | As 2 documentadas, sem conversa agora |
 
 ## Decisões da entrevista
 | Decisão | Escolha | Origem |
@@ -114,7 +114,7 @@ APROVADO, sem voltas de correção. Escopo, bugs, dados, regras do projeto e doc
 **Impacto:** Jogos deixam de ser postados e fechados até alguém ler o log.
 **Sugestão:** Conferir o canal ao iniciar e imprimir um aviso claro, no estilo de `[bancos] AVISO`.
 - Etapa: planejador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/canal-sem-configuracao-nao-avisa.md
 
 ### Há código comentado de uma thread antiga no fechamento de palpites
 - Tipo: dívida técnica
@@ -126,4 +126,4 @@ APROVADO, sem voltas de correção. Escopo, bugs, dados, regras do projeto e doc
 **Impacto:** Sugere um segundo canal que não é usado. Não afeta o bot.
 **Sugestão:** Remover numa limpeza, junto com `docs/pendencias/codigo-sem-uso.md`.
 - Etapa: planejador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/codigo-sem-uso.md
