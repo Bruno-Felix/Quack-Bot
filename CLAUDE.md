@@ -51,7 +51,7 @@ pip install -r requirements.txt
 python main.py
 ```
 
-- Variáveis em `.env` (ver `.env.example`). Principal: `DISCORD_TOKEN`, `ESPORTES_CHANNEL_ID`. `SITE_URL` (opcional) é o endereço do site usado no link do `/tierlist pessoa`.
+- Variáveis em `.env` (ver `.env.example`). Principal: `DISCORD_TOKEN`, `QUACK_BOT_CHANNEL_ID`. `SITE_URL` (opcional) é o endereço do site usado no link do `/tierlist pessoa`.
 - Deploy na Square Cloud (`squarecloud.config`, `MAIN=main.py`).
 - Não há testes automatizados.
 
@@ -71,7 +71,7 @@ Arquivos: `commands/quack_bet.py`, `commands/quack_bet_aposta.py`, `src/quack_be
 
 Fluxo:
 1. **Sincronizar** — a temporada inteira vem da API da ESPN (`src/quack_bet/endpoints_get_jogos.py`). Jogos novos entram na tabela `jogos` (status 0); `partida_data` e `partida_id` são atualizados só nos status 0 e 1. O jogo é identificado pelo **confronto** (mandante x visitante), e eventos adiados são ignorados.
-2. **Postar** — jogos com horário **confirmado** pela ESPN, até 5 dias antes, viram um embed no canal de esportes com as reações `1️⃣` (casa), `🇪` (empate), `2️⃣` (visitante). O `message_id` é salvo no jogo.
+2. **Postar** — jogos com horário **confirmado** pela ESPN, até 5 dias antes, viram um embed no canal do Quack Bot (`QUACK_BOT_CHANNEL_ID`) com as reações `1️⃣` (casa), `🇪` (empate), `2️⃣` (visitante). O `message_id` é salvo no jogo.
 3. **Fechar palpites** — jogos cuja `partida_data` já passou têm as reações lidas; cada reação vira uma linha em `palpites` e o jogo vai para status 2.
 4. **Registrar resultado** — `/registrar_resultado partida_id resultado(1|E|2)` muda para status 3 e pontua.
 
@@ -114,6 +114,6 @@ Padrão de acesso: `conn, cursor = get_db_connection()` → SQL cru com parâmet
 - Clubes (Quack Bet, tierlist, projeção e site): use `src/utils/clubes_br.py` sempre com a temporada do jogo, `get_clube(id, temporada)`, `nome_clube` ou `titulo_confronto` (2026 = IDs do Cartola, 2027 = IDs da ESPN). `src/quack_bet/times.py` é uma lista antiga.
 - **Tierlist/projeção (2027):** jogos sincronizados pela ESPN (`src/quack_tierlist/endpoints_espn.py`); a temporada ativa é `bancos.TEMPORADA_TIERLIST`, e a de 2026 está congelada (banco só leitura). O site mostra Brasileirão 27 (sem prefixo) e 26 (`/2026`) pelo seletor do header. Na virada de temporada, trocar à mão e juntos `TEMPORADA_TIERLIST` e `TEMPORADA_QUACK_BET` (em `src/utils/bancos.py`), `TEMPORADAS_BRASILEIRAO` e `COMPETICOES` (site), e fechar antes qualquer votação da tierlist aberta. Se não combinarem, o site imprime `[temporadas] AVISO` ao iniciar. Roteiro em `docs/planejamento_brasileirao_2027.md`. Detalhes em `.claude/rules/quack_tierlist.md` e `site.md`.
 - **Voto de cada pessoa (2027 em diante):** a página "Votos" (`/projecao/votos`) e `/tierlist pessoa` mostram os votos das votações fechadas com marcas de acerto. A regra é única para bot e site (`src/quack_tierlist/marcas.py`) e é calculada na leitura, sem gravar. No site, o modal de cada time da tierlist (`/projecao` e página do time) também lista quem votou em cada tier na última votação fechada, sem as marcas; a API não expõe quem votou.
-- Há IDs de canais/emojis fixos no código (ex.: canal em `processar_palpites`, emoji `<:brasileirao:...>`).
+- Há IDs de emojis e cargos fixos no código (ex.: emoji `<:brasileirao:...>`, cargo `quack mod`).
 - Embeds usam `get_sort_triples_color()` para a cor.
 - Comandos de admin (catalogar, registrar resultado, listar) não têm checagem de permissão no código. A exceção é `/arquivar_jogo`, restrito ao cargo `quack mod`.

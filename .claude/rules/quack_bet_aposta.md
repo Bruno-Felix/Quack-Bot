@@ -18,7 +18,7 @@ paths:
 
 **Arquivo:** `commands/quack_bet_aposta.py` — Cog `QuackBetApostas`
 **Lógica/dados:** `src/quack_bet/quack_banco.py`, `src/quack_bet/endpoints_get_jogos.py` (usa `src/quack_tierlist/endpoints_espn.py`), `src/utils/clubes_br.py` · banco `data/quack_bet/quack_bet_2027_br.db` (`bancos.CAMINHO_QUACK_BET`)
-**Variável:** `ESPORTES_CHANNEL_ID`
+**Variável:** `QUACK_BOT_CHANNEL_ID`, o único canal usado para postar, editar, ler as reações e avisar o fechamento. Lida na importação dos módulos, sem valor padrão nem validação ao iniciar. Se estiver ausente ou não for um número, ou se o canal não existir, a postagem e o fechamento falham com erro no log e o jogo não muda de status (é tentado de novo no ciclo seguinte).
 
 Os usuários palpitam **vitória do mandante (1)**, **empate (E)** ou **vitória do visitante (2)** reagindo à mensagem de cada jogo. Quem acerta ganha pontos por **faixa de raridade**: quanto menor a fração de palpites que acertou o jogo, mais pontos. As faixas variam por temporada (2026: 200/150/100/50; 2027 em diante: 250/200/150/100).
 
@@ -272,14 +272,14 @@ Cada etapa trata o próprio erro (`[rotina_quack_bet] ERRO em …`), então a ES
 
 ### `editar_embeds_pendentes()`
 
-Para cada jogo pendente, relê o jogo (`get_jogo`), busca a mensagem no canal `ESPORTES_CHANNEL_ID` e substitui o embed (`montar_embed_jogo`: confronto, data e rodapé `ID: …` atuais). Mensagem inexistente ou sem permissão → desiste e avisa (`[embed] AVISO`). Outro erro → tenta no próximo ciclo (`[embed] ERRO`). A data no banco não é desfeita. A lista fica só em memória.
+Para cada jogo pendente, relê o jogo (`get_jogo`), busca a mensagem no canal `QUACK_BOT_CHANNEL_ID` e substitui o embed (`montar_embed_jogo`: confronto, data e rodapé `ID: …` atuais). Mensagem inexistente ou sem permissão → desiste e avisa (`[embed] AVISO`). Outro erro → tenta no próximo ciclo (`[embed] ERRO`). A data no banco não é desfeita. A lista fica só em memória.
 
 ### `postar_jogos()`
 
 1. `get_jogos_postagem()` (não grava nada):
    - Seleciona jogos `status = 0`, `message_id IS NULL` e `partida_data` entre agora (Brasília) e agora + **5 dias** (`DIAS_ANTECEDENCIA_POSTAGEM`), ordenados por data.
    - Descarta os confrontos sem horário confirmado, com `[postagem] AVISO` no log.
-2. No canal `ESPORTES_CHANNEL_ID`, para cada jogo:
+2. No canal `QUACK_BOT_CHANNEL_ID`, para cada jogo:
    - Embed: confronto, data e rodapé `ID: {partida_id}`.
    - Reações `1️⃣`, `🇪`, `2️⃣`.
    - `atualizar_message_id(partida_id, message.id)` grava o `message_id` e muda para **status 1** (filtrando por `partida_id`).
@@ -288,20 +288,20 @@ Para cada jogo pendente, relê o jogo (`get_jogo`), busca a mensagem no canal `E
 ### `fechar_palpites()`
 
 1. `processar_palpites(bot)`:
-   1. Pega o canal **fixo** `1374763664305029212`.
+   1. Pega o canal `QUACK_BOT_CHANNEL_ID`.
    2. Seleciona jogos `status IN (0, 1)` e `partida_data <= agora` (Brasília).
    3. Para cada jogo (`_fechar_jogo`; erro num jogo vai para o log e os seguintes continuam):
       - `fetch_message(message_id)`. Falha (mensagem apagada, `message_id` nulo…) → loga e **pula** o jogo, que continua no mesmo status e é tentado de novo no próximo ciclo.
       - Para cada reação mapeada (`1️⃣→1`, `🇪→E`, `2️⃣→2`), itera os usuários, ignora bots, cria o usuário em `usuarios` se não existir, insere uma linha em `palpites` e incrementa o contador.
       - Reações com outros emojis são ignoradas.
       - `UPDATE jogos SET palpites_* = contagens, status = 2`. Erro no meio descarta os palpites parciais do jogo.
-2. Para cada jogo processado, envia no canal `ESPORTES_CHANNEL_ID` um embed "Os palpites desse jogo foram encerrados!" com a contagem de cada opção e rodapé `ID: {partida_id}`. Falha no envio vai para o log (`[fechamento] ERRO`).
+2. Para cada jogo processado, envia no canal `QUACK_BOT_CHANNEL_ID` um embed "Os palpites desse jogo foram encerrados!" com a contagem de cada opção e rodapé `ID: {partida_id}`. Falha no envio vai para o log (`[fechamento] ERRO`).
 
 O palpite vale até o **horário de início** do jogo (a `partida_data` do banco), com resolução de até 30 min (o fechamento só roda em `:00` e `:30`). Reações feitas entre o início do jogo e o próximo ciclo ainda contam.
 
 ### `ler_palpites_mensagem(bot, message_id)` — leitura sem gravar
 
-Usada pelo site ([site.md](site.md)) para mostrar os palpites de jogos ainda abertos. Busca a mensagem no canal `ESPORTES_CHANNEL_ID`, lê as reações `1️⃣/🇪/2️⃣` (ignora bots e outros emojis) e devolve `[(user_id, palpite)]`. Não grava no banco nem muda status; lança exceção se o canal ou a mensagem não puderem ser lidos.
+Usada pelo site ([site.md](site.md)) para mostrar os palpites de jogos ainda abertos. Busca a mensagem no canal `QUACK_BOT_CHANNEL_ID`, lê as reações `1️⃣/🇪/2️⃣` (ignora bots e outros emojis) e devolve `[(user_id, palpite)]`. Não grava no banco nem muda status; lança exceção se o canal ou a mensagem não puderem ser lidos (canal ausente: `RuntimeError` "Canal do Quack Bot não encontrado.").
 
 ### `corrigir_message_ids()` — utilitário manual
 
@@ -318,12 +318,11 @@ Função de uso único em `quack_banco.py`, com um dicionário fixo `partida_id 
 5. **Reação que falha reposta o jogo:** o `message_id` só é gravado depois das três reações. Se a mensagem sair e uma reação falhar, o jogo é postado de novo na hora seguinte, e os palpites da primeira mensagem não contam. Risco aceito em 25/12/2026: é raro, nunca aconteceu, e o discord.py já repete as falhas comuns.
 6. **Arquivamento pode ser desfeito por corrida:** `atualizar_message_id` (status 1) e `_fechar_jogo` (status 2) não conferem o status atual. Um `/arquivar_jogo` durante a postagem ou a leitura das reações é sobrescrito.
 7. **Banco travado durante o fechamento:** `_fechar_jogo` abre a transação no primeiro palpite e a mantém enquanto lê as demais reações. `/registrar_resultado` ou `/arquivar_jogo` nesse intervalo podem falhar com "database is locked", sem resposta.
-8. **Canais diferentes:** as reações são lidas do canal fixo `1374763664305029212`; o postar, a edição e o resumo usam `ESPORTES_CHANNEL_ID`. Os dois precisam ser o mesmo canal (ou a mensagem precisa estar no canal fixo).
-9. **Mais de uma reação por usuário:** quem reage em `1️⃣` e `2️⃣` gera duas linhas em `palpites`, conta duas vezes no total e pode pontuar com qualquer um dos resultados.
-10. **Sem atomicidade:** `registrar_resultado` grava `status = 3` e fecha a conexão antes de pontuar. Se `pontuar_usuarios` falhar, o jogo fica finalizado sem pontos e não pode ser registrado de novo.
-11. **Sem permissão:** qualquer membro pode catalogar, registrar resultados e listar palpites. `/arquivar_jogo` é o único comando com checagem de cargo (`quack mod`).
-12. **`resultado` é case-sensitive**: `e` minúsculo é rejeitado.
-13. **Banco por temporada depende da constante:** `usuarios.pontos`/`acertos` são acumulados e `jogos` não tem coluna de temporada. A próxima virada exige trocar `TEMPORADA_QUACK_BET` e cadastrar os clubes do ano em `clubes_br.py`. A sincronização só grava jogos do ano da constante.
-14. **Arquivar é irreversível pelo bot:** não há `/desarquivar_jogo`. Reverter exige editar o banco à mão, e o status anterior só está na linha `[arquivar_jogo]` do log. Fazer backup do `.db` antes de arquivar em produção.
-15. **`/proximos_jogos` lista jogos arquivados com data futura:** o status 4 não entra em `fechar_palpites`, mas `/proximos_jogos` não filtra status.
-16. **`/listar_jogos` mostra horário provisório como certo:** em status 0, a data do banco aparece sem indicar se a ESPN já confirmou o horário.
+8. **Mais de uma reação por usuário:** quem reage em `1️⃣` e `2️⃣` gera duas linhas em `palpites`, conta duas vezes no total e pode pontuar com qualquer um dos resultados.
+9. **Sem atomicidade:** `registrar_resultado` grava `status = 3` e fecha a conexão antes de pontuar. Se `pontuar_usuarios` falhar, o jogo fica finalizado sem pontos e não pode ser registrado de novo.
+10. **Sem permissão:** qualquer membro pode catalogar, registrar resultados e listar palpites. `/arquivar_jogo` é o único comando com checagem de cargo (`quack mod`).
+11. **`resultado` é case-sensitive**: `e` minúsculo é rejeitado.
+12. **Banco por temporada depende da constante:** `usuarios.pontos`/`acertos` são acumulados e `jogos` não tem coluna de temporada. A próxima virada exige trocar `TEMPORADA_QUACK_BET` e cadastrar os clubes do ano em `clubes_br.py`. A sincronização só grava jogos do ano da constante.
+13. **Arquivar é irreversível pelo bot:** não há `/desarquivar_jogo`. Reverter exige editar o banco à mão, e o status anterior só está na linha `[arquivar_jogo]` do log. Fazer backup do `.db` antes de arquivar em produção.
+14. **`/proximos_jogos` lista jogos arquivados com data futura:** o status 4 não entra em `fechar_palpites`, mas `/proximos_jogos` não filtra status.
+15. **`/listar_jogos` mostra horário provisório como certo:** em status 0, a data do banco aparece sem indicar se a ESPN já confirmou o horário.

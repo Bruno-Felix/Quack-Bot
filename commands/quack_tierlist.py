@@ -15,7 +15,7 @@ from src.utils.clubes_br import arquivo_times, clubes_sem_cadastro, get_clube
 from src.utils.datas import formatar_data
 from src.utils.triples_colors import get_sort_triples_color
 
-ESPORTES_CHANNEL_ID = os.getenv('ESPORTES_CHANNEL_ID')
+QUACK_BOT_CHANNEL_ID = os.getenv('QUACK_BOT_CHANNEL_ID')
 EMOJI_BRASILEIRAO = "<:brasileirao:1417954810803523795>"
 TOTAL_JOGOS_TEMPORADA = tierlist_banco.RODADAS_TEMPORADA * tierlist_banco.JOGOS_POR_RODADA
 AVISO_SEM_POSTAGEM = "✅ Voto registrado, mas não consegui postar no canal."
@@ -517,7 +517,7 @@ class QuackTierlist(commands.Cog):
         else:
             await interaction.followup.send(embed=embed)
 
-        canal = self.bot.guilds[0].get_channel(int(ESPORTES_CHANNEL_ID)) if ESPORTES_CHANNEL_ID else None
+        canal = self.bot.guilds[0].get_channel(int(QUACK_BOT_CHANNEL_ID)) if QUACK_BOT_CHANNEL_ID else None
         if canal and canal.id != interaction.channel_id:
             await canal.send(embed=embed)
 

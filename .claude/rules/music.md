@@ -11,7 +11,7 @@ paths:
 
 **Arquivo:** `commands/music.py` — Cog `Music`
 **Lógica:** `src/music/calendar.py`, `src/music/endpoints_music.py`
-**Variável:** `QUACK_BOT_CHANNEL_ID` (só para a rotina desativada)
+**Variável:** `QUACK_BOT_CHANNEL_ID` (neste Cog, só a rotina desativada a usa; a mesma variável é o canal do Quack Bet e da tierlist, ver [arquitetura.md](arquitetura.md#variáveis-de-ambiente))
 **Banco:** nenhum
 
 Lista os lançamentos (comebacks) de K-pop do mês por scraping do kpopofficial.
