@@ -10,7 +10,7 @@
 - **Tierlist do Brasileirão:** os membros distribuem os 20 times em tiers, e a média dos votos gera uma projeção de pontos.
   - `/tierlist_votar`: vota ou muda o voto, com a votação aberta.
   - `/tierlist`: mostra a tierlist do servidor. Com a opção `pessoa`, mostra o voto dela na última votação fechada, com os times certos marcados (a partir de 2027).
-- **Site:** ranking, jogos, palpites por jogador e projeção do Brasileirão 2027 e 2026, além da Copa. Em Projeção, a página "Votos" (só 2027) mostra a tierlist de cada pessoa e o ranking de acertos, e clicar num time da tierlist do servidor mostra os votos dele por tier (em 2027, também quem votou em cada um). Roda junto com o bot. Para o `/tierlist` trazer o link da página, preencha `SITE_URL` no `.env` com o endereço do site. Detalhes em [`site.md`](.claude/rules/site.md).
+- **Site:** ranking, jogos, palpites por jogador e projeção do Brasileirão 2027 e 2026, além da Copa. Em Projeção, a página "Votos" (só 2027) mostra a tierlist de cada pessoa e o ranking de acertos, clicar num time da tierlist do servidor mostra os votos dele por tier (em 2027, também quem votou em cada um) e a tabela marca os times cuja posição atual está na faixa do tier dado pelo servidor (a partir de 2027). Roda junto com o bot. Para o `/tierlist` trazer o link da página, preencha `SITE_URL` no `.env` com o endereço do site. Detalhes em [`site.md`](.claude/rules/site.md).
 - **Aniversários:** o bot avisa os aniversariantes do dia às 10:00.
   - `/adicionar_aniversario`, `/remover_aniversario` e `/listar_aniversarios`.
 - **Guess de idols de K-pop:**

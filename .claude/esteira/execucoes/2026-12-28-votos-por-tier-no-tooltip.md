@@ -28,7 +28,8 @@
 | Documentador | concluída | `site.md`, `quack_tierlist.md`, `CLAUDE.md` e `README.md`; nenhuma pendência resolvida |
 | Revisor | concluída | APROVADO, sem problemas |
 | PR | concluída | #53, para a `develop`, com `Closes #50` |
-| Pendências | concluída | 1 virou task (#54); 7 documentadas em `docs/pendencias/` |
+| Pendências | concluída | 1 virou task (#54); 8 documentadas em `docs/pendencias/` |
+| Merge da `develop` na branch | concluída | O PR #52 (#51, times no tier) entrou durante a execução e gerou conflito em 5 arquivos. Resolvido com OK do usuário, mantendo as duas tasks; guardião, testador e revisor APROVARAM o resultado |
 
 ## Decisões da entrevista
 | Decisão | Escolha | Origem |
@@ -150,10 +151,26 @@ Diferenças do plano, decididas pelo dev-site: sem rodada gravada aparece "Vota�
 
 **2ª rodada (depois da volta 1): APROVADO, sem falhas.** Nomes inteiros nos 20 times de 2027 e nos 20 de 2026, a 320, 360, 390, 480 e 481 px; desktop igual ao da 1ª rodada; regressão completa, exceto o cache com tempo maior que zero (passou na 1ª). Capturas em `modal-desktop-50.png`, `modal-celular-50.png` e `resumo-time-50.png`, na pasta de visuais do chat do Orca.
 
+**3ª rodada (com a #51 junto): APROVADO, sem falhas.** Marcas da #51 idênticas às da `develop`; modal e resumo iguais aos da 2ª rodada; `no_tier`, `situacao`, placa e verde de "Votos" coerentes; ordenação, links da tabela, estados sem dados, 2026 e 42 endereços da API. Não repetidos: falha simulada ao ler quem votou (o guardião repetiu), cache maior que zero no navegador e medida dos 20 nomes.
+
 ## Revisão
 **APROVADO**, sem problemas: escopo, bugs, dados, privacidade, escape, regras do projeto, documentação e design conferidos por leitura do diff e das capturas.
 
+**Merge com a `develop`: APROVADO.** Nada das duas tasks se perdeu; só dois acertos de texto, na pendência nova e neste registro.
+
 ## Fora do escopo
+
+### A regra "time no lugar certo" é calculada duas vezes na projeção
+- Tipo: dívida técnica
+- Gravidade: baixa
+- Onde: `src/site/consultas_projecao.py`, `situacao_do_time` (dentro de `_montar_times`) e `marcar_no_tier`
+
+**O que acontece:** as duas comparam o tier do servidor com o tier da posição atual, cada uma com a sua chamada a `tiers_da_tabela`. Uma gera `situacao` e a outra, `no_tier`.
+**Quando acontece:** em toda consulta da projeção com tierlist fechada, a partir de 2027. Hoje os resultados coincidem.
+**Impacto:** quem mudar a regra em um lugar e esquecer o outro deixa a tabela e a página do time discordando.
+**Sugestão:** calcular uma vez e derivar `no_tier` da situação "certo".
+- Etapa: dev-site (merge com a #51)
+- Destino: documentada em docs/pendencias/time-no-lugar-certo-calculado-duas-vezes.md
 
 ### O card da tierlist mostra "Votação da rodada None" quando a rodada não foi gravada
 - Tipo: bug
