@@ -2,6 +2,7 @@
 paths:
     - 'commands/quack_tierlist.py'
     - 'src/quack_tierlist/**'
+    - 'src/quack_bet/resultados.py'
     - 'src/site/consultas_projecao.py'
     - 'src/site/templates/projecao.html'
     - 'src/site/templates/projecao_clube.html'
@@ -124,18 +125,31 @@ A página `/projecao` (só 2027 em diante) usa a mesma divisão do **tier real**
 - `partida_id` e IDs dos clubes são os da ESPN (inteiros);
 - `partida_data`: data UTC convertida para `America/Sao_Paulo`;
 - `rodada` = `None` (a ESPN não informa);
-- placar só entra com `status.type.completed`; jogo não encerrado fica com placar `None`.
+- placar só entra com o jogo `encerrado`: `status.type.completed` **e** `STATUS_FULL_TIME` (tempo normal; W.O., prorrogação ou interrupção não contam). Placar ausente ou que não seja número inteiro vira `None`, sem derrubar a sincronização.
 
 `TEMPORADA_TIERLIST` (em `src/utils/bancos.py`, hoje 2027) define a temporada sincronizada, a aberta em `/tierlist_abrir` e o banco com escrita. **Trocar à mão a cada temporada.** Um jogo é "disputado" quando tem placar.
 
-`tierlist_banco.salvar_partidas` faz upsert por `partida_id`, atualizando data e placar. Só grava na temporada ativa (outra → `ValueError`). Como cada ano tem o seu banco, não há mais checagem de `partida_id` entre temporadas. Roda:
+`tierlist_banco.salvar_partidas(temporada, partidas, controlados)` faz upsert por `partida_id`, atualizando data e placar, numa transação (`rollback` em erro). Só grava na temporada ativa (outra → `ValueError`). Como cada ano tem o seu banco, não há mais checagem de `partida_id` entre temporadas.
+
+**Quem grava o placar** depende do jogo no Quack Bet, pelo confronto:
+
+| Situação do confronto | Placar na projeção |
+|---|---|
+| Status 1, 2 ou 3 (**controlado**) | A sincronização nunca grava, altera nem apaga. Só o [registro do resultado](quack_bet_aposta.md#registro-do-resultado) grava (status 2 → 3). Data e horário continuam atualizando |
+| Status 0, 4 ou fora do Quack Bet | A ESPN grava, corrige e retira. Jogo encerrado com placar inválido mantém o anterior |
+
+- `controlados` vem de `quack_banco.get_confrontos_controlados(temporada)`, lido em somente leitura no banco de palpites do mesmo ano, depois de baixar os dados e antes de gravar. Só a ausência do arquivo significa "nenhum"; outra falha **cancela a sincronização** da projeção.
+- Uma linha com placar não muda de confronto: se a ESPN reaproveitar o ID dela em outro jogo, atualiza a linha que o outro confronto já tem, ou não grava (log).
+- A sincronização não grava placar numa segunda linha de um confronto que já tem (log).
+
+Roda:
 - a cada hora, aos `:15`, pelo agendador (`QuackTierlist.sincronizar_partidas`, que só imprime os erros);
 - em `/tierlist_sincronizar`;
 - em `/tierlist_abrir`, se o banco ainda não tem jogos da `TEMPORADA_TIERLIST` (falha não impede a abertura; ver o comando).
 
 `sincronizar()` devolve `(temporada, baixados, total no banco, ids de clubes sem cadastro)`.
 
-Os jogos não vêm da tabela `jogos` do Quack Bet: os placares da projeção vêm da ESPN, e o resultado do Quack Bet depende do `/registrar_resultado`.
+A lista de jogos não vem da tabela `jogos` do Quack Bet, e sim da ESPN. Já o placar de um jogo com palpites entra junto com o resultado do Quack Bet, seja o automático, seja o manual, então os dois não divergem.
 
 **Rodada atual** (`get_rodada_atual`): com `rodada` nos jogos (2026), é a seguinte à última disputada. Sem rodada (ESPN), estima `disputados // JOGOS_POR_RODADA + 1`, limitada a `RODADAS_TEMPORADA` (constantes 10 e 38 em `tierlist_banco.py`).
 
@@ -204,8 +218,11 @@ Sem jogos disputados, não há leituras e o card não aparece.
 6. **A tierlist oficial de 2026 é a votação de teste:** a votação 1 de `quack_bet_2026_br_tierlist.db` tem `user_id = 'teste'`, a tierlist 3-5-5-5-2 montada com a tabela final de 2026 e `fechada_em` ajustado para `2026-01-01` (decisão: 2026 fica fixada assim). Esse é o arquivo do banco local, que sobe para produção na migração; o `quack_tierlist.db` antigo da produção (só partidas, sem votação) vira `quack_tierlist.db.bak`.
 7. **Backup e migração antes do deploy:** a versão com um banco por ano exige o roteiro de migração manual de [arquitetura.md](arquitetura.md#bancos-de-dados). O bot só cria o banco da temporada ativa (`quack_bet_2027_br_tierlist.db`); sem o arquivo de 2026 no lugar, `/tierlist temporada:2026` e `/2026/projecao` dizem que não há tierlist, e o bot não o recria.
 8. **Voto público depende de permissão no canal:** sem "Enviar mensagens" ou "Inserir links" onde `/tierlist_votar` foi usado, o voto é gravado mas a postagem falha; só vai ao log e ao aviso privado. Não há canal alternativo, e cada revoto posta de novo (o canal pode acumular embeds da mesma pessoa).
-9. **Duas sincronizações com a ESPN:** o Quack Bet cataloga pela ESPN em banco próprio (`quack_bet_2027_br.db`), identificando o jogo pelo confronto e tratando os adiados à parte. A tierlist continua por `partida_id` e sem ignorar adiados, então os dois podem divergir.
+9. **Duas sincronizações com a ESPN:** o Quack Bet cataloga pela ESPN em banco próprio (`quack_bet_2027_br.db`), identificando o jogo pelo confronto e tratando os adiados à parte. A tierlist continua por `partida_id` e sem ignorar adiados, então os jogos (quantidade e datas) podem divergir. O placar dos jogos com palpites é protegido pelo confronto.
 10. **A marca fixa não é gravada:** é recalculada a cada leitura. Um placar que chega depois do fechamento, de um jogo iniciado pelo menos 2h30 antes dele, pode mudar os acertos amarelos e até trocar azul por amarelo. Isso inclui jogo interrompido e concluído dias depois com a data original. Correção de um placar antigo também altera a marca. A margem de 2h30 é uma estimativa: um jogo que atrase muito pode contar antes de terminar.
 11. **Um time sem jogar segura as marcas:** com uma estreia adiada, ninguém tem verde, a Projeção não marca os times no tier, e as votações fechadas enquanto o time não tinha jogo encerrado ficam azuis (salvo o caso do item 10).
 12. **`SITE_URL` é preenchida à mão** no `.env` da produção. Sem ela, `/tierlist pessoa` funciona, mas sem o link.
 13. **Desempate repetido no site:** o critério de `calcular_consenso` também está em `consultas_projecao.achar_empate` e no texto da regra em `_votos_time.html`. Quem mudar um precisa mudar os outros.
+14. **Jogo com palpites sem resultado fica sem placar:** em status 1 ou 2, projeção, tabela e marcas não contam o jogo até o registro (status 1 que não fecha, até ser arquivado).
+15. **Placar antigo com ID trocado:** num jogo não controlado que já tem placar, se a ESPN o publicar com outro ID e outro placar, a linha antiga mantém o dela e não há comando para corrigir.
+16. **Linha com ID negativo:** o registro cria uma quando a projeção não tem o confronto e o ID está ocupado por outro. A sincronização seguinte pode gravar uma segunda linha do confronto, sem placar, e o jogo conta a mais na projeção.

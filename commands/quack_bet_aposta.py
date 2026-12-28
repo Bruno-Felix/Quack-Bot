@@ -1,16 +1,22 @@
 import asyncio
 import os
+from functools import partial
 import discord
 from discord.ext import commands
 from discord import app_commands
-from src.utils.clubes_br import titulo_confronto
+from src.utils.clubes_br import nome_clube, titulo_confronto
 from src.utils.triples_colors import get_sort_triples_color
 
-from src.quack_bet import quack_banco
+from src.quack_bet import quack_banco, resultados
 
 QUACK_BOT_CHANNEL_ID = os.getenv('QUACK_BOT_CHANNEL_ID')
 
 QUACK_MOD_ROLE_ID = 1445483604992987267
+
+SEGUNDOS_PARA_CONFIRMAR = 120
+# Mantém cada embed de aviso dentro dos limites do Discord.
+AVISOS_POR_MENSAGEM = 10
+TAMANHO_MAXIMO_DO_MOTIVO = 300
 
 
 def titulo_jogo(clube_casa, clube_visitante, partida_data):
@@ -46,11 +52,113 @@ def montar_embed_adiado(jogo):
     )
 
 
+def texto_placar(jogo):
+    temporada = quack_banco.temporada_do_jogo(jogo['partida_data'])
+    return (
+        f"{nome_clube(jogo['clube_casa'], temporada)} **{jogo['gols_casa']} x {jogo['gols_visitante']}** "
+        f"{nome_clube(jogo['clube_visitante'], temporada)}"
+    )
+
+
+def montar_embed_resultado(registro):
+    """Mensagem pública de um resultado registrado, automático ou na mão."""
+    descricao = "Jogo com resultado registrado"
+    if registro['origem'] == resultados.ORIGEM_MANUAL:
+        descricao += " na mão"
+
+    embed = discord.Embed(
+        title=titulo_jogo(registro['clube_casa'], registro['clube_visitante'], registro['partida_data']),
+        description=descricao,
+        color=get_sort_triples_color()
+    )
+    embed.add_field(name="Placar", value=texto_placar(registro), inline=False)
+    embed.add_field(name="Resultado", value=f"**{registro['resultado']}**", inline=False)
+    embed.add_field(
+        name="Acertos",
+        value=f"{registro['acertadores']} usuários ganharam **{registro['pontos_distribuidos']:.0f} pontos**",
+        inline=False
+    )
+    embed.set_footer(text=f"ID: {registro['partida_id']}")
+    return embed
+
+
+def montar_embed_confirmacao(jogo):
+    """Prévia mostrada só ao mod antes de gravar um resultado na mão."""
+    embed = discord.Embed(
+        title=titulo_jogo(jogo['clube_casa'], jogo['clube_visitante'], jogo['partida_data']),
+        description="⚠️ Confira antes de confirmar: depois de registrado, **não há como corrigir**.",
+        color=get_sort_triples_color()
+    )
+    embed.add_field(name="Placar", value=texto_placar(jogo), inline=False)
+    embed.add_field(name="Resultado", value=f"**{jogo['resultado']}**", inline=False)
+    embed.set_footer(text=f"ID: {jogo['partida_id']}")
+    return embed
+
+
+def montar_embed_avisos(avisos):
+    embed = discord.Embed(
+        title="Quack Bet • Jogos sem resultado",
+        description="O bot continua tentando. Um quack mod já pode usar `/registrar_resultado`.",
+        color=get_sort_triples_color()
+    )
+    for aviso in avisos:
+        jogo = aviso['jogo']
+        embed.add_field(
+            name=titulo_jogo(jogo['clube_casa'], jogo['clube_visitante'], jogo['partida_data']),
+            value=f"ID: {jogo['partida_id']} · {aviso['motivo'][:TAMANHO_MAXIMO_DO_MOTIVO]}",
+            inline=False
+        )
+    return embed
+
+
+class ConfirmacaoResultadoView(discord.ui.View):
+    """Confirmar ou cancelar um resultado manual. Só quem usou o comando pode clicar."""
+
+    def __init__(self, cog, autor_id, jogo):
+        super().__init__(timeout=SEGUNDOS_PARA_CONFIRMAR)
+        self.cog = cog
+        self.autor_id = autor_id
+        self.jogo = jogo
+        self.mensagem: discord.WebhookMessage | None = None
+
+    async def interaction_check(self, interaction: discord.Interaction):
+        return interaction.user.id == self.autor_id
+
+    @discord.ui.button(label="Confirmar", style=discord.ButtonStyle.danger)
+    async def confirmar(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.is_finished():
+            return
+        self.stop()
+        # Responde antes: a rotina pode estar com a trava por mais de 3 segundos.
+        await interaction.response.edit_message(content="Registrando...", view=None)
+        texto = await self.cog.registrar_manual(self.jogo, interaction.user.id)
+        await interaction.edit_original_response(content=texto)
+
+    @discord.ui.button(label="Cancelar", style=discord.ButtonStyle.secondary)
+    async def cancelar(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if self.is_finished():
+            return
+        self.stop()
+        await interaction.response.edit_message(content="Cancelado. Nada foi gravado.", embed=None, view=None)
+
+    async def on_timeout(self):
+        if self.mensagem is None:
+            return
+        try:
+            await self.mensagem.edit(content="Confirmação expirada. Nada foi gravado.", embed=None, view=None)
+        except discord.HTTPException as e:
+            print(f"[registrar_resultado] ERRO ao expirar a confirmação: {e!r}")
+
+
 class QuackBetApostas(commands.Cog):
     def __init__(self, bot):
         self.bot = bot
-        # Sincronizar, editar, fechar e postar nunca rodam ao mesmo tempo (rotina e /catalogar_jogos).
+        # Sincronizar, editar, fechar, registrar, arquivar e postar nunca rodam ao mesmo tempo.
         self.trava_jogos = asyncio.Lock()
+        # Resultados gravados cuja mensagem ainda não saiu no canal.
+        self.resultados_pendentes = []
+        # Jogos sem resultado a avisar no ciclo atual.
+        self.avisos_do_ciclo = []
         # jogos.id das mensagens postadas que ainda precisam mostrar a data/ID novos.
         self.embeds_pendentes = set()
         # jogos.id -> jogo apagado por adiamento cuja mensagem ainda precisa ser editada.
@@ -61,16 +169,28 @@ class QuackBetApostas(commands.Cog):
         super().__init__()
 
     async def rotina_quack_bet(self, postar=True):
-        """Sincroniza com a ESPN, atualiza as mensagens, fecha os palpites e posta os jogos.
+        """Sincroniza com a ESPN, atualiza as mensagens, fecha os palpites, registra os
+        resultados e posta os jogos.
 
         Cada etapa trata o próprio erro, para uma falha não impedir as seguintes.
         """
         async with self.trava_jogos:
+            # Os resultados usam só a consulta deste ciclo.
+            leitura, falha = None, None
+            try:
+                _, leitura = await self._sincronizar_jogos()
+            except Exception as e:
+                falha = e
+                print(f"[rotina_quack_bet] ERRO em _sincronizar_jogos: {e!r}")
+
+            self.avisos_do_ciclo = []
             etapas = [
-                self._sincronizar_jogos,
                 self.editar_mensagens_adiadas,
                 self.editar_embeds_pendentes,
                 self.fechar_palpites,
+                partial(self.registrar_resultados, leitura, falha),
+                self.enviar_resultados_pendentes,
+                self.enviar_avisos,
             ]
             if postar:
                 etapas.append(self.postar_jogos)
@@ -79,11 +199,12 @@ class QuackBetApostas(commands.Cog):
                 try:
                     await etapa()
                 except Exception as e:
-                    print(f"[rotina_quack_bet] ERRO em {etapa.__name__}: {e!r}")
+                    nome = getattr(etapa, "func", etapa).__name__
+                    print(f"[rotina_quack_bet] ERRO em {nome}: {e!r}")
 
     async def _sincronizar_jogos(self):
-        """Chamar com a trava. Devolve a quantidade de jogos novos."""
-        novos, alterados, apagados = await asyncio.to_thread(quack_banco.catalogar_novos_jogos)
+        """Chamar com a trava. Devolve a quantidade de jogos novos e o que foi lido da ESPN."""
+        novos, alterados, apagados, leitura = await asyncio.to_thread(quack_banco.catalogar_novos_jogos)
         self.embeds_pendentes.update(
             jogo["id"] for jogo in alterados
             if jogo["status"] in quack_banco.STATUS_COM_PALPITES and jogo["message_id"]
@@ -93,7 +214,57 @@ class QuackBetApostas(commands.Cog):
             self.confrontos_remarcados.add((jogo["clube_casa"], jogo["clube_visitante"]))
             if jogo["message_id"]:
                 self.adiados_pendentes[jogo["id"]] = jogo
-        return novos
+        return novos, leitura
+
+    def _canal(self):
+        return self.bot.guilds[0].get_channel(int(QUACK_BOT_CHANNEL_ID))
+
+    async def registrar_resultados(self, leitura, falha):
+        """Chamar com a trava. Grava o que a ESPN confirmou e separa os avisos do ciclo."""
+        registros, avisos = await asyncio.to_thread(resultados.processar_resultados, leitura, falha)
+        self.resultados_pendentes.extend(registros)
+        self.avisos_do_ciclo = avisos
+
+    async def enviar_resultados_pendentes(self):
+        """Chamar com a trava. O que não sair fica para o próximo ciclo."""
+        for registro in list(self.resultados_pendentes):
+            try:
+                await self._canal().send(embed=montar_embed_resultado(registro))
+            except Exception as e:
+                print(f"[resultado] ERRO ao publicar o jogo id={registro['id']}, tento no próximo ciclo: {e!r}")
+                continue
+            self.resultados_pendentes.remove(registro)
+
+    async def enviar_avisos(self):
+        for inicio in range(0, len(self.avisos_do_ciclo), AVISOS_POR_MENSAGEM):
+            avisos = self.avisos_do_ciclo[inicio:inicio + AVISOS_POR_MENSAGEM]
+            await self._canal().send(embed=montar_embed_avisos(avisos))
+            resultados.marcar_avisados(avisos)
+
+    async def registrar_manual(self, jogo, autor_id):
+        """Valida de novo sob a trava, grava e publica. Devolve o texto da resposta ao mod."""
+        async with self.trava_jogos:
+            try:
+                atual = await asyncio.to_thread(
+                    resultados.validar_manual, jogo['partida_id'], jogo['gols_casa'], jogo['gols_visitante']
+                )
+                if atual['id'] != jogo['id']:
+                    raise ValueError("O jogo mudou depois da confirmação. Use o comando de novo.")
+
+                registro = await asyncio.to_thread(
+                    resultados.registrar,
+                    atual['id'], atual['gols_casa'], atual['gols_visitante'], resultados.ORIGEM_MANUAL, autor_id
+                )
+            except Exception as e:
+                print(f"[registrar_resultado] ERRO na partida {jogo['partida_id']}: {e!r}")
+                return f"❌ Erro: {str(e).rstrip('.')}. Nada foi gravado."
+
+            self.resultados_pendentes.append(registro)
+            await self.enviar_resultados_pendentes()
+
+            if registro in self.resultados_pendentes:
+                return "✅ Resultado registrado. Não consegui publicar no canal; tento de novo no próximo ciclo."
+            return "✅ Resultado registrado e publicado no canal."
 
     def _embed_do_jogo(self, jogo):
         confronto = (jogo["clube_casa_id"], jogo["clube_visitante_id"])
@@ -146,7 +317,7 @@ class QuackBetApostas(commands.Cog):
 
         async with self.trava_jogos:
             try:
-                novos_jogos = await self._sincronizar_jogos()
+                novos_jogos, _ = await self._sincronizar_jogos()
             except Exception as e:
                 print(f"[catalogar_jogos] ERRO: {e!r}")
                 await interaction.followup.send(f"❌ Erro ao catalogar os jogos: {e}")
@@ -168,38 +339,40 @@ class QuackBetApostas(commands.Cog):
 
         await interaction.followup.send(embed=embed)
 
-    @app_commands.command(name="registrar_resultado", description="Registra o resultado de um jogo e pontua os usuários")
+    @app_commands.command(name="registrar_resultado", description="Registra o placar de um jogo (só quack mod)")
     @app_commands.describe(
         partida_id="ID da partida",
-        resultado="Resultado do jogo: 1, E ou 2"
+        gols_casa="Gols do mandante",
+        gols_visitante="Gols do visitante"
     )
-    async def registrar_resultado(self, interaction: discord.Interaction, partida_id: int, resultado: str):
-        await interaction.response.defer()
-
-        if resultado not in ("1", "E", "2"):
-            await interaction.followup.send("❌ Resultado inválido. Use apenas: 1, E ou 2.")
-            return
+    @app_commands.checks.has_role(QUACK_MOD_ROLE_ID)
+    async def registrar_resultado(
+        self,
+        interaction: discord.Interaction,
+        partida_id: int,
+        gols_casa: app_commands.Range[int, 0, None],
+        gols_visitante: app_commands.Range[int, 0, None],
+    ):
+        await interaction.response.defer(ephemeral=True)
 
         try:
-            res = await quack_banco.registrar_resultado(partida_id, resultado)
-        except ValueError as e:
-            await interaction.followup.send(f"❌ Erro: {e}")
+            jogo = await asyncio.to_thread(resultados.validar_manual, partida_id, gols_casa, gols_visitante)
+        except Exception as e:
+            print(f"[registrar_resultado] recusado, partida {partida_id}: {e!r}")
+            await interaction.followup.send(f"❌ Erro: {e}", ephemeral=True)
             return
-        
-        embed = discord.Embed(
-            title=titulo_jogo(res['clube_casa'], res['clube_visitante'], res['partida_data']),
-            description=f"Jogo com resultado registrado",
-            color=0x1abc9c
-        )
-        embed.add_field(name="Resultado", value=f"**{resultado}**", inline=False)
-        embed.add_field(
-            name="Acertos",
-            value=f"{res['acertadores']} usuários ganharam **{res['pontos_distribuidos']:.0f} pontos**",
-            inline=False
-        )
-        embed.set_footer(text=f"ID: {res['partida_id']}")
 
-        await interaction.followup.send(embed=embed)
+        view = ConfirmacaoResultadoView(self, interaction.user.id, jogo)
+        view.mensagem = await interaction.followup.send(
+            embed=montar_embed_confirmacao(jogo), view=view, ephemeral=True, wait=True
+        )
+
+    @registrar_resultado.error
+    async def registrar_resultado_error(self, interaction: discord.Interaction, error: app_commands.AppCommandError):
+        if isinstance(error, (app_commands.MissingRole, app_commands.NoPrivateMessage)):
+            await interaction.response.send_message("❌ Só quack mods podem registrar resultados.", ephemeral=True)
+            return
+        raise error
 
     @app_commands.command(name="arquivar_jogo", description="Arquiva um jogo sem resultado (só quack mod)")
     @app_commands.describe(partida_id="ID da partida")
@@ -207,11 +380,12 @@ class QuackBetApostas(commands.Cog):
     async def arquivar_jogo(self, interaction: discord.Interaction, partida_id: int):
         await interaction.response.defer()
 
-        try:
-            res = quack_banco.arquivar_jogo(partida_id)
-        except ValueError as e:
-            await interaction.followup.send(f"❌ Erro: {e}")
-            return
+        async with self.trava_jogos:
+            try:
+                res = await asyncio.to_thread(quack_banco.arquivar_jogo, partida_id)
+            except ValueError as e:
+                await interaction.followup.send(f"❌ Erro: {e}")
+                return
 
         embed = discord.Embed(
             title=titulo_jogo(res['clube_casa'], res['clube_visitante'], res['partida_data']),
@@ -246,7 +420,10 @@ class QuackBetApostas(commands.Cog):
                 for emoji in ["1️⃣", "🇪", "2️⃣"]:
                     await mensagem.add_reaction(emoji)
 
-                quack_banco.atualizar_message_id(jogo['partida_id'], mensagem.id)
+                if not quack_banco.atualizar_message_id(jogo['partida_id'], mensagem.id):
+                    # O jogo saiu do status 0 durante a postagem: a mensagem não vale.
+                    print(f"[postagem] AVISO: partida {jogo['partida_id']} mudou de status; mensagem removida.")
+                    await mensagem.delete()
             except Exception as e:
                 print(f"[postagem] ERRO na partida {jogo['partida_id']}: {e!r}")
 

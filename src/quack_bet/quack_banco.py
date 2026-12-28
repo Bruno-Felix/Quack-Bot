@@ -6,6 +6,8 @@ from datetime import datetime, timedelta
 import discord
 from zoneinfo import ZoneInfo
 
+from src.quack_tierlist.tierlist_banco import chave_confronto
+from src.utils import bancos
 from src.utils.bancos import CAMINHO_PALPITES_APAGADOS, CAMINHO_QUACK_BET, TEMPORADA_QUACK_BET
 from src.utils.clubes_br import arquivo_times, clubes_sem_cadastro, nome_clube
 
@@ -31,6 +33,7 @@ STATUS_ARQUIVADO = 4
 STATUS_CADASTRADO = 0
 STATUS_POSTADO = 1
 STATUS_ENCERRADO = 2
+STATUS_FINALIZADO = 3
 STATUS_COM_PALPITES = (STATUS_POSTADO, STATUS_ENCERRADO)
 
 DIAS_ANTECEDENCIA_POSTAGEM = 5
@@ -221,7 +224,7 @@ def _ler_data(texto):
     return datetime.strptime(texto, FORMATO_DATA)
 
 
-def _passa_da_tolerancia(jogo_banco, jogo_espn):
+def passa_da_tolerancia(jogo_banco, jogo_espn):
     """Se a data da ESPN é posterior à do banco em mais dias que a tolerância."""
     dias = (_ler_data(jogo_espn["partida_data"]).date() - _ler_data(jogo_banco["partida_data"]).date()).days
     return dias > DIAS_DE_TOLERANCIA_ADIAMENTO
@@ -236,7 +239,7 @@ def _data_a_gravar(jogo_banco, jogo_espn, agora):
     atual, nova = jogo_banco["partida_data"], jogo_espn["partida_data"]
     if jogo_banco["status"] not in STATUS_COM_PALPITES or nova == atual:
         return nova
-    if _passa_da_tolerancia(jogo_banco, jogo_espn):
+    if passa_da_tolerancia(jogo_banco, jogo_espn):
         return atual
     if jogo_banco["status"] != STATUS_POSTADO:
         return nova
@@ -340,7 +343,7 @@ def _candidatos_a_exclusao(jogos, adiados, jogos_do_banco, agora):
 
         jogo_banco = existentes[0]
         if jogo_espn:
-            if jogo_espn["duplicado"] or not _passa_da_tolerancia(jogo_banco, jogo_espn):
+            if jogo_espn["duplicado"] or not passa_da_tolerancia(jogo_banco, jogo_espn):
                 continue
             motivo = _motivo_para_nao_apagar(jogo_espn, agora)
             if motivo:
@@ -460,8 +463,8 @@ def catalogar_novos_jogos():
 
     Insere os jogos novos, atualiza partida_id e partida_data (status 0 a 2) e apaga os
     jogos com palpites que foram adiados. Devolve (quantidade de novos, lista dos
-    alterados, lista dos apagados). Levanta exceção sem gravar nada no banco se a ESPN
-    falhar ou os dados não puderem ser gravados.
+    alterados, lista dos apagados, (jogos, adiados) lidos da ESPN). Levanta exceção sem
+    gravar nada no banco se a ESPN falhar ou os dados não puderem ser gravados.
     Chamada bloqueante: use em asyncio.to_thread.
     """
     jogos, adiados = _buscar_jogos_da_temporada()
@@ -519,7 +522,29 @@ def catalogar_novos_jogos():
     with contextlib.suppress(Exception):
         _registrar_no_log(novos, alterados, apagados, avisos_novos)
 
-    return novos, alterados, apagados
+    return novos, alterados, apagados, (jogos, adiados)
+
+
+def get_confrontos_controlados(temporada):
+    """Confrontos cujo placar só o registro de resultado grava (status 1, 2 e 3).
+
+    Lê o banco da temporada somente para leitura. Conjunto vazio só se o arquivo não
+    existir; qualquer outra falha é propagada.
+    """
+    caminho = bancos.caminho_brasileirao(temporada)
+    if not caminho.exists():
+        return set()
+
+    conn = bancos.conectar_somente_leitura(caminho)
+    try:
+        linhas = conn.execute(
+            "SELECT clube_casa, clube_visitante FROM jogos WHERE status IN (?, ?, ?)",
+            (STATUS_POSTADO, STATUS_ENCERRADO, STATUS_FINALIZADO),
+        ).fetchall()
+    finally:
+        conn.close()
+
+    return {chave_confronto(casa, visitante) for casa, visitante in linhas}
 
 
 async def processar_palpites(bot):
@@ -559,7 +584,11 @@ async def processar_palpites(bot):
 
 
 async def _fechar_jogo(channel, jogo):
-    """Grava os palpites das reações e encerra o jogo. None se a mensagem não puder ser lida."""
+    """Grava os palpites das reações e encerra o jogo.
+
+    None se a mensagem não puder ser lida ou se o jogo deixou de estar com status 0 ou 1
+    durante a leitura (ex.: arquivado); nos dois casos nada é gravado.
+    """
     jogo_id, partida_id, partida_data, clube_casa, clube_visitante, message_id = jogo
 
     temporada = temporada_do_jogo(partida_data)
@@ -617,8 +646,13 @@ async def _fechar_jogo(channel, jogo):
                 palpites_empate = ?,
                 palpites_clube_visitante = ?,
                 status = 2
-            WHERE id = ?
+            WHERE id = ? AND status IN (0, 1)
         """, (contagem['1'], contagem['E'], contagem['2'], jogo_id))
+
+        if cursor.rowcount != 1:
+            conn.rollback()
+            print(f"[fechamento] AVISO: jogo id={jogo_id} mudou de status; nenhum palpite gravado.")
+            return None
 
         conn.commit()
     finally:
@@ -631,55 +665,6 @@ async def _fechar_jogo(channel, jogo):
         "clube_visitante": clube_visitante,
         "palpites": contagem
     }
-
-async def registrar_resultado(partida_id: int, resultado: str):
-    conn, cursor = get_db_connection()
-
-    cursor.execute("""
-        SELECT id, status, partida_data, clube_casa, clube_visitante,
-               palpites_clube_casa, palpites_empate, palpites_clube_visitante
-        FROM jogos
-        WHERE partida_id = ?
-    """, (partida_id,))
-    jogo = cursor.fetchone()
-
-    if not jogo:
-        conn.close()
-        raise ValueError(f"Jogo com id {partida_id} não encontrado.")
-
-    id, status_atual, partida_data, clube_casa, clube_visitante, pc, pe, pv = jogo
-
-    if status_atual != 2:
-        conn.close()
-        raise ValueError(f"Jogo {partida_id} não pode ser atualizado. Status atual: {status_atual}")
-
-    # Pelo ID interno e pelo status: a sincronização pode ter apagado o jogo depois do SELECT.
-    cursor.execute("""
-        UPDATE jogos
-        SET status = 3,
-            resultado = ?
-        WHERE id = ? AND status = 2
-    """, (resultado, id))
-
-    if cursor.rowcount != 1:
-        conn.close()
-        raise ValueError(f"Jogo {partida_id} mudou durante o registro. Ninguém pontuou.")
-
-    conn.commit()
-    conn.close()
-
-    pontuacao = await pontuar_usuarios(id, resultado)
-
-    return {
-        "partida_id": partida_id,
-        "partida_data": partida_data,
-        "clube_casa": clube_casa,
-        "clube_visitante": clube_visitante,
-        "resultado": resultado,
-        "acertadores": pontuacao["acertadores"],
-        "pontos_distribuidos": pontuacao["pontos_distribuidos"]
-    }
-
 
 def arquivar_jogo(partida_id: int):
     """Arquiva um jogo sem resultado (status 4). Não mexe em palpites, resultado nem usuários.
@@ -771,9 +756,8 @@ def calcular_pontos_por_acerto(acertadores, total, temporada):
     return faixas[-1][1]
 
 
-async def pontuar_usuarios(id: int, resultado: str):
-    conn, cursor = get_db_connection()
-
+def pontuar_usuarios(cursor, id: int, resultado: str):
+    """Soma pontos e acertos de quem acertou, na transação do cursor recebido (sem commit)."""
     cursor.execute("""
         SELECT palpites_clube_casa, palpites_empate, palpites_clube_visitante, partida_data
         FROM jogos
@@ -782,19 +766,16 @@ async def pontuar_usuarios(id: int, resultado: str):
     jogo = cursor.fetchone()
 
     if not jogo:
-        conn.close()
         raise ValueError(f"Jogo {id} não encontrado.")
 
     pc, pe, pv, partida_data = jogo
     contagem = {"1": pc, "E": pe, "2": pv}
 
     if resultado not in contagem:
-        conn.close()
         raise ValueError(f"Resultado inválido: {resultado}")
 
     if contagem[resultado] == 0:
-        conn.close()
-        return {"pontos_distribuidos": 0, "acertadores": 0}
+        return {"pontos_distribuidos": 0, "acertadores": 0, "usuarios": []}
 
     pontos = calcular_pontos_por_acerto(contagem[resultado], pc + pe + pv, temporada_do_jogo(partida_data))
 
@@ -805,12 +786,9 @@ async def pontuar_usuarios(id: int, resultado: str):
           AND palpite = ?
     """, (id, resultado))
 
-    palpites_corretos = cursor.fetchall()
+    acertadores = [user_id for (user_id,) in cursor.fetchall()]
 
-    print(palpites_corretos)
-
-    for (user_id,) in palpites_corretos:
-        print(user_id)
+    for user_id in acertadores:
         cursor.execute("""
             UPDATE usuarios
             SET pontos = pontos + ?,
@@ -818,12 +796,13 @@ async def pontuar_usuarios(id: int, resultado: str):
             WHERE id = ?
         """, (pontos, user_id))
 
-    conn.commit()
-    conn.close()
+        if cursor.rowcount != 1:
+            raise ValueError(f"O usuário {user_id} não pôde ser pontuado.")
 
     return {
         "pontos_distribuidos": pontos,
-        "acertadores": len(palpites_corretos)
+        "acertadores": len(acertadores),
+        "usuarios": acertadores,
     }
 
 
@@ -922,17 +901,20 @@ def get_jogo(jogo_id: int):
 
 
 def atualizar_message_id(partida_id, message_id):
+    """Marca o jogo como postado. False se ele não está mais com status 0 (nada é gravado)."""
     conn, cursor = get_db_connection()
 
     cursor.execute("""
         UPDATE jogos
         SET message_id = ?,
             status = 1
-        WHERE partida_id = ?
+        WHERE partida_id = ? AND status = 0
     """, (str(message_id), partida_id))
-    
+    gravado = cursor.rowcount > 0
+
     conn.commit()
     conn.close()
+    return gravado
 
 
 def get_ranking(tipo="pontos"):

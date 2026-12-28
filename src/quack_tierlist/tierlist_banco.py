@@ -103,17 +103,103 @@ def setup_tierlist_database():
 # ----------------------------------------------------------------------------------
 # Partidas
 
-def salvar_partidas(temporada, partidas):
-    """Insere ou atualiza as partidas da temporada ativa (data e placar podem mudar).
+def chave_confronto(clube_casa, clube_visitante):
+    """Identifica o jogo no campeonato. Texto: o banco dos palpites guarda TEXT e a ESPN entrega int."""
+    return str(clube_casa), str(clube_visitante)
 
-    Levanta ValueError para outra temporada: o banco dela é somente leitura.
+
+def _tem_placar(placar_casa, placar_visitante):
+    return placar_casa is not None or placar_visitante is not None
+
+
+def _linhas_do_confronto(cursor, temporada, clube_casa, clube_visitante, tabela="partidas"):
+    cursor.execute(f"""
+        SELECT partida_id, partida_data, placar_casa, placar_visitante
+        FROM {tabela}
+        WHERE temporada = ? AND clube_casa_id = ? AND clube_visitante_id = ?
+    """, (temporada, int(clube_casa), int(clube_visitante)))
+    return [
+        {"partida_id": r[0], "partida_data": r[1], "placar": (r[2], r[3])}
+        for r in cursor.fetchall()
+    ]
+
+
+def _linha_por_id(cursor, partida_id):
+    cursor.execute("""
+        SELECT clube_casa_id, clube_visitante_id, placar_casa, placar_visitante
+        FROM partidas
+        WHERE partida_id = ?
+    """, (partida_id,))
+    linha = cursor.fetchone()
+    if not linha:
+        return None
+    return {"confronto": chave_confronto(linha[0], linha[1]), "placar": (linha[2], linha[3])}
+
+
+def _linha_alvo(cursor, temporada, partida):
+    """(partida_id a gravar, placar que ele já tem), ou None se a partida não pode ser gravada.
+
+    Uma linha com placar nunca muda de confronto: se a ESPN reaproveitar o ID dela em outro
+    jogo, a gravação vai para a linha que esse outro confronto já tem.
     """
-    _exigir_ativa(temporada)
-    conn, cursor = get_db_connection()
+    confronto = chave_confronto(partida["clube_casa_id"], partida["clube_visitante_id"])
+    linha = _linha_por_id(cursor, partida["partida_id"])
 
-    atualizado_em = agora()
+    if linha is None:
+        return partida["partida_id"], (None, None)
+    if linha["confronto"] == confronto or not _tem_placar(*linha["placar"]):
+        return partida["partida_id"], linha["placar"]
 
-    cursor.executemany("""
+    existentes = _linhas_do_confronto(cursor, temporada, *confronto)
+    print(
+        f"[tierlist_banco] AVISO: o ID {partida['partida_id']} é de um jogo com placar "
+        f"({linha['confronto'][0]} x {linha['confronto'][1]}); "
+        f"{'atualizando a linha' if existentes else 'não gravado'} o confronto {confronto[0]} x {confronto[1]}."
+    )
+    if not existentes:
+        return None
+
+    alvo = max(existentes, key=lambda e: (_tem_placar(*e["placar"]), e["partida_data"] or ""))
+    return alvo["partida_id"], alvo["placar"]
+
+
+def _placar_a_gravar(cursor, temporada, partida, partida_id, atual, controlados):
+    """Placar que a sincronização pode deixar na linha.
+
+    Jogo controlado pelo Quack Bet mantém o que já tem, e jogo encerrado com placar inválido
+    também. Nos demais a ESPN grava, corrige e retira, sem criar um segundo placar no confronto.
+    """
+    confronto = chave_confronto(partida["clube_casa_id"], partida["clube_visitante_id"])
+    novo = (partida["placar_casa"], partida["placar_visitante"])
+
+    if confronto in controlados or (partida["encerrado"] and not _tem_placar(*novo)):
+        return atual
+    if not partida["encerrado"] or _tem_placar(*atual):
+        return novo
+
+    outra_com_placar = any(
+        linha["partida_id"] != partida_id and _tem_placar(*linha["placar"])
+        for linha in _linhas_do_confronto(cursor, temporada, *confronto)
+    )
+    if outra_com_placar:
+        print(
+            f"[tierlist_banco] AVISO: o confronto {confronto[0]} x {confronto[1]} já tem placar em outra "
+            f"linha; o ID {partida_id} fica sem placar."
+        )
+        return atual
+
+    return novo
+
+
+def _salvar_partida(cursor, temporada, partida, controlados, atualizado_em):
+    alvo = _linha_alvo(cursor, temporada, partida)
+    if alvo is None:
+        return
+
+    partida_id, atual = alvo
+    placar = _placar_a_gravar(cursor, temporada, partida, partida_id, atual, controlados)
+
+    cursor.execute("""
         INSERT INTO partidas (
             partida_id, temporada, rodada, partida_data, clube_casa_id,
             clube_visitante_id, placar_casa, placar_visitante, atualizado_em
@@ -127,17 +213,84 @@ def salvar_partidas(temporada, partidas):
             placar_casa = excluded.placar_casa,
             placar_visitante = excluded.placar_visitante,
             atualizado_em = excluded.atualizado_em
-    """, [
-        (
-            p["partida_id"], temporada, p["rodada"], p["partida_data"], p["clube_casa_id"],
-            p["clube_visitante_id"], p["placar_casa"], p["placar_visitante"], atualizado_em,
-        )
-        for p in partidas
-    ])
+    """, (
+        partida_id, temporada, partida["rodada"], partida["partida_data"], partida["clube_casa_id"],
+        partida["clube_visitante_id"], *placar, atualizado_em,
+    ))
 
-    conn.commit()
-    conn.close()
+
+def salvar_partidas(temporada, partidas, controlados):
+    """Insere ou atualiza as partidas da temporada ativa (data e placar podem mudar).
+
+    controlados: confrontos (chave_confronto) cujo placar só o registro de resultado grava.
+    Levanta ValueError para outra temporada: o banco dela é somente leitura.
+    """
+    _exigir_ativa(temporada)
+    conn, cursor = get_db_connection()
+
+    try:
+        cursor.execute("BEGIN IMMEDIATE")
+        atualizado_em = agora()
+        for partida in partidas:
+            _salvar_partida(cursor, temporada, partida, controlados, atualizado_em)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+
     return len(partidas)
+
+
+def _id_livre(cursor, partida_id, tabela):
+    """O próprio ID, ou um negativo (que a ESPN não usa) se outro confronto já o ocupa."""
+    cursor.execute(f"SELECT 1 FROM {tabela} WHERE partida_id = ?", (partida_id,))
+    if not cursor.fetchone():
+        return partida_id
+
+    cursor.execute(f"SELECT MIN(0, COALESCE(MIN(partida_id), 0)) - 1 FROM {tabela}")
+    return cursor.fetchone()[0]
+
+
+def gravar_placar_do_registro(cursor, esquema, temporada, jogo, placar):
+    """Grava o placar do resultado registrado na linha do confronto, criando-a se preciso.
+
+    Usa o cursor da transação do registro, com o banco da tierlist anexado como `esquema`,
+    e não faz commit. jogo: dict com partida_id, partida_data, clube_casa e clube_visitante.
+    Levanta ValueError se não for possível gravar em exatamente uma linha.
+    """
+    _exigir_ativa(temporada)
+    tabela = f"{esquema}.partidas"
+    linhas = _linhas_do_confronto(cursor, temporada, jogo["clube_casa"], jogo["clube_visitante"], tabela)
+    com_placar = [linha for linha in linhas if _tem_placar(*linha["placar"])]
+
+    if len(com_placar) > 1:
+        ids = [linha["partida_id"] for linha in com_placar]
+        raise ValueError(f"A projeção tem duas linhas com placar para este confronto (IDs {ids}).")
+
+    mesmo_id = [linha for linha in linhas if linha["partida_id"] == jogo["partida_id"]]
+    preferidas = com_placar or mesmo_id or sorted(linhas, key=lambda linha: linha["partida_data"] or "", reverse=True)
+
+    if preferidas:
+        cursor.execute(f"""
+            UPDATE {tabela}
+            SET placar_casa = ?, placar_visitante = ?, atualizado_em = ?
+            WHERE partida_id = ?
+        """, (*placar, agora(), preferidas[0]["partida_id"]))
+    else:
+        cursor.execute(f"""
+            INSERT INTO {tabela} (
+                partida_id, temporada, rodada, partida_data, clube_casa_id,
+                clube_visitante_id, placar_casa, placar_visitante, atualizado_em
+            ) VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?)
+        """, (
+            _id_livre(cursor, jogo["partida_id"], tabela), temporada, jogo["partida_data"],
+            int(jogo["clube_casa"]), int(jogo["clube_visitante"]), *placar, agora(),
+        ))
+
+    if cursor.rowcount != 1:
+        raise ValueError("O placar não pôde ser gravado na projeção.")
 
 
 def contar_partidas(temporada):

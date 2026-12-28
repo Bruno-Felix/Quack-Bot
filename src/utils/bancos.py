@@ -83,6 +83,18 @@ def conectar_somente_leitura(caminho):
     return sqlite3.connect(uri_somente_leitura(caminho), uri=True)
 
 
+def uri_escrita_sem_criar(caminho):
+    return Path(caminho).as_uri() + "?mode=rw"
+
+
+def conectar_sem_criar(caminho):
+    """Conexão SQLite com escrita que nunca cria o arquivo.
+
+    Levanta sqlite3.OperationalError se o arquivo não existir.
+    """
+    return sqlite3.connect(uri_escrita_sem_criar(caminho), uri=True)
+
+
 def preparar_pastas():
     for pasta in _PASTAS:
         pasta.mkdir(parents=True, exist_ok=True)
