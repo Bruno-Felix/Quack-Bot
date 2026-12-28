@@ -27,8 +27,8 @@
 | Repetir testador e guardião | concluída | Os dois APROVADOS, sem falhas |
 | Documentador | concluída | `site.md`, `quack_tierlist.md`, `CLAUDE.md` e `README.md`; nenhuma pendência resolvida |
 | Revisor | concluída | APROVADO, sem problemas |
-| PR | concluída | Para a `develop`, com `Closes #50` |
-| Pendências | pendente | |
+| PR | concluída | #53, para a `develop`, com `Closes #50` |
+| Pendências | concluída | 1 virou task (#54); 7 documentadas em `docs/pendencias/` |
 
 ## Decisões da entrevista
 | Decisão | Escolha | Origem |
@@ -165,7 +165,7 @@ Diferenças do plano, decididas pelo dev-site: sem rodada gravada aparece "Vota�
 **Impacto:** só visual, com o card e o modal mostrando textos diferentes para a mesma votação.
 **Sugestão:** usar no card a macro `linha_votacao`, de `_votos_time.html`, mantendo a data de fechamento.
 - Etapa: revisor
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/tierlist-card-rodada-none.md (como risco: o fluxo atual não grava rodada nula)
 
 ### O critério de desempate da tierlist está repetido no site
 - Tipo: dívida técnica
@@ -177,7 +177,7 @@ Diferenças do plano, decididas pelo dev-site: sem rodada gravada aparece "Vota�
 **Impacto:** a frase do empate some quando o gravado não confirma o motivo, e a regra escrita no modal fica desatualizada.
 **Sugestão:** se o critério mudar, extrair a chave de ordenação para uma função em `projecao.py` e usá-la nos dois lugares.
 - Etapa: analista-qualidade
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/desempate-da-tierlist-repetido-no-site.md
 
 ### "3-5-5-5-2" está fixo no passo a passo da pré-temporada
 - Tipo: dívida técnica
@@ -189,7 +189,7 @@ Diferenças do plano, decididas pelo dev-site: sem rodada gravada aparece "Vota�
 **Impacto:** a página informaria uma distribuição errada.
 **Sugestão:** usar o mesmo global criado para o modal (Q1).
 - Etapa: analista-qualidade
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/vagas-dos-tiers-fixas-no-passo-a-passo.md
 
 ### O site não declara `color-scheme` no tema escuro
 - Tipo: melhoria
@@ -201,7 +201,7 @@ Diferenças do plano, decididas pelo dev-site: sem rodada gravada aparece "Vota�
 **Impacto:** só visual.
 **Sugestão:** declarar `color-scheme: light dark` no `:root`.
 - Etapa: testador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/site-sem-color-scheme-no-tema-escuro.md
 
 ### O dev-site não consegue fazer o teste em cópia temporária que a tarefa pede
 - Tipo: dívida técnica
@@ -213,7 +213,7 @@ Diferenças do plano, decididas pelo dev-site: sem rodada gravada aparece "Vota�
 **Impacto:** o agente entrega sem testar no navegador, e o limite vale de forma diferente entre `Write` e terminal.
 **Sugestão:** liberar a pasta temporária para o `dev-site` ou deixar claro na esteira que o teste em cópia é só do testador. É mudança na esteira, feita fora dela.
 - Etapa: dev-site
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/dev-site-nao-grava-script-de-teste.md
 
 ### O designer-site não recebe as ferramentas de que depende para entregar
 - Tipo: bug
@@ -225,7 +225,7 @@ Diferenças do plano, decididas pelo dev-site: sem rodada gravada aparece "Vota�
 **Impacto:** a etapa de design para em toda task que muda a aparência do site.
 **Sugestão:** corrigir a disponibilidade do servidor ou dar ao agente uma saída em HTML local, com escrita restrita a uma pasta fora do projeto. É mudança na esteira, feita fora dela e com plano aprovado.
 - Etapa: designer-site
-- Destino: a tratar
+- Destino: task #54
 
 ### Cores e marca de tier estão duplicadas em dois templates
 - Tipo: dívida técnica
@@ -237,7 +237,7 @@ Diferenças do plano, decididas pelo dev-site: sem rodada gravada aparece "Vota�
 **Impacto:** a tierlist e a página do time ficariam com cores diferentes.
 **Sugestão:** mover as cores e `.marca-tier` para um arquivo comum aos dois templates.
 - Etapa: designer-site
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/cores-de-tier-duplicadas-no-site.md
 
 ### Time sem jogo cadastrado some da tierlist do site
 - Tipo: risco
@@ -249,4 +249,4 @@ Diferenças do plano, decididas pelo dev-site: sem rodada gravada aparece "Vota�
 **Impacto:** a tierlist aparece incompleta e sem aviso. É improvável em 2027, porque a ESPN publica a temporada inteira.
 **Sugestão:** montar os times do card a partir da tierlist gravada, não dos jogos.
 - Etapa: guardiao-dados
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/time-sem-jogo-some-da-tierlist-do-site.md
