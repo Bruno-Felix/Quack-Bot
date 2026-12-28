@@ -8,7 +8,7 @@ from src.utils.triples_colors import get_sort_triples_color
 
 from src.quack_bet import quack_banco
 
-ESPORTES_CHANNEL_ID = os.getenv('ESPORTES_CHANNEL_ID')
+QUACK_BOT_CHANNEL_ID = os.getenv('QUACK_BOT_CHANNEL_ID')
 
 QUACK_MOD_ROLE_ID = 1445483604992987267
 
@@ -67,7 +67,7 @@ class QuackBetApostas(commands.Cog):
         for jogo_id in sorted(self.embeds_pendentes):
             try:
                 jogo = quack_banco.get_jogo(jogo_id)
-                channel = self.bot.guilds[0].get_channel(int(ESPORTES_CHANNEL_ID))
+                channel = self.bot.guilds[0].get_channel(int(QUACK_BOT_CHANNEL_ID))
                 mensagem = await channel.fetch_message(int(jogo["message_id"]))
                 await mensagem.edit(embed=montar_embed_jogo(jogo))
             except (discord.NotFound, discord.Forbidden) as e:
@@ -174,7 +174,7 @@ class QuackBetApostas(commands.Cog):
 
     async def postar_jogos(self):
         guild = self.bot.guilds[0]
-        channel = guild.get_channel(int(ESPORTES_CHANNEL_ID))
+        channel = guild.get_channel(int(QUACK_BOT_CHANNEL_ID))
 
         for jogo in quack_banco.get_jogos_postagem():
             try:
@@ -189,7 +189,7 @@ class QuackBetApostas(commands.Cog):
 
     async def fechar_palpites(self):
         guild = self.bot.guilds[0]
-        channel = guild.get_channel(int(ESPORTES_CHANNEL_ID))
+        channel = guild.get_channel(int(QUACK_BOT_CHANNEL_ID))
         """ bot = self.bot
         thread = bot.get_channel(1466162540244631776) """
 

@@ -9,7 +9,7 @@ from src.utils.clubes_br import arquivo_times, clubes_sem_cadastro, nome_clube
 
 from .endpoints_get_jogos import get_lista_jogos
 
-ESPORTES_CHANNEL_ID = os.getenv('ESPORTES_CHANNEL_ID')
+QUACK_BOT_CHANNEL_ID = os.getenv('QUACK_BOT_CHANNEL_ID')
 
 # Um banco por temporada: a ativa é definida em src/utils/bancos.py
 # (TEMPORADA_QUACK_BET); os bancos dos anos anteriores ficam intactos.
@@ -88,10 +88,9 @@ async def ler_palpites_mensagem(bot, message_id):
 
     Retorna [(user_id, palpite)]. Lança exceção se a mensagem não puder ser lida.
     """
-    channel_id = os.getenv('ESPORTES_CHANNEL_ID')
-    channel = bot.get_channel(int(channel_id)) if channel_id else None
+    channel = bot.get_channel(int(QUACK_BOT_CHANNEL_ID)) if QUACK_BOT_CHANNEL_ID else None
     if channel is None:
-        raise RuntimeError("Canal de esportes não encontrado.")
+        raise RuntimeError("Canal do Quack Bot não encontrado.")
 
     mensagem = await channel.fetch_message(int(message_id))
 
@@ -337,7 +336,7 @@ def catalogar_novos_jogos():
 
 async def processar_palpites(bot):
     guild = bot.guilds[0]
-    channel = guild.get_channel(1374763664305029212)
+    channel = guild.get_channel(int(QUACK_BOT_CHANNEL_ID))
     
     conn, cursor = get_db_connection()
     agora = datetime.now(ZoneInfo("America/Sao_Paulo"))

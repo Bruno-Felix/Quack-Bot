@@ -130,9 +130,8 @@ O mesmo módulo tem `clubes_da_temporada(temporada)` (todos os clubes do JSON, u
 | Variável | Uso | Obrigatória |
 |---|---|---|
 | `DISCORD_TOKEN` | Token do bot | Sim |
-| `ESPORTES_CHANNEL_ID` | Canal de postagem/fechamento do Quack Bet | Sim (Quack Bet) |
+| `QUACK_BOT_CHANNEL_ID` | Canal do Quack Bot: Quack Bet (postagem, edição, fechamento e aviso), leitura dos palpites abertos pelo site, aviso de votação aberta da tierlist e `Music.hoje_diario` (rotina não agendada). Lida na importação dos módulos, sem valor padrão nem validação ao iniciar | Sim (Quack Bet) |
 | `QUACK_BOT_BIRTHDAY_CHANNEL_ID` | Canal do aviso diário de aniversários | Para o alerta |
-| `QUACK_BOT_CHANNEL_ID` | Canal de `Music.hoje_diario` (rotina não agendada) | Não |
 | `SITE_PORT` | Porta do site do Quack Bet (padrão 80, exigida pela Square Cloud). Ver [site.md](site.md) | Não |
 | `SITE_CACHE_SECONDS` | Validade do cache das páginas do site (padrão 60; `0` desliga) | Não |
 | `SITE_LIMITE_POR_MINUTO` | Acessos por IP por minuto no site (padrão 60; `0` desliga) | Não |
@@ -149,7 +148,6 @@ As variáveis `SOCIAL_LINK_*` não estão no `.env.example`.
 
 | ID | Onde | O quê |
 |---|---|---|
-| `1374763664305029212` | `quack_banco.processar_palpites` (leitura das reações) | Canal onde as mensagens de palpite do Brasileirão são lidas |
 | `<:brasileirao:1417954810803523795>` | `quack_bet.py`, `quack_bet_aposta.py` | Emoji nos títulos |
 | Emojis de clubes | `src/data/times_br.json` (2026) e `times_br_2027.json` (2027) | `emoji` de cada clube |
 | Emojis de reação | `commands/message.py` | Reações automáticas |
