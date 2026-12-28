@@ -1,0 +1,9 @@
+{# Marca verde de acerto da tierlist ("agora"), usada na página "Votos" e na Projeção. O sinal vem de _macros.html. #}
+<style>
+  :root { --tinta-agora: #fff; --voto-agora: color-mix(in srgb, var(--acerto) 20%, var(--card)); }
+  @media (prefers-color-scheme: dark) { :root { --tinta-agora: #08150d; } }
+  .so-leitor { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  .sinal { flex: none; display: inline-grid; place-items: center; width: 17px; height: 17px; border-radius: 5px; vertical-align: -3px; }
+  .sinal svg { width: 11px; height: 11px; }
+  .sinal.agora { background: var(--acerto); color: var(--tinta-agora); }
+</style>

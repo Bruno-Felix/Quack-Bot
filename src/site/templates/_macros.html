@@ -19,6 +19,15 @@
   {%- else -%}<svg class="escudo escudo-vazio" viewBox="0 0 22 22" aria-hidden="true"><path d="M11 2.5 18.5 5v6c0 4.6-3.2 7.6-7.5 8.6C6.7 18.6 3.5 15.6 3.5 11V5z"/></svg>{%- endif -%}
 {%- endmacro %}
 
+{#- Sinal de acerto da tierlist: "agora", "fech" ou "serv". Estilos em _acerto_estilo.html (as cores de "fech" e "serv" ficam em votos.html). #}
+{% macro sinal(classe) -%}
+  <span class="sinal {{ classe }}" aria-hidden="true"><svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    {%- if classe == 'agora' -%}<path d="M2 6.5 5 9.5 10.5 3"/>
+    {%- elif classe == 'fech' -%}<path d="M3 11V1.5h7L8 4.2 10 7H3"/>
+    {%- else -%}<path d="M2 4.2h8M2 7.8h8"/>{%- endif -%}
+  </svg></span>
+{%- endmacro %}
+
 {% macro confronto(jogo, prefixo='') -%}
   <a class="confronto" href="{{ jogo.url or prefixo ~ '/jogo/' ~ jogo.partida_id }}">
     {{ escudo(jogo.casa) }}<span>{{ jogo.casa.nome }} x {{ jogo.visitante.nome }}</span>{{ escudo(jogo.visitante) }}

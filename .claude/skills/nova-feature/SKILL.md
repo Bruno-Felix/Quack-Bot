@@ -112,7 +112,19 @@ Espere os três e monte **uma lista única** por dev:
 - reprovações do guardião e falhas do testador;
 - sugestões de qualidade marcadas `aplicar`. As marcadas `só listar` vão para o registro e para o PR.
 
-Se a lista estiver vazia, siga. Se não, envie-a ao dev responsável e depois repita o `testador` e o `guardiao-dados`, em paralelo. A qualidade não roda de novo.
+Se a lista estiver vazia, siga. Se não, envie-a ao dev responsável. Depois, reteste **só o que a correção pode ter afetado**, olhando o diff da correção, e não o da feature inteira:
+
+| A correção mudou | Reteste |
+|---|---|
+| Só comentário ou texto de documentação | Nada |
+| CSS ou HTML | O item que falhou e as telas que usam o trecho alterado |
+| Lógica (Python ou condição no template) | O item que falhou e os casos que passam pela função alterada |
+| Consulta, conexão, schema ou regra de pontuação | Bateria completa |
+
+- Na chamada do `testador`, liste os itens a repetir e diga que os outros já passaram e não devem ser refeitos.
+- O `guardiao-dados` só repete se a correção tocar em código Python que lê ou grava dados. Se os dois repetirem, rode-os em paralelo. A qualidade não roda de novo.
+- Na dúvida sobre o alcance da correção, inclua o caso. Se o reteste falhar, a rodada seguinte é completa.
+- Registre em "Testes" o que não foi repetido e por quê.
 
 **Limite:** no máximo 2 voltas de correção por execução, somando as pedidas aqui e pelo `revisor`. Se ainda houver problema, pare e pergunte ao usuário. Se o guardião encontrar alteração de dados não autorizada, pergunte ao usuário na hora.
 
@@ -121,7 +133,7 @@ Se a lista estiver vazia, siga. Se não, envie-a ao dev responsável e depois re
 1. `documentador`: passe o plano, os arquivos alterados e o resumo das mudanças. Na rota de docs, é ele quem implementa o plano. Remova com `git rm` os arquivos que ele listar em "Pendências resolvidas".
 2. `revisor`: passe o pedido, o plano, o design, as sugestões de qualidade aplicadas e os arquivos alterados. Diga a ele que o registro da execução e a remoção das pendências resolvidas são esperados no diff.
 
-Se o `revisor` reprovar, devolva ao agente responsável. Se a correção mudar código, repita o `testador` e o `guardiao-dados` antes de voltar ao `revisor`. Vale o mesmo limite de voltas.
+Se o `revisor` reprovar, devolva ao agente responsável. Se a correção mudar código, reteste pela tabela da etapa 5 antes de voltar ao `revisor`. Vale o mesmo limite de voltas.
 
 ## 7. PR
 
