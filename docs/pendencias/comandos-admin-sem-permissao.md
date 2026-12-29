@@ -4,7 +4,7 @@
 - Origem: jogos arquivados, 11/12/2026
 - Onde: `commands/quack_bet_aposta.py` e `commands/quack_tierlist.py`
 
-**O que acontece:** Só o `/arquivar_jogo` e o `/registrar_resultado` (desde a issue #56) conferem o cargo `quack mod`. Catalogar e abrir ou fechar a tierlist não conferem nada no código.
+**O que acontece:** Só o `/arquivar_jogo`, o `/registrar_resultado` (desde a issue #56) e o temporário `/sincronizar_rodadas` conferem o cargo `quack mod`. Catalogar e abrir ou fechar a tierlist não conferem nada no código.
 
 **Quando acontece:** Sempre que alguém sem cargo usar um desses comandos. Não foi verificado se há restrição configurada no próprio Discord.
 

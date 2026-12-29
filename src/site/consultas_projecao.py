@@ -10,6 +10,7 @@ from src.quack_tierlist.projecao import NOMES_TIERS, calcular_projecao
 from src.quack_tierlist.tierlist_banco import get_dados_votacao, get_votacoes_fechadas
 from src.site.consultas import montar_clube
 from src.utils import bancos
+from src.utils.rodadas_br import rodada_do_jogo
 
 
 def get_db_connection(temporada):
@@ -177,6 +178,11 @@ def get_projecao(temporada):
         dados["clube"] = escudos[clube_id]
         for jogo in dados["jogos"]:
             jogo["adversario"] = escudos[jogo["adversario_id"]]
+            # A ESPN não informa a rodada (nem os jogos "a definir"): vem da tabela da CBF.
+            if jogo["rodada"] is None:
+                adversario_id = jogo["adversario_id"]
+                casa, visitante = (clube_id, adversario_id) if jogo["mando"] == "C" else (adversario_id, clube_id)
+                jogo["rodada"] = rodada_do_jogo(casa, visitante, temporada)
 
     atual = tierlists[-1] if tierlists else None
     tierlist = None

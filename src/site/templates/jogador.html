@@ -33,6 +33,9 @@
       {% if jogador.maior_zebra %}
         <div class="valor">+{{ jogador.maior_zebra.pontos_ganhos | numero(0) }}</div>
         <div class="detalhe">{{ confronto(jogador.maior_zebra.jogo, pre) }}</div>
+        {% if jogador.maior_zebra.jogo.rodada is not none %}
+        <div class="detalhe">Rodada {{ jogador.maior_zebra.jogo.rodada }}</div>
+        {% endif %}
       {% else %}
         <div class="valor">-</div>
       {% endif %}
@@ -58,15 +61,18 @@
 
   <div class="card">
     <h2>Histórico</h2>
+    {# Os jogos da Copa têm "rodada" para os pontos, mas a tela dela não a mostra. #}
+    {% set com_rodada = campeonato | default('brasileirao') != 'copa' and jogador.historico | rejectattr('jogo.rodada', 'none') | list | length > 0 %}
     <div class="tabela-wrap">
       <table>
         <thead>
-          <tr><th>Data</th><th>Jogo</th><th>Palpite</th><th>Resultado</th><th class="num">Pontos</th></tr>
+          <tr><th>Data</th>{% if com_rodada %}<th class="num">Rod.</th>{% endif %}<th>Jogo</th><th>Palpite</th><th>Resultado</th><th class="num">Pontos</th></tr>
         </thead>
         <tbody>
           {% for h in jogador.historico %}
           <tr>
             <td>{{ h.jogo.partida_data | data }}</td>
+            {% if com_rodada %}<td class="num">{{ h.jogo.rodada or '-' }}</td>{% endif %}
             <td>{{ confronto(h.jogo, pre) }}</td>
             <td>{{ h.palpite }} · {{ rotulos[h.palpite] }}</td>
             <td>{{ resultado(h.jogo) }}</td>

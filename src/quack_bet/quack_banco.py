@@ -10,6 +10,7 @@ from src.quack_tierlist.tierlist_banco import chave_confronto
 from src.utils import bancos
 from src.utils.bancos import CAMINHO_PALPITES_APAGADOS, CAMINHO_QUACK_BET, TEMPORADA_QUACK_BET
 from src.utils.clubes_br import arquivo_times, clubes_sem_cadastro, nome_clube
+from src.utils.rodadas_br import rodada_do_jogo
 
 from .endpoints_get_jogos import get_lista_jogos
 
@@ -64,6 +65,15 @@ def get_db_connection():
 def setup_quack_bet_database():
     conn, cursor = get_db_connection()
 
+    try:
+        _criar_tabelas(cursor)
+        _criar_coluna_rodada(cursor)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def _criar_tabelas(cursor):
     cursor.executescript("""
         CREATE TABLE IF NOT EXISTS usuarios (
             id TEXT PRIMARY KEY,
@@ -82,9 +92,10 @@ def setup_quack_bet_database():
             palpites_empate INTEGER DEFAULT 0,
             palpites_clube_visitante INTEGER DEFAULT 0,
             resultado TEXT,
-            message_id TEXT
+            message_id TEXT,
+            rodada INTEGER
         );
-                         
+
         CREATE TABLE IF NOT EXISTS palpites (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             user_id TEXT,
@@ -93,8 +104,14 @@ def setup_quack_bet_database():
             FOREIGN KEY (jogo_id) REFERENCES jogos(id)
         );
     """)
-    conn.commit()
-    conn.close()
+
+
+def _criar_coluna_rodada(cursor):
+    """Acrescenta jogos.rodada a um banco criado antes da coluna; os jogos ficam sem rodada."""
+    cursor.execute("PRAGMA table_info(jogos)")
+    if "rodada" not in [coluna[1] for coluna in cursor.fetchall()]:
+        cursor.execute("ALTER TABLE jogos ADD COLUMN rodada INTEGER")
+
 
 emoji_para_palpite = {
     '1️⃣': '1',   # emoji número 1 salva string "1"
@@ -207,7 +224,7 @@ def _buscar_jogos_da_temporada():
 
 def _jogos_do_banco_por_confronto(cursor):
     cursor.execute("""
-        SELECT id, partida_id, partida_data, status, clube_casa, clube_visitante, message_id
+        SELECT id, partida_id, partida_data, status, clube_casa, clube_visitante, message_id, rodada
         FROM jogos
     """)
     colunas = [coluna[0] for coluna in cursor.description]
@@ -312,9 +329,15 @@ def _inserir_jogo(cursor, jogo_espn, confronto):
             partida_id,
             partida_data,
             clube_casa,
-            clube_visitante
-        ) VALUES (?, ?, ?, ?)
-    """, (jogo_espn["partida_id"], jogo_espn["partida_data"], *confronto))
+            clube_visitante,
+            rodada
+        ) VALUES (?, ?, ?, ?, ?)
+    """, (
+        jogo_espn["partida_id"],
+        jogo_espn["partida_data"],
+        *confronto,
+        rodada_do_jogo(*confronto, TEMPORADA_QUACK_BET),
+    ))
 
 
 def _motivo_para_nao_apagar(jogo_espn, agora):
@@ -556,7 +579,7 @@ async def processar_palpites(bot):
     agora_str = agora.strftime("%Y-%m-%d %H:%M:%S")
 
     cursor.execute("""
-        SELECT id, partida_id, partida_data, clube_casa, clube_visitante, message_id
+        SELECT id, partida_id, partida_data, clube_casa, clube_visitante, message_id, rodada
         FROM jogos
         WHERE status IN (0, 1)
         AND partida_data <= ?
@@ -589,7 +612,7 @@ async def _fechar_jogo(channel, jogo):
     None se a mensagem não puder ser lida ou se o jogo deixou de estar com status 0 ou 1
     durante a leitura (ex.: arquivado); nos dois casos nada é gravado.
     """
-    jogo_id, partida_id, partida_data, clube_casa, clube_visitante, message_id = jogo
+    jogo_id, partida_id, partida_data, clube_casa, clube_visitante, message_id, rodada = jogo
 
     temporada = temporada_do_jogo(partida_data)
     print(
@@ -663,8 +686,10 @@ async def _fechar_jogo(channel, jogo):
         "partida_data": partida_data,
         "clube_casa": clube_casa,
         "clube_visitante": clube_visitante,
+        "rodada": rodada,
         "palpites": contagem
     }
+
 
 def arquivar_jogo(partida_id: int):
     """Arquiva um jogo sem resultado (status 4). Não mexe em palpites, resultado nem usuários.
@@ -675,7 +700,7 @@ def arquivar_jogo(partida_id: int):
 
     try:
         cursor.execute("""
-            SELECT id, status, partida_data, clube_casa, clube_visitante
+            SELECT id, status, partida_data, clube_casa, clube_visitante, rodada
             FROM jogos
             WHERE partida_id = ?
         """, (partida_id,))
@@ -684,7 +709,7 @@ def arquivar_jogo(partida_id: int):
         if not jogo:
             raise ValueError(f"Jogo com id {partida_id} não encontrado.")
 
-        jogo_id, status_anterior, partida_data, clube_casa, clube_visitante = jogo
+        jogo_id, status_anterior, partida_data, clube_casa, clube_visitante, rodada = jogo
 
         if status_anterior == 3:
             raise ValueError(f"Jogo {partida_id} já finalizado, não pode ser arquivado.")
@@ -719,6 +744,7 @@ def arquivar_jogo(partida_id: int):
         "partida_data": partida_data,
         "clube_casa": clube_casa,
         "clube_visitante": clube_visitante,
+        "rodada": rodada,
         "status_anterior": status_anterior,
         "total_palpites": total_palpites,
     }
@@ -811,7 +837,7 @@ def get_proximos_jogos(limite=15):
     agora = datetime.now().isoformat(sep=" ", timespec="seconds")
 
     cursor.execute("""
-        SELECT partida_id, partida_data, clube_casa, clube_visitante, status
+        SELECT partida_id, partida_data, clube_casa, clube_visitante, status, rodada
         FROM jogos
         WHERE partida_data >= ?
         ORDER BY partida_data ASC
@@ -828,6 +854,7 @@ def get_proximos_jogos(limite=15):
             "clube_casa_id": row[2],
             "clube_visitante_id": row[3],
             "horario_confirmado": horario_confirmado(TEMPORADA_QUACK_BET, row[4], row[2], row[3]),
+            "rodada": row[5],
         }
         for row in rows
     ]
@@ -843,7 +870,7 @@ def get_jogos_postagem():
     conn, cursor = get_db_connection()
 
     cursor.execute("""
-        SELECT partida_id, partida_data, clube_casa, clube_visitante
+        SELECT partida_id, partida_data, clube_casa, clube_visitante, rodada
         FROM jogos
         WHERE status = 0
           AND message_id IS NULL
@@ -856,7 +883,7 @@ def get_jogos_postagem():
     conn.close()
 
     jogos = []
-    for partida_id, partida_data, clube_casa, clube_visitante in rows:
+    for partida_id, partida_data, clube_casa, clube_visitante, rodada in rows:
         if _confronto(clube_casa, clube_visitante) not in confrontos_confirmados:
             temporada = temporada_do_jogo(partida_data)
             print(
@@ -870,6 +897,7 @@ def get_jogos_postagem():
             "partida_data": partida_data,
             "clube_casa_id": clube_casa,
             "clube_visitante_id": clube_visitante,
+            "rodada": rodada,
         })
 
     return jogos
@@ -880,7 +908,7 @@ def get_jogo(jogo_id: int):
     conn, cursor = get_db_connection()
 
     cursor.execute("""
-        SELECT partida_id, partida_data, clube_casa, clube_visitante, message_id
+        SELECT partida_id, partida_data, clube_casa, clube_visitante, message_id, rodada
         FROM jogos
         WHERE id = ?
     """, (jogo_id,))
@@ -897,6 +925,7 @@ def get_jogo(jogo_id: int):
         "clube_casa_id": row[2],
         "clube_visitante_id": row[3],
         "message_id": row[4],
+        "rodada": row[5],
     }
 
 
@@ -943,7 +972,7 @@ def get_jogos_por_status(status: int):
     conn, cursor = get_db_connection()
 
     cursor.execute("""
-        SELECT partida_id, partida_data, clube_casa, clube_visitante, status, message_id
+        SELECT partida_id, partida_data, clube_casa, clube_visitante, status, message_id, rodada
         FROM jogos
         WHERE status = ?
         ORDER BY partida_data ASC
@@ -959,7 +988,8 @@ def get_jogos_por_status(status: int):
             "clube_casa": row[2],
             "clube_visitante": row[3],
             "status": row[4],
-            "message_id": row[5]
+            "message_id": row[5],
+            "rodada": row[6]
         }
         for row in rows
     ]

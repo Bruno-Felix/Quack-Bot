@@ -50,7 +50,7 @@ def calcular_resultado(gols_casa, gols_visitante):
 
 def _buscar_jogos(cursor, condicao, parametros):
     cursor.execute(f"""
-        SELECT id, partida_id, partida_data, status, clube_casa, clube_visitante
+        SELECT id, partida_id, partida_data, status, clube_casa, clube_visitante, rodada
         FROM jogos
         WHERE {condicao}
         ORDER BY partida_data, id

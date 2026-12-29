@@ -101,7 +101,7 @@ conn.close()
 
 - SQL cru com parâmetros `?`.
 - Schema criado com `CREATE TABLE IF NOT EXISTS` na carga do Cog.
-- Não há migrations. A única alteração automática de schema é a coluna `apostas_copa.finalizada` (via `PRAGMA table_info` + `ALTER TABLE`).
+- Não há migrations. As alterações automáticas de schema são as colunas `apostas_copa.finalizada` e `jogos.rodada` (banco ativo do Quack Bet), via `PRAGMA table_info` + `ALTER TABLE`.
 - Em geral não há transações entre funções: uma operação que chama duas funções de banco pode ficar pela metade se a segunda falhar. A exceção é o [registro do resultado](quack_bet_aposta.md#registro-do-resultado), uma transação única nos bancos dos palpites e da tierlist (`ATTACH`).
 
 **Banco dos palpites e da tierlist andam juntos:**
@@ -115,6 +115,9 @@ conn.close()
 Caminhos dos bancos. Constantes de nome: `COMPETICAO_BRASILEIRAO` (`"br"`), `COMPETICAO_COPA` (`"copa"`), `SUFIXO_TIERLIST` (`"tierlist"`). Temporadas ativas: `TEMPORADA_QUACK_BET` (2027), `TEMPORADA_TIERLIST` (2027) e `TEMPORADA_COPA` (2026). Funções: `nome_banco(ano, competicao, sufixo=None)`, `caminho_banco(...)`, `caminho_brasileirao(ano)`, `caminho_tierlist(ano)`, `caminho_copa(ano)`. Atalhos: `CAMINHO_QUACK_BET`, `CAMINHO_PALPITES_APAGADOS`, `CAMINHO_COPA`, `CAMINHO_ANIVERSARIO`, `CAMINHO_GUESS` (mais `RAIZ_PROJETO`, `PASTA_DADOS`, `PASTA_QUACK_BET`). Conexão somente leitura: `uri_somente_leitura(caminho)` (URI `?mode=ro`) e `conectar_somente_leitura(caminho)` (nunca cria nem altera o arquivo; levanta `sqlite3.OperationalError` se ele não existe), usadas pelo site, pela tierlist de anos antigos e por leituras do registro de resultado. Escrita sem criar o arquivo: `uri_escrita_sem_criar(caminho)` (`?mode=rw`) e `conectar_sem_criar(caminho)`, usadas pelo registro de resultado. Também `preparar_pastas()` e `avisar_bancos_fora_de_data()`. Não importa nada de `src/` (evita import circular).
 
 A **virada do Quack Bet** é trocar `TEMPORADA_QUACK_BET` (hoje já em 2027): o bot cria o banco do ano novo vazio no próximo start e os anteriores ficam intactos no disco. A virada da tierlist é `TEMPORADA_TIERLIST` (ver [quack_tierlist.md](quack_tierlist.md)). O site imprime `[temporadas] AVISO` ao iniciar se as temporadas não combinarem (ver [site.md](site.md)); o roteiro de deploy da virada de 2027 está em [docs/planejamento_brasileirao_2027.md](../../docs/planejamento_brasileirao_2027.md). Trocar qualquer `TEMPORADA_*` muda o arquivo que o bot abre, por isso o hook do guardião de dados pede confirmação.
+
+### `src/utils/rodadas_br.py`
+Rodada de cada jogo pela tabela da CBF, para o bot e o site; não importa Discord nem abre bancos. `RODADAS_POR_TEMPORADA` liga o ano ao JSON em `src/data/` (só `rodadas_br_2027.json`). `carregar_rodadas(temporada)` devolve `{(mandante, visitante): rodada}`, com cache (`{}` sem arquivo cadastrado; `OSError`/`ValueError` se ausente ou inválido). `rodada_do_jogo(casa, visitante, temporada)` devolve `int` ou `None`, e só avisa no log (`[rodadas] AVISO`) em caso de erro. `texto_com_rodada(rodada, texto)` monta `Rodada N · texto` e devolve o texto intacto sem rodada.
 
 ### `src/utils/datas.py`
 `formatar_data(valor, horario_confirmado=True)` formata `YYYY-MM-DD HH:MM:SS` como `dd/mm/aaaa HH:MM`, ou `dd/mm/aaaa · horário a definir`. Valor fora do formato volta como veio, e vazio vira `-`. Usada pelo `/proximos_jogos` e pelo filtro `data` do site.
@@ -155,7 +158,7 @@ As variáveis `SOCIAL_LINK_*` não estão no `.env.example`.
 
 | ID | Onde | O quê |
 |---|---|---|
-| `<:brasileirao:1417954810803523795>` | `quack_bet.py`, `quack_bet_aposta.py` | Emoji nos títulos |
+| `<:brasileirao:1417954810803523795>` | `quack_bet.py`, `quack_bet_aposta.py`, `sincronizar_rodadas.py` | Emoji nos títulos |
 | Emojis de clubes | `src/data/times_br.json` (2026) e `times_br_2027.json` (2027) | `emoji` de cada clube |
 | Emojis de reação | `commands/message.py` | Reações automáticas |
 
@@ -173,4 +176,4 @@ Sem uso no código atual: `pyshorteners`, `pandas`, `notion_client`, `google-api
 - **Chamadas HTTP síncronas** (`requests`) dentro de funções `async` (calendário, imagens) bloqueiam o event loop enquanto respondem. A consulta à ESPN do Quack Bet e da tierlist roda em `asyncio.to_thread`.
 - **`on_ready` pode disparar de novo** em reconexões. Nesse caso `load_extension` lança `ExtensionAlreadyLoaded`, cai no `except` e o scheduler não é recriado (comportamento seguro, mas silencioso).
 - **Se um Cog falhar ao carregar, o bot fica pela metade:** a exceção interrompe `load_commands` e cai no `except` do `on_ready`. Os Cogs seguintes não carregam, os comandos não sincronizam e o agendador não inicia, então os palpites não são postados nem fechados. O processo continua ligado, e os Cogs já carregados respondem. O log mostra a mensagem do erro, sem o traceback; como o nome de cada Cog é impresso antes da carga, **o último nome listado é o que falhou**. "Schedule Sincronizado!!" no log confirma que tudo carregou. Depois de corrigir, reinicie o bot: uma reconexão não refaz a carga.
-- **Comandos de admin sem checagem de permissão**: qualquer membro pode catalogar jogos e abrir ou fechar a tierlist. Só `/registrar_resultado` e `/arquivar_jogo` exigem o cargo `quack mod`.
+- **Comandos de admin sem checagem de permissão**: qualquer membro pode catalogar jogos e abrir ou fechar a tierlist. Só `/registrar_resultado`, `/arquivar_jogo` e o temporário [`/sincronizar_rodadas`](sincronizar_rodadas.md) exigem o cargo `quack mod`.

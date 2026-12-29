@@ -3,6 +3,7 @@ from discord.ext import commands
 from discord import app_commands
 from src.utils.clubes_br import titulo_confronto
 from src.utils.datas import formatar_data
+from src.utils.rodadas_br import texto_com_rodada
 from src.utils.triples_colors import get_sort_triples_color
 
 from src.quack_bet import quack_banco
@@ -39,7 +40,9 @@ class QuackBet(commands.Cog):
 
             embed.add_field(
                 name=titulo_confronto(jogo['clube_casa_id'], jogo['clube_visitante_id'], temporada),
-                value=formatar_data(jogo['partida_data'], jogo['horario_confirmado']),
+                value=texto_com_rodada(
+                    jogo['rodada'], formatar_data(jogo['partida_data'], jogo['horario_confirmado'])
+                ),
                 inline=False
             )
 

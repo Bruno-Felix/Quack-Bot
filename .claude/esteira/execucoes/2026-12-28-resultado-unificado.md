@@ -21,6 +21,11 @@
 | Revisor | concluída | APROVADO; 1 ajuste menor de documentação, corrigido |
 | PR | concluída | https://github.com/Bruno-Felix/Quack-Bot/pull/63 |
 | Pendências (conversa) | concluída | Usuário preferiu não conversar agora; 8 achados documentados |
+| Conflito com a `develop` (#61, rodada dos jogos) | concluída | Usuário aprovou: merge da `develop`, rodada também nas mensagens de resultado, bateria completa, guardião e revisor |
+| dev-bot (conflito) | concluída | 2 arquivos em conflito resolvidos; `resultados.py` passa a ler a rodada |
+| Conferências (conflito) | concluída | Testador: PASSOU na bateria completa; guardião: APROVADO |
+| Documentador (conflito) | concluída | 7 `.md` em conflito resolvidos e `sincronizar_rodadas.md` ajustado |
+| Revisor (conflito) | concluída | APROVADO; ordem do roteiro de deploy corrigida |
 
 ## Decisões da entrevista
 ### Rodada 1
@@ -206,7 +211,26 @@ Ajuste menor: `docs/pendencias/conexoes-sqlite-podem-ficar-abertas.md` citava `s
 
 **A conferir depois do deploy:** registro automático com um jogo real de 2027, recusa sem o cargo e parâmetros novos no Discord, botões e expiração da confirmação, `PRAGMA journal_mode` igual a `delete` nos dois bancos e permissão do bot para publicar no canal.
 
+## Merge com a `develop` (#61, issue #60), 29/12/2026
+- **Código:** valem o fluxo de resultado da #56 e a rodada da #60. O `registrar_resultado` antigo continua removido.
+- **Rodada nas mensagens de resultado** (aprovado pelo usuário): resultado publicado, confirmação privada e aviso de falha. Jogo sem rodada sai como antes.
+- **Testes:** os 12 itens refeitos, mais banco sem a coluna `rodada`, `/sincronizar_rodadas` junto com o registro e a rotina, ciclo de vida da rodada, 6 Cogs com 15 comandos e o site de 2027, 2026 e Copa. Nenhuma falha no código.
+- **Qualidade:** não repetida, porque a resolução só juntou os dois lados e incluiu a rodada.
+- **Deploy combinado das duas issues:** de preferência antes de 22/01/2027, quando começam as postagens. Prévia numa cópia do banco de produção; bot parado; conferir o journal `delete`; backup dos dois bancos e do `.jsonl` antes do primeiro start; enviar `src/data/`, mas não a `data/` da raiz nem `*.db`; depois usar `/sincronizar_rodadas` uma vez.
+
 ## Fora do escopo
+
+### `quack_tierlist.md` ainda descreve o calendário incompleto como se os jogos viessem do Cartola
+- Tipo: documentação
+- Gravidade: baixa
+- Onde: `.claude/rules/quack_tierlist.md`, parágrafo "Calendário incompleto"
+
+**O que acontece:** o texto diz que a projeção vale para os 38 jogos "mesmo que o Cartola só publique a rodada atual". Em outros trechos, o mesmo documento diz que os jogos de 2027 vêm da ESPN.
+**Quando acontece:** ao ler o documento.
+**Impacto:** quem lê pode achar que o Cartola ainda é usado.
+**Sugestão:** trocar a frase para se referir à ESPN.
+- Etapa: documentador (conflito)
+- Destino: documentada em docs/pendencias/tierlist-doc-cita-cartola-no-calendario.md
 
 ### O planejamento de 2027 ainda fala em registrar quatro jogos de 2026
 - Tipo: documentação

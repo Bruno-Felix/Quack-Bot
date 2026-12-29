@@ -14,6 +14,8 @@ paths:
     - 'src/data/times_br_2027.json'
     - 'src/utils/clubes_br.py'
     - 'src/utils/bancos.py'
+    - 'src/utils/rodadas_br.py'
+    - 'src/data/rodadas_br_2027.json'
 ---
 
 # Quack Tierlist (projeção do Brasileirão)
@@ -69,7 +71,7 @@ A regra foi escolhida com os dados do Brasileirão 2026, usando a tierlist 3-5-5
 
 Sem tierlist fechada, as medidas de projeção ficam `None`; realizado e simulação continuam calculados.
 
-**Calendário incompleto** (`completar_calendario`): o Brasileirão é turno e returno, então cada clube recebe cada adversário uma vez. Antes de calcular, os confrontos (casa, fora) que ainda não estão em `partidas` entram como jogos futuros "a definir" (`partida_id`, `rodada` e `partida_data` = `None`, `a_definir: true`, no fim da lista do clube). Assim a projeção final e a simulação valem para os 38 jogos mesmo que o Cartola só publique a rodada atual. Quando a rodada é publicada, o jogo real entra na sincronização e o virtual deixa de ser gerado.
+**Calendário incompleto** (`completar_calendario`): o Brasileirão é turno e returno, então cada clube recebe cada adversário uma vez. Antes de calcular, os confrontos (casa, fora) que ainda não estão em `partidas` entram como jogos futuros "a definir" (`partida_id`, `rodada` e `partida_data` = `None`, `a_definir: true`, no fim da lista do clube). Assim a projeção final e a simulação valem para os 38 jogos mesmo que o Cartola só publique a rodada atual. Quando a rodada é publicada, o jogo real entra na sincronização e o virtual deixa de ser gerado. Em 2027, o site preenche a `rodada` vazia (dos jogos reais e dos "a definir") pela tabela da CBF, só na leitura ([site.md](site.md#acesso-aos-dados)); os "a definir" continuam no fim da lista, então as rodadas podem aparecer fora de ordem.
 
 ## Marcas de acerto (voto de cada pessoa)
 
@@ -211,7 +213,7 @@ Sem jogos disputados, não há leituras e o card não aparece.
 ## Pontos de atenção
 
 1. **Comandos de admin sem checagem de permissão**, como os outros do bot.
-2. **Temporada nova:** criar o JSON da temporada em `src/data/`, registrá-lo em `TIMES_POR_TEMPORADA` e trocar à mão, juntos na virada, `TEMPORADA_TIERLIST` e `TEMPORADA_QUACK_BET` (`src/utils/bancos.py`), `TEMPORADAS_BRASILEIRAO` e `COMPETICOES` (site). **Feche a votação aberta antes de trocar `TEMPORADA_TIERLIST`:** a votação aberta fica no banco do ano anterior, que passa a ser somente leitura, e não pode mais ser votada nem fechada. Clube fora do JSON aparece como "Clube {id}", sem escudo.
+2. **Temporada nova:** criar o JSON da temporada em `src/data/`, registrá-lo em `TIMES_POR_TEMPORADA` e trocar à mão, juntos na virada, `TEMPORADA_TIERLIST` e `TEMPORADA_QUACK_BET` (`src/utils/bancos.py`), `TEMPORADAS_BRASILEIRAO` e `COMPETICOES` (site). Para os jogos terem rodada, criar também o JSON de rodadas e registrá-lo em `RODADAS_POR_TEMPORADA` (`src/utils/rodadas_br.py`). **Feche a votação aberta antes de trocar `TEMPORADA_TIERLIST`:** a votação aberta fica no banco do ano anterior, que passa a ser somente leitura, e não pode mais ser votada nem fechada. Clube fora do JSON aparece como "Clube {id}", sem escudo.
 3. **Temporada padrão do `/tierlist` = `TEMPORADA_TIERLIST`** (fixa no código, não depende do banco). Votação, `/tierlist_votar` e fechamento operam sempre no banco da temporada ativa; trocar `TEMPORADA_TIERLIST` com votação aberta deixa essa votação presa no banco anterior (somente leitura). `/tierlist_votar` usa a temporada gravada na votação aberta.
 4. **Sincronização faz 1 requisição por hora à ESPN**, API **não oficial** (pode mudar sem aviso). Se a ESPN trocar o `partida_id` de um jogo, ele fica duplicado em `partidas` do banco da temporada (o antigo não é apagado) e só gera o aviso de mais de 380 jogos. A ESPN não traz rodada: `rodada` fica `None` e `get_rodada_atual` estima pelo nº de jogos disputados. A CDN pode devolver 403 a servidores (como a Square Cloud); os cabeçalhos de navegador e o segundo host mitigam, mas **ainda não foram testados a partir da Square Cloud**. Se o bloqueio for por IP, não resolvem: a votação funciona (clubes vêm do JSON) e a projeção fica sem jogos.
 5. **Votação fechada vale a partir do fechamento:** jogos entre a abertura e o fechamento ainda usam a tierlist anterior.
