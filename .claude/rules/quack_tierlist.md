@@ -10,6 +10,10 @@ paths:
     - 'src/site/templates/_tierlist_estilo.html'
     - 'src/site/templates/_votos_time.html'
     - 'src/site/templates/_acerto_estilo.html'
+    - 'src/site/templates/ranking_tierlist.html'
+    - 'src/site/templates/_seletor_ranking.html'
+    - 'src/utils/links_site.py'
+    - 'src/utils/texto.py'
     - 'src/data/times_br.json'
     - 'src/data/times_br_2027.json'
     - 'src/utils/clubes_br.py'
@@ -21,8 +25,8 @@ paths:
 # Quack Tierlist (projeção do Brasileirão)
 
 **Arquivo:** `commands/quack_tierlist.py` (Cog `QuackTierlist`)
-**Lógica/dados:** `src/quack_tierlist/projecao.py` (regras, consenso, projeção; funções puras), `src/quack_tierlist/tierlist_banco.py` (banco), `src/quack_tierlist/marcas.py` (marcas de acerto do voto de cada pessoa; funções puras), `src/quack_tierlist/endpoints_espn.py` (API da ESPN, fonte dos jogos), `src/utils/clubes_br.py` (clubes por temporada) · bancos `data/quack_bet/quack_bet_{ano}_br_tierlist.db`, **um por temporada** (`bancos.caminho_tierlist(ano)`)
-**Site:** páginas `/projecao` e `/projecao/{clube_id}` (Brasileirão 27) e `/2026/projecao...`, e a página "Votos" em `/projecao/votos...`, só a partir de 2027 (ver [site.md](site.md))
+**Lógica/dados:** `src/quack_tierlist/projecao.py` (regras, consenso, projeção; funções puras), `src/quack_tierlist/tierlist_banco.py` (banco), `src/quack_tierlist/marcas.py` (marcas de acerto do voto de cada pessoa; funções puras), `src/quack_tierlist/ranking.py` (Ranking da Tierlist; funções puras) e `ranking_consulta.py` (leitura dele, usada por bot e site), `src/quack_tierlist/endpoints_espn.py` (API da ESPN, fonte dos jogos), `src/utils/clubes_br.py` (clubes por temporada) · bancos `data/quack_bet/quack_bet_{ano}_br_tierlist.db`, **um por temporada** (`bancos.caminho_tierlist(ano)`)
+**Site:** páginas `/projecao` e `/projecao/{clube_id}` (Brasileirão 27) e `/2026/projecao...`, e a página "Votos" em `/projecao/votos...`, só a partir de 2027; o [Ranking da Tierlist](#ranking-da-tierlist) em `/?tipo=tierlist`, também só a partir de 2027 (ver [site.md](site.md))
 
 `src/quack_tierlist/endpoints_partidas.py` (API do Cartola, usada até 2026) continua no repositório, mas **não é mais chamada**.
 
@@ -104,6 +108,60 @@ A página `/projecao` (só 2027 em diante) usa a mesma divisão do **tier real**
 - `acertos_servidor`: total de times no tier (pode ser 0).
 - Sem tierlist fechada, ou enquanto os 20 times não têm ao menos um jogo com placar, os dois ficam `None`.
 - Calculado na leitura, sem gravar. O bot não mostra essas marcas. Exibição em [site.md](site.md#times-no-tier-na-projeção).
+
+## Ranking da Tierlist
+
+Acertos de tier de cada pessoa somados ao longo da temporada. Aparece no `/ranking_quack_bet` ([quack_bet.md](quack_bet.md#ranking-da-tierlist)) e no site e na API ([site.md](site.md#ranking-da-tierlist)). Só existe a partir de 2027 (`marcas.PRIMEIRA_TEMPORADA_VOTOS`). Nada é gravado: tudo é calculado na leitura.
+
+**Cálculo:** `ranking.montar_ranking` (função pura). `ranking_consulta.get_ranking_tierlist(temporada)` faz as leituras e é a única entrada do bot e do site; devolve o resultado sem nomes, e `ranking.ordenar_por_nome` ordena os empatados depois que quem exibe busca os nomes.
+
+**Quem entra:** quem votou em pelo menos uma votação **fechada** da temporada, mesmo sem nenhum palpite no Quack Bet. Votos de votação aberta não entram.
+
+**Ciclos:** um por votação fechada, na ordem de `fechada_em` (depois `id`).
+
+- O ciclo N compara o voto da votação N com a tabela no fechamento da votação N+1 (`marcas.jogos_encerrados`: jogos com placar iniciados pelo menos 2h30 antes).
+- O último ciclo compara com a tabela atual.
+- A tabela só vale quando tem exatamente os 20 clubes do cadastro, todos com jogo (tiers por `marcas.tiers_da_tabela`).
+
+| Situação do ciclo | Quando | Efeito |
+|---|---|---|
+| `terminado` | ciclo com tabela; o último, só com a temporada encerrada | soma no total |
+| `parcial` | último ciclo, com a temporada em andamento | já soma no total e muda a cada jogo |
+| `sem_tabela` | no fechamento seguinte, algum time ainda sem jogo | fora do total, do erro e do máximo (`acertos` e `erro` = `None`) |
+
+**Acerto e erro:** acerto é um time com o tier votado igual ao tier real. Erro é a soma, nos 20 times, da distância entre o tier votado e o real. Quem não votou num ciclo com tabela leva 0 acertos e o erro máximo, **40** (`ranking.ERRO_MAXIMO`, calculado de `TAMANHOS_TIERS`); o mesmo vale no início x fim.
+
+**Início x fim:** o voto da **primeira** votação fechada contra a tabela atual. É sempre calculado, mas só entra no total, no erro e no máximo com a temporada encerrada. Antes disso, o site e a API o mostram como prévia; o comando do Discord não o cita. Com uma só votação fechada e a temporada encerrada, a mesma comparação conta duas vezes (no ciclo e no início x fim).
+
+**Total, máximo e posição**
+
+- Total e erro somam os ciclos com tabela e, com a temporada encerrada, o início x fim.
+- Máximo = 20 por ciclo com tabela, mais 20 no encerramento (4 votações: 80; encerrada: 100).
+- Ordem: maior total e, no empate, menor erro. Empate nos dois divide a posição (1, 2, 2, 4), em ordem alfabética sem diferenciar acentos nem maiúsculas (`utils.texto.chave_alfabetica`).
+
+**Encerramento:** quem decide é o banco do **Quack Bet** da mesma temporada, lido por `quack_banco.get_status_por_confronto`. Os jogos são casados por mandante x visitante, nunca por `partida_id`. Entre os 380 confrontos dos 20 clubes, é preciso que:
+
+1. todo confronto que está no Quack Bet tenha status 3 (finalizado) ou 4 (arquivado); com mais de uma linha, todas precisam estar assim;
+2. no máximo **10** confrontos estejam fora do Quack Bet (`LIMITE_FORA_DO_QUACK_BET`; é o caso dos adiados que o bot apagou);
+3. todo confronto com status 3 tenha placar no banco da tierlist (gravado pelo [registro do resultado](quack_bet_aposta.md#registro-do-resultado)). Arquivado sem placar não segura o encerramento.
+
+Sem o arquivo ou a tabela `jogos` do Quack Bet, ou com ela vazia, o ranking funciona e a temporada não encerra. `jogos_sem_placar` só é maior que zero quando o placar é a única coisa que falta. O encerramento não é gravado: se um jogo apagado voltar ao Quack Bet com outro status, o ranking volta a ser parcial.
+
+**Destaques** (só com a temporada encerrada; cada um pode ter mais de uma pessoa):
+
+- **Maior soma:** quem está na posição 1.
+- **Melhor previsão inicial:** mais acertos no início x fim e, no empate, menor erro, só entre quem votou na primeira votação.
+
+**Estado geral**
+
+| `estado` | Quando |
+|---|---|
+| `sem_votacao` | sem votação fechada, sem o arquivo da tierlist ou temporada anterior a 2027 |
+| `aguardando_times` | há votação fechada, mas a tabela atual não tem os 20 times; ranking vazio |
+| `em_andamento` | há tabela e a temporada não encerrou |
+| `encerrada` | as três condições do encerramento |
+
+**Leituras:** `tierlist_banco.get_dados_ranking(temporada)` lê as votações fechadas, os votos e todas as partidas, sempre em somente leitura (`None` antes de 2027 ou sem o arquivo). Com pelo menos uma votação fechada, `quack_banco.get_status_por_confronto` lê os status do Quack Bet, também em somente leitura, e os clubes vêm do JSON da temporada. Os dois bancos nunca ficam abertos ao mesmo tempo. Erro do SQLite (inclusive banco travado) é impresso e propagado.
 
 ## Clubes por temporada
 
@@ -228,3 +286,9 @@ Sem jogos disputados, não há leituras e o card não aparece.
 14. **Jogo com palpites sem resultado fica sem placar:** em status 1 ou 2, projeção, tabela e marcas não contam o jogo até o registro (status 1 que não fecha, até ser arquivado).
 15. **Placar antigo com ID trocado:** num jogo não controlado que já tem placar, se a ESPN o publicar com outro ID e outro placar, a linha antiga mantém o dela e não há comando para corrigir.
 16. **Linha com ID negativo:** o registro cria uma quando a projeção não tem o confronto e o ID está ocupado por outro. A sincronização seguinte pode gravar uma segunda linha do confronto, sem placar, e o jogo conta a mais na projeção.
+17. **Jogo sem resultado segura o encerramento do ranking:** enquanto um jogo do Quack Bet não está em status 3 ou 4, o ranking fica parcial, sem início x fim somado e sem destaques. A ESPN registra o resultado sozinha; quando não consegue, resta o `/registrar_resultado` (status 2) ou o `/arquivar_jogo`. O aviso no canal só cobre o status 2, e o ranking não diz qual jogo falta.
+18. **Jogo finalizado sem placar na projeção também segura:** o registro grava os dois bancos juntos, então o fluxo atual não deixa um status 3 sem placar. Ainda pode acontecer com um jogo finalizado pelo comando anterior à #56, sem placar já gravado pela sincronização, ou se o banco da tierlist for restaurado ou alterado sem o dos palpites. O site e o comando mostram quantos placares faltam, mas não há comando que preencha: a sincronização não grava em status 3, o `/registrar_resultado` só aceita status 2 e o `/arquivar_jogo` recusa status 3.
+19. **Ciclo terminado pode mudar:** um placar que entra depois do fechamento seguinte, de um jogo iniciado pelo menos 2h30 antes dele, altera a tabela daquele ciclo. Em jogo com status 1 ou 2, o placar só entra pelo registro (ESPN ou mod), mesmo atrasado, e depois não é corrigido. Em status 0, 4 ou fora do Quack Bet, a ESPN grava, corrige e retira o placar.
+20. **Votação fechada por engano cria um ciclo** e muda o máximo. Não há comando para desfazer.
+21. **Destaques podem mudar depois do encerramento:** se um jogo arquivado for disputado e ganhar placar, a tabela final é recalculada. Se um jogo apagado voltar ao Quack Bet, os destaques somem até ele ser resolvido.
+22. **Ranking e "Votos" mostram números diferentes:** "Votos" compara com a tabela atual e com a do fechamento da própria votação; o ranking compara com a do fechamento da votação seguinte.

@@ -8,7 +8,13 @@ from zoneinfo import ZoneInfo
 
 from src.quack_tierlist.tierlist_banco import chave_confronto
 from src.utils import bancos
-from src.utils.bancos import CAMINHO_PALPITES_APAGADOS, CAMINHO_QUACK_BET, TEMPORADA_QUACK_BET
+from src.utils.bancos import (
+    CAMINHO_PALPITES_APAGADOS,
+    CAMINHO_QUACK_BET,
+    TEMPORADA_QUACK_BET,
+    caminho_brasileirao,
+    conectar_somente_leitura,
+)
 from src.utils.clubes_br import arquivo_times, clubes_sem_cadastro, nome_clube
 from src.utils.rodadas_br import rodada_do_jogo
 
@@ -966,6 +972,38 @@ def get_ranking(tipo="pontos"):
     conn.close()
     return usuarios
 
+
+
+def get_status_por_confronto(temporada):
+    """{(casa_id, visitante_id): [status, ...]} dos jogos da temporada, só para leitura.
+
+    None se o arquivo ou a tabela de jogos não existe (nunca cria nem altera o banco).
+    Outro erro do SQLite, como banco travado, é impresso e propagado.
+    """
+    caminho = caminho_brasileirao(temporada)
+    if not caminho.exists():
+        return None
+
+    try:
+        conn = conectar_somente_leitura(caminho)
+        try:
+            cursor = conn.cursor()
+            cursor.execute("SELECT 1 FROM sqlite_master WHERE type = ? AND name = ?", ("table", "jogos"))
+            if not cursor.fetchone():
+                return None
+            cursor.execute("SELECT clube_casa, clube_visitante, status FROM jogos")
+            linhas = cursor.fetchall()
+        finally:
+            conn.close()
+    except sqlite3.Error as erro:
+        print(f"[quack_banco] erro em get_status_por_confronto: {erro}")
+        raise
+
+    status_por_confronto = {}
+    for clube_casa, clube_visitante, status in linhas:
+        # O banco guarda os clubes como TEXT.
+        status_por_confronto.setdefault((int(clube_casa), int(clube_visitante)), []).append(status)
+    return status_por_confronto
 
 
 def get_jogos_por_status(status: int):

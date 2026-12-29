@@ -112,7 +112,7 @@ conn.close()
 ## Utilitários compartilhados
 
 ### `src/utils/bancos.py`
-Caminhos dos bancos. Constantes de nome: `COMPETICAO_BRASILEIRAO` (`"br"`), `COMPETICAO_COPA` (`"copa"`), `SUFIXO_TIERLIST` (`"tierlist"`). Temporadas ativas: `TEMPORADA_QUACK_BET` (2027), `TEMPORADA_TIERLIST` (2027) e `TEMPORADA_COPA` (2026). Funções: `nome_banco(ano, competicao, sufixo=None)`, `caminho_banco(...)`, `caminho_brasileirao(ano)`, `caminho_tierlist(ano)`, `caminho_copa(ano)`. Atalhos: `CAMINHO_QUACK_BET`, `CAMINHO_PALPITES_APAGADOS`, `CAMINHO_COPA`, `CAMINHO_ANIVERSARIO`, `CAMINHO_GUESS` (mais `RAIZ_PROJETO`, `PASTA_DADOS`, `PASTA_QUACK_BET`). Conexão somente leitura: `uri_somente_leitura(caminho)` (URI `?mode=ro`) e `conectar_somente_leitura(caminho)` (nunca cria nem altera o arquivo; levanta `sqlite3.OperationalError` se ele não existe), usadas pelo site, pela tierlist de anos antigos e por leituras do registro de resultado. Escrita sem criar o arquivo: `uri_escrita_sem_criar(caminho)` (`?mode=rw`) e `conectar_sem_criar(caminho)`, usadas pelo registro de resultado. Também `preparar_pastas()` e `avisar_bancos_fora_de_data()`. Não importa nada de `src/` (evita import circular).
+Caminhos dos bancos. Constantes de nome: `COMPETICAO_BRASILEIRAO` (`"br"`), `COMPETICAO_COPA` (`"copa"`), `SUFIXO_TIERLIST` (`"tierlist"`). Temporadas ativas: `TEMPORADA_QUACK_BET` (2027), `TEMPORADA_TIERLIST` (2027) e `TEMPORADA_COPA` (2026). Funções: `nome_banco(ano, competicao, sufixo=None)`, `caminho_banco(...)`, `caminho_brasileirao(ano)`, `caminho_tierlist(ano)`, `caminho_copa(ano)`. Atalhos: `CAMINHO_QUACK_BET`, `CAMINHO_PALPITES_APAGADOS`, `CAMINHO_COPA`, `CAMINHO_ANIVERSARIO`, `CAMINHO_GUESS` (mais `RAIZ_PROJETO`, `PASTA_DADOS`, `PASTA_QUACK_BET`). Conexão somente leitura: `uri_somente_leitura(caminho)` (URI `?mode=ro`) e `conectar_somente_leitura(caminho)` (nunca cria nem altera o arquivo; levanta `sqlite3.OperationalError` se ele não existe), usadas pelo site, pela tierlist (anos antigos, votações fechadas e Ranking da Tierlist), pela leitura dos status do Quack Bet para esse ranking e por leituras do registro de resultado. Escrita sem criar o arquivo: `uri_escrita_sem_criar(caminho)` (`?mode=rw`) e `conectar_sem_criar(caminho)`, usadas pelo registro de resultado. Também `preparar_pastas()` e `avisar_bancos_fora_de_data()`. Não importa nada de `src/` (evita import circular).
 
 A **virada do Quack Bet** é trocar `TEMPORADA_QUACK_BET` (hoje já em 2027): o bot cria o banco do ano novo vazio no próximo start e os anteriores ficam intactos no disco. A virada da tierlist é `TEMPORADA_TIERLIST` (ver [quack_tierlist.md](quack_tierlist.md)). O site imprime `[temporadas] AVISO` ao iniciar se as temporadas não combinarem (ver [site.md](site.md)); o roteiro de deploy da virada de 2027 está em [docs/planejamento_brasileirao_2027.md](../../docs/planejamento_brasileirao_2027.md). Trocar qualquer `TEMPORADA_*` muda o arquivo que o bot abre, por isso o hook do guardião de dados pede confirmação.
 
@@ -121,6 +121,12 @@ Rodada de cada jogo pela tabela da CBF, para o bot e o site; não importa Discor
 
 ### `src/utils/datas.py`
 `formatar_data(valor, horario_confirmado=True)` formata `YYYY-MM-DD HH:MM:SS` como `dd/mm/aaaa HH:MM`, ou `dd/mm/aaaa · horário a definir`. Valor fora do formato volta como veio, e vazio vira `-`. Usada pelo `/proximos_jogos` e pelo filtro `data` do site.
+
+### `src/utils/texto.py`
+`chave_alfabetica(texto)`: chave de ordem alfabética sem diferenciar acentos nem maiúsculas. Usada pela tierlist, pelo Ranking da Tierlist e pelo site.
+
+### `src/utils/links_site.py`
+`link_site(caminho)` devolve `{SITE_URL}{caminho}` (sem barra duplicada), ou `None` sem `SITE_URL` começando por `http://` ou `https://`. Usada pelos links do `/tierlist pessoa` e do Ranking da Tierlist no `/ranking_quack_bet`.
 
 ### `src/utils/triples_colors.py`
 `get_sort_triples_color()` devolve uma cor aleatória (int hex) para embeds. Carrega `src/data/triples_colors.json` (caminho **relativo ao diretório de trabalho**); se falhar, usa uma lista fixa de 24 cores.
@@ -145,7 +151,7 @@ O mesmo módulo tem `clubes_da_temporada(temporada)` (todos os clubes do JSON, u
 | `SITE_PORT` | Porta do site do Quack Bet (padrão 80, exigida pela Square Cloud). Ver [site.md](site.md) | Não |
 | `SITE_CACHE_SECONDS` | Validade do cache das páginas do site (padrão 60; `0` desliga) | Não |
 | `SITE_LIMITE_POR_MINUTO` | Acessos por IP por minuto no site (padrão 60; `0` desliga) | Não |
-| `SITE_URL` | Endereço público do site (com `http://` ou `https://`), usado no link do `/tierlist pessoa`; vazia ou sem o esquema, o embed sai sem link. Ver [quack_tierlist.md](quack_tierlist.md#tierlist-pessoa) | Não |
+| `SITE_URL` | Endereço público do site (com `http://` ou `https://`), usado nos links do `/tierlist pessoa` e do `/ranking_quack_bet` (opção Tierlist); vazia ou sem o esquema, o embed sai sem link. Ver [quack_tierlist.md](quack_tierlist.md#tierlist-pessoa) | Não |
 | `SOCIAL_LINK_VIEW_TIMEOUT_SECONDS` | Tempo dos botões do link corrigido (padrão 300) | Não |
 | `SOCIAL_LINK_BINDING_TTL_SECONDS` | Tempo de vida dos vínculos original→corrigido (padrão 86400) | Não |
 | `SOCIAL_LINK_CLEANUP_INTERVAL_SECONDS` | Intervalo da limpeza dos vínculos (padrão 3600) | Não |

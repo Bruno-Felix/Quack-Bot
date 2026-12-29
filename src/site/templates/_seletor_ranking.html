@@ -1,0 +1,8 @@
+{# Seletor do ranking do Brasileirão. Tierlist só nas temporadas com o voto de cada pessoa. #}
+{%- set opcoes = [('acertos', 'Acertos', ''), ('pontos', 'Pontos', '?tipo=pontos')] %}
+{%- if temporada >= primeira_temporada_tierlist %}{% set opcoes = opcoes + [('tierlist', 'Tierlist', '?tipo=tierlist')] %}{% endif %}
+<div class="seletor" role="group" aria-label="Ordenar ranking">
+  {%- for chave, rotulo, consulta in opcoes %}
+  <a href="{{ prefixo or '/' }}{{ consulta }}" class="{{ 'ativo' if tipo == chave }}" {{ 'aria-current="page"' | safe if tipo == chave }}>{{ rotulo }}</a>
+  {%- endfor %}
+</div>

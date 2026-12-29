@@ -18,12 +18,7 @@
   <h1>Ranking por {{ 'Acertos' if por_acertos else 'Pontos' }}</h1>
   <p class="sub">Brasileirão {{ temporada }} · {{ ranking | length }} jogadores · {{ total_jogos }} jogos finalizados</p>
 
-  {% set seletor %}
-  <div class="seletor" role="group" aria-label="Ordenar ranking">
-    <a href="{{ pre or '/' }}" class="{{ 'ativo' if por_acertos }}" {{ 'aria-current="page"' | safe if por_acertos }}>Acertos</a>
-    <a href="{{ pre or '/' }}?tipo=pontos" class="{{ 'ativo' if not por_acertos }}" {{ 'aria-current="page"' | safe if not por_acertos }}>Pontos</a>
-  </div>
-  {% endset %}
+  {% set seletor %}{% include "_seletor_ranking.html" %}{% endset %}
 
   {% if grafico.dias %}
   <div class="card">

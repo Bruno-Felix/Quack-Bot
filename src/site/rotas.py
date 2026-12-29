@@ -12,6 +12,8 @@ from aiohttp import web
 from src.quack_bet import quack_banco
 from src.quack_tierlist.marcas import PRIMEIRA_TEMPORADA_VOTOS
 from src.quack_tierlist.projecao import TAMANHOS_TIERS, TOTAL_CLUBES
+from src.quack_tierlist.ranking import ERRO_MAXIMO, ordenar_por_nome
+from src.quack_tierlist.ranking_consulta import get_ranking_tierlist
 from src.site import consultas, consultas_copa, consultas_projecao
 from src.site.protecao import Cache, criar_limitador
 from src.utils import bancos
@@ -19,6 +21,7 @@ from src.utils.datas import formatar_data
 
 TEMPLATES_PATH = Path(__file__).parent / "templates"
 TOP_EVOLUCAO = 10
+TIPO_TIERLIST = "tierlist"
 
 ROTULOS_PALPITE = {"1": "Casa", "E": "Empate", "2": "Visitante"}
 
@@ -75,6 +78,13 @@ def formatar_numero(valor, casas=2):
 
 def formatar_porcentagem(valor, casas=0):
     return f"{valor * 100:.{casas}f}%".replace(".", ",")
+
+
+def faixa_acerto(acertos, maximo):
+    """Faixa de cor do Ranking da Tierlist: "baixo" (< 50%), "medio" (< 75%) ou "alto"."""
+    if acertos * 2 < maximo:
+        return "baixo"
+    return "medio" if acertos * 4 < maximo * 3 else "alto"
 
 
 def prefixo_brasileirao(temporada):
@@ -161,6 +171,8 @@ def criar_app(bot):
     env.globals["rotulos"] = ROTULOS_PALPITE
     env.globals["menu_competicoes"] = montar_menu_competicoes
     env.globals["vagas_tiers"] = "-".join(map(str, TAMANHOS_TIERS))
+    env.globals["primeira_temporada_tierlist"] = PRIMEIRA_TEMPORADA_VOTOS
+    env.globals["faixa_acerto"] = faixa_acerto
 
     # Brasileirão: a temporada padrão não tem prefixo e as outras usam /{ano}
     # (páginas) e /api/{ano} (API). O ano é validado por get_temporada.
@@ -290,8 +302,10 @@ async def tratar_rota_inexistente(request, handler):
 # As consultas ao SQLite rodam em outra thread (asyncio.to_thread) para não travar
 # o bot, e o resultado de cada página fica em cache (protecao.CACHE_SEGUNDOS).
 
-def get_tipo_ranking(request):
+def get_tipo_ranking(request, temporada):
     tipo = request.query.get("tipo")
+    if tipo == TIPO_TIERLIST and temporada >= PRIMEIRA_TEMPORADA_VOTOS:
+        return tipo
     return tipo if tipo in consultas.TIPOS_RANKING else "acertos"
 
 
@@ -312,7 +326,22 @@ def ranking_sem_quack_bet(tipo):
     }
 
 
+async def dados_ranking_tierlist(request, temporada):
+    """Ranking da Tierlist com os nomes. Erro de leitura do banco é propagado e não fica no cache."""
+    async def produzir():
+        resultado = await asyncio.to_thread(get_ranking_tierlist, temporada)
+        com_membros(request.app["bot"], resultado["ranking"])
+        nomes = {p["user_id"]: p["membro"]["nome"] for p in resultado["ranking"]}
+        return {"tipo": TIPO_TIERLIST, **ordenar_por_nome(resultado, nomes)}
+
+    return await request.app["cache"].obter(("ranking", temporada, TIPO_TIERLIST), produzir)
+
+
 async def dados_ranking(request, temporada, tipo):
+    # A Tierlist não depende do banco do Quack Bet: vem antes da checagem dele.
+    if tipo == TIPO_TIERLIST:
+        return await dados_ranking_tierlist(request, temporada)
+
     # O estado vazio fica fora do cache: quando o banco aparecer, o site passa a mostrá-lo.
     if not await tem_quack_bet(temporada):
         return ranking_sem_quack_bet(tipo)
@@ -618,9 +647,15 @@ async def links_votacoes(request, temporada, votacoes, user_id):
 
 @pagina_brasileirao
 async def pagina_ranking(request, temporada):
-    dados = await dados_ranking(request, temporada, get_tipo_ranking(request))
+    dados = await dados_ranking(request, temporada, get_tipo_ranking(request, temporada))
+    contexto = {**dados, **contexto_brasileirao(temporada), "pagina": "ranking"}
+
+    if dados["tipo"] != TIPO_TIERLIST:
+        return aiohttp_jinja2.render_template("ranking.html", request, contexto)
+
     return aiohttp_jinja2.render_template(
-        "ranking.html", request, {**dados, **contexto_brasileirao(temporada), "pagina": "ranking"}
+        "ranking_tierlist.html", request,
+        {**contexto, "total_clubes": TOTAL_CLUBES, "erro_maximo": ERRO_MAXIMO},
     )
 
 
@@ -743,7 +778,8 @@ async def pagina_projecao_clube(request, temporada):
 
 @api_brasileirao
 async def api_ranking(request, temporada):
-    return web.json_response(await dados_ranking(request, temporada, get_tipo_ranking(request)))
+    tipo = get_tipo_ranking(request, temporada)
+    return web.json_response(await dados_ranking(request, temporada, tipo))
 
 
 @api_brasileirao
