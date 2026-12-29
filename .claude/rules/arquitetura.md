@@ -164,7 +164,7 @@ As variáveis `SOCIAL_LINK_*` não estão no `.env.example`.
 
 | ID | Onde | O quê |
 |---|---|---|
-| `<:brasileirao:1417954810803523795>` | `quack_bet.py`, `quack_bet_aposta.py`, `sincronizar_rodadas.py` | Emoji nos títulos |
+| `<:brasileirao:1417954810803523795>` | `quack_bet.py`, `quack_bet_aposta.py` | Emoji nos títulos |
 | Emojis de clubes | `src/data/times_br.json` (2026) e `times_br_2027.json` (2027) | `emoji` de cada clube |
 | Emojis de reação | `commands/message.py` | Reações automáticas |
 
@@ -182,4 +182,4 @@ Sem uso no código atual: `pyshorteners`, `pandas`, `notion_client`, `google-api
 - **Chamadas HTTP síncronas** (`requests`) dentro de funções `async` (calendário, imagens) bloqueiam o event loop enquanto respondem. A consulta à ESPN do Quack Bet e da tierlist roda em `asyncio.to_thread`.
 - **`on_ready` pode disparar de novo** em reconexões. Nesse caso `load_extension` lança `ExtensionAlreadyLoaded`, cai no `except` e o scheduler não é recriado (comportamento seguro, mas silencioso).
 - **Se um Cog falhar ao carregar, o bot fica pela metade:** a exceção interrompe `load_commands` e cai no `except` do `on_ready`. Os Cogs seguintes não carregam, os comandos não sincronizam e o agendador não inicia, então os palpites não são postados nem fechados. O processo continua ligado, e os Cogs já carregados respondem. O log mostra a mensagem do erro, sem o traceback; como o nome de cada Cog é impresso antes da carga, **o último nome listado é o que falhou**. "Schedule Sincronizado!!" no log confirma que tudo carregou. Depois de corrigir, reinicie o bot: uma reconexão não refaz a carga.
-- **Comandos de admin sem checagem de permissão**: qualquer membro pode catalogar jogos e abrir ou fechar a tierlist. Só `/registrar_resultado`, `/arquivar_jogo` e o temporário [`/sincronizar_rodadas`](sincronizar_rodadas.md) exigem o cargo `quack mod`.
+- **Comandos de admin sem checagem de permissão**: qualquer membro pode catalogar jogos e abrir ou fechar a tierlist. Só `/registrar_resultado` e `/arquivar_jogo` exigem o cargo `quack mod`.

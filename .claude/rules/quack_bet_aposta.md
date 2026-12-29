@@ -74,7 +74,7 @@ A ESPN não informa a rodada. Ela vem de `src/data/rodadas_br_2027.json` (tabela
 
 - A sincronização grava a rodada **ao inserir** um jogo, novo ou recadastrado por adiamento (volta com a mesma rodada). Ela **nunca muda nem preenche** a rodada de um jogo existente.
 - Confronto fora do JSON ou temporada sem arquivo → `NULL`. JSON ausente ou inválido → `[rodadas] AVISO` no log (um por jogo consultado) e o jogo entra sem rodada.
-- Jogos cadastrados antes da coluna são preenchidos pelo comando temporário [`/sincronizar_rodadas`](sincronizar_rodadas.md).
+- Os jogos cadastrados antes da coluna já foram preenchidos em produção.
 - A cópia `.jsonl` dos jogos apagados guarda a rodada.
 
 **Nas mensagens** (`texto_com_rodada`), jogo sem rodada sai sem nada a mais:
@@ -360,7 +360,7 @@ Agendada a cada hora: `:00` com postagem e `:30` com `postar=False`. Roda inteir
 
 Cada etapa trata o próprio erro (`[rotina_quack_bet] ERRO em …`), então a ESPN fora do ar não impede fechar nem postar o que já está no banco.
 
-A mesma trava é usada pelo `/catalogar_jogos`, pela gravação do registro manual, pelo `/arquivar_jogo` e pelo temporário [`/sincronizar_rodadas`](sincronizar_rodadas.md).
+A mesma trava é usada pelo `/catalogar_jogos`, pela gravação do registro manual e pelo `/arquivar_jogo`.
 
 ### Resultado automático
 
@@ -438,10 +438,10 @@ Função de uso único em `quack_banco.py`, com um dicionário fixo `partida_id 
 4. **Um clube sem cadastro aborta a sincronização inteira** (nada é gravado) até o JSON da temporada ser corrigido.
 5. **Reação que falha reposta o jogo:** o `message_id` só é gravado depois das três reações. Se a mensagem sair e uma reação falhar, o jogo é postado de novo na hora seguinte, e os palpites da primeira mensagem não contam. Risco aceito em 25/12/2026: é raro, nunca aconteceu, e o discord.py já repete as falhas comuns.
 6. **`/arquivar_jogo` pode arquivar o jogo recém-recadastrado:** ele espera a trava e só então busca pelo `partida_id`. Se a rotina apagar e recadastrar o jogo com o mesmo ID nesse meio, o arquivado é o novo.
-7. **Transação longa no fechamento:** `_fechar_jogo` abre a transação no primeiro palpite e a mantém enquanto lê as demais reações no Discord. O registro, o arquivamento e o `/sincronizar_rodadas` esperam a trava, então não disputam o banco com ela.
+7. **Transação longa no fechamento:** `_fechar_jogo` abre a transação no primeiro palpite e a mantém enquanto lê as demais reações no Discord. O registro e o arquivamento esperam a trava, então não disputam o banco com ela.
 8. **Mais de uma reação por usuário:** quem reage em `1️⃣` e `2️⃣` gera duas linhas em `palpites`, conta duas vezes no total e pode pontuar com qualquer um dos resultados.
 9. **Resultado errado não tem correção pelo bot:** duas consultas iguais e erradas da ESPN, ou um placar errado confirmado por um mod, viram resultado definitivo.
-10. **Sem permissão:** qualquer membro pode catalogar e listar jogos, usuários e palpites. Só `/registrar_resultado`, `/arquivar_jogo` e o temporário [`/sincronizar_rodadas`](sincronizar_rodadas.md) conferem o cargo (`quack mod`).
+10. **Sem permissão:** qualquer membro pode catalogar e listar jogos, usuários e palpites. Só `/registrar_resultado` e `/arquivar_jogo` conferem o cargo (`quack mod`).
 11. **Só jogos com status 2 geram aviso:** um jogo que não fecha (mensagem apagada ou ilegível) fica em status 1, sem resultado, sem aviso e sem placar na projeção; só o log mostra, até alguém arquivar.
 12. **Banco por temporada depende da constante:** `usuarios.pontos`/`acertos` são acumulados e `jogos` não tem coluna de temporada. A próxima virada exige trocar `TEMPORADA_QUACK_BET` e cadastrar os clubes do ano em `clubes_br.py` e, para os jogos terem rodada, o JSON do ano em `RODADAS_POR_TEMPORADA` (`src/utils/rodadas_br.py`). A sincronização só grava jogos do ano da constante.
 13. **Arquivar é irreversível pelo bot:** não há `/desarquivar_jogo`. Reverter exige editar o banco à mão, e o status anterior só está na linha `[arquivar_jogo]` do log. Fazer backup do `.db` antes de arquivar em produção.
