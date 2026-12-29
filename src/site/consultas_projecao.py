@@ -1,6 +1,5 @@
 """Consultas das páginas de projeção e de votos (banco da tierlist, somente leitura)."""
 import sqlite3
-import unicodedata
 from collections import defaultdict
 
 from markupsafe import Markup
@@ -10,6 +9,7 @@ from src.quack_tierlist.projecao import NOMES_TIERS, calcular_projecao
 from src.quack_tierlist.tierlist_banco import get_dados_votacao, get_votacoes_fechadas
 from src.site.consultas import montar_clube
 from src.utils import bancos
+from src.utils.texto import chave_alfabetica
 
 
 def get_db_connection(temporada):
@@ -112,7 +112,7 @@ def agrupar_pessoas(pessoas):
     Retorna {clube_id (str): [pessoas do tier 1, ..., do tier 5]}.
     """
     por_clube = defaultdict(lambda: [[] for _ in NOMES_TIERS])
-    for pessoa in sorted(pessoas, key=lambda p: _chave_nome(p["membro"]["nome"])):
+    for pessoa in sorted(pessoas, key=lambda p: chave_alfabetica(p["membro"]["nome"])):
         for clube_id, voto in pessoa["clubes"].items():
             por_clube[str(clube_id)][voto["tier"] - 1].append(
                 {"user_id": pessoa["user_id"], "membro": pessoa["membro"]}
@@ -248,22 +248,16 @@ def get_votos(temporada, votacao_id):
     return {**marcas, "pessoas": list(marcas["pessoas"].values())}
 
 
-def _chave_nome(nome):
-    """Ordem alfabética sem diferenciar acentos nem maiúsculas."""
-    decomposto = unicodedata.normalize("NFKD", nome)
-    return "".join(c for c in decomposto if not unicodedata.combining(c)).casefold()
-
-
 def ordenar_ranking(pessoas):
     """Ordem do ranking com os empatados em ordem alfabética (pessoas já com "membro")."""
-    return sorted(pessoas, key=lambda p: (p["posicao"], _chave_nome(p["membro"]["nome"])))
+    return sorted(pessoas, key=lambda p: (p["posicao"], chave_alfabetica(p["membro"]["nome"])))
 
 
 def montar_tierlist_pessoa(pessoa, temporada):
     """Voto da pessoa separado por tier, com escudo e marcas, em ordem alfabética."""
     clubes = sorted(
         ({**montar_clube(clube_id, temporada), **voto} for clube_id, voto in pessoa["clubes"].items()),
-        key=lambda c: _chave_nome(c["nome"]),
+        key=lambda c: chave_alfabetica(c["nome"]),
     )
     return [
         {"tier": tier, "nome": nome, "clubes": [c for c in clubes if c["tier"] == tier]}

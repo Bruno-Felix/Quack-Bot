@@ -1,6 +1,5 @@
 import asyncio
 import os
-import unicodedata
 from typing import Optional
 
 import discord
@@ -13,6 +12,8 @@ from src.quack_tierlist.projecao import NOMES_TIERS, TAMANHOS_TIERS, TOTAL_CLUBE
 from src.utils.bancos import TEMPORADA_TIERLIST
 from src.utils.clubes_br import arquivo_times, clubes_sem_cadastro, get_clube
 from src.utils.datas import formatar_data
+from src.utils.links_site import link_site
+from src.utils.texto import chave_alfabetica
 from src.utils.triples_colors import get_sort_triples_color
 
 QUACK_BOT_CHANNEL_ID = os.getenv('QUACK_BOT_CHANNEL_ID')
@@ -34,8 +35,7 @@ def texto_clube(clube_id, temporada=None):
 
 def chave_nome_clube(clube_id, temporada):
     """Chave de ordem alfabética: nome do clube sem acentos nem maiúsculas."""
-    decomposto = unicodedata.normalize("NFKD", nome_clube(clube_id, temporada))
-    return "".join(c for c in decomposto if not unicodedata.combining(c)).casefold()
+    return chave_alfabetica(nome_clube(clube_id, temporada))
 
 
 def embed_tierlist(titulo, clubes, descricao=None, temporada=None):
@@ -68,10 +68,9 @@ def link_votos(temporada, votacao_id, user_id):
     Sem SITE_URL válida (http/https) não há link. O endereço sem prefixo é o da
     temporada ativa, então outra temporada também fica sem link.
     """
-    base = (os.getenv("SITE_URL") or "").strip().rstrip("/")
-    if temporada != TEMPORADA_TIERLIST or not base.lower().startswith(("http://", "https://")):
+    if temporada != TEMPORADA_TIERLIST:
         return None
-    return f"{base}/projecao/votos/{votacao_id}/{user_id}"
+    return link_site(f"/projecao/votos/{votacao_id}/{user_id}")
 
 
 def nome_votacao(votacao):

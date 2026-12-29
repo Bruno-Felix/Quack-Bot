@@ -1,0 +1,230 @@
+{% extends "base.html" %}
+{% from "_macros.html" import avatar %}
+{% block titulo %}Ranking da Tierlist · Quack Bet{% endblock %}
+
+{% block cabecalho %}
+<style>
+  /* Faixas de acerto (rotas.faixa_acerto). Sem faixa, o elemento fica neutro. */
+  .rt .baixo { --n: var(--visitante); }
+  .rt .medio { --n: var(--destaque); }
+  .rt .alto { --n: var(--acerto); }
+
+  .rt .aviso { border-left: 3px solid var(--destaque); background: var(--card); padding: 10px 14px; border-radius: 0 8px 8px 0; margin: 0 0 20px; font-size: 14px; color: var(--suave); }
+  .rt .aviso b { display: block; color: var(--texto); }
+  .rt .hero h2 { font-size: 22px; margin: 0 0 8px; }
+  .rt .leg { display: flex; flex-wrap: wrap; gap: 6px 18px; list-style: none; margin: 0 0 14px; padding: 0; font-size: 13px; color: var(--suave); }
+  .rt .leg li { display: flex; align-items: center; gap: 7px; }
+  .rt .leg i { width: 12px; height: 12px; border-radius: 3px; background: var(--n); }
+  .rt a:focus-visible, .rt th:focus-visible, .rt .ini:focus-visible { outline: 2px solid var(--casa); outline-offset: 2px; }
+
+  /* table.ordenavel em blocos: o cabeçalho vira barra de ordenação e cada linha, um bloco. */
+  .rt table, .rt thead, .rt tbody { display: block; }
+  .rt thead { margin-bottom: 10px; }
+  .rt thead tr { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  .rt thead tr::before { content: "Ordenar por"; font-size: 13px; color: var(--suave); margin-right: 4px; }
+  .rt th { border: 1px solid var(--borda); border-radius: 999px; padding: 5px 12px; background: var(--card); }
+  .rt th.ordem { background: var(--destaque-fundo); border-color: transparent; font-weight: 600; }
+  .rt tbody { display: grid; gap: 8px; margin-bottom: 20px; }
+  .rt tbody tr { display: grid; grid-template-columns: 36px minmax(120px, 170px) minmax(0, 1fr) auto; gap: 10px 16px; align-items: center; background: var(--card); border: 1px solid var(--borda); border-radius: 12px; padding: 14px 16px; }
+  .rt td { border: 0; padding: 0; min-width: 0; white-space: normal; font-variant-numeric: tabular-nums; }
+  .rt td.lugar { font-size: 21px; font-weight: 700; text-align: center; }
+  .rt td .pessoa { font-weight: 600; max-width: 100%; overflow-wrap: anywhere; }
+  .rt td .avatar { flex: none; }
+
+  /* Barra da temporada: um trecho por ciclo, sobre o máximo até agora. */
+  .rt .trilha { display: flex; gap: 2px; height: 14px; background: var(--borda); border-radius: 5px; overflow: hidden; margin-bottom: 9px; }
+  .rt .trilha i { background: var(--n); }
+  .rt .trilha i.parcial { background: repeating-linear-gradient(135deg, var(--n) 0 4px, color-mix(in srgb, var(--n) 30%, var(--card)) 4px 8px); }
+
+  .rt .linha { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; }
+  .rt .chips { display: flex; flex-wrap: wrap; gap: 5px; }
+  .rt .chip { display: inline-flex; flex-wrap: wrap; gap: 0 5px; align-items: center; max-width: 100%; padding: 3px 9px; border-radius: 99px; font-size: 12.5px; color: var(--suave); border: 1px solid var(--n, var(--borda)); background: color-mix(in srgb, var(--n, var(--bg)) 16%, var(--card)); }
+  .rt .chip b { color: var(--texto); }
+
+  /* Início x fim: fora do total (azul tracejado) até encerrar; depois, a cor da faixa. */
+  .rt .ini-caixa { position: relative; justify-self: end; }
+  .rt .ini { font: inherit; font-size: 12.5px; font-weight: 400; white-space: nowrap; cursor: help; color: var(--texto); padding: 3px 10px; border-radius: 9px; border: 1px dashed var(--casa); background: color-mix(in srgb, var(--casa) 18%, var(--card)); }
+  .rt .ini.somado { border-style: solid; border-color: var(--n); background: color-mix(in srgb, var(--n) 16%, var(--card)); }
+  .rt .dica { display: none; position: absolute; right: 0; bottom: calc(100% + 7px); z-index: 5; white-space: nowrap; background: var(--texto); color: var(--card); border-radius: 8px; padding: 8px 11px; font-size: 12.5px; line-height: 1.5; }
+  /* Ponte sobre o vão, para o mouse chegar ao balão sem fechá-lo. */
+  .rt .dica::after { content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 7px; }
+  .rt .dica b { display: block; }
+  .rt .ini-caixa:hover .dica, .rt .ini:focus + .dica { display: block; }
+
+  .rt .total { min-width: 92px; text-align: center; border-radius: 11px; padding: 8px 12px; font-size: 13px; color: var(--suave); background: color-mix(in srgb, var(--n) 18%, var(--card)); border: 1px solid var(--n); }
+  .rt .total strong { display: block; font-size: 26px; line-height: 1.1; color: var(--texto); }
+
+  .rt .regras { margin: 0; padding-left: 20px; color: var(--suave); font-size: 14px; }
+  .rt .regras li { margin-bottom: 5px; }
+  .rt .regras b { color: var(--texto); }
+
+  @media (max-width: 800px) {
+    /* Posição, nome e total em cima; barra e ciclos embaixo. */
+    .rt tbody tr { grid-template-columns: 32px minmax(0, 1fr) auto; padding: 12px; gap: 10px; }
+    .rt td.meio { grid-column: 1 / -1; grid-row: 2; }
+    .rt td.soma { grid-column: 3; grid-row: 1; }
+    .rt .total { min-width: 78px; padding: 5px 10px; }
+    .rt .total strong { font-size: 22px; }
+    .rt .chip, .rt .ini, .rt td .pessoa { min-height: 34px; }
+    .rt th { padding: 7px 10px; }
+    .rt thead tr::before { flex-basis: 100%; }
+  }
+  @media (max-width: 360px) {
+    /* Deixa o início x fim quebrar em duas linhas para não espremer os ciclos. */
+    .rt .ini { white-space: normal; max-width: 9em; }
+  }
+</style>
+{% endblock %}
+
+{# "Rodada N"; sem rodada gravada, "Votação" e o dia do fechamento. #}
+{% macro nome_ciclo(ciclo) -%}
+  {%- if ciclo.rodada_referencia is not none -%}Rodada {{ ciclo.rodada_referencia }}
+  {%- else -%}Votação {{ (ciclo.fechada_em | data)[:5] }}{%- endif -%}
+{%- endmacro %}
+
+{# Nomes de um destaque, na ordem que veio: "A", "A e B" ou "A, B e C". #}
+{% macro nomes(user_ids) -%}
+  {%- for user_id in user_ids -%}
+    {%- if not loop.first %}{{ ' e ' if loop.last else ', ' }}{% endif -%}
+    {{ (ranking | selectattr('user_id', 'equalto', user_id) | first).membro.nome }}
+  {%- endfor -%}
+{%- endmacro %}
+
+{% block conteudo %}
+{% set pre = prefixo | default('') %}
+{% set encerrada = estado == 'encerrada' %}
+<div class="rt">
+  <h1>Ranking da Tierlist</h1>
+  <p class="sub">Brasileirão {{ temporada }}{% if ranking %} · {{ ranking | length }} {{ 'pessoa' if ranking | length == 1 else 'pessoas' }} · {% if encerrada %}máximo de {{ maximo }} acertos · temporada encerrada{% else %}máximo de {{ maximo }} acertos até agora{% endif %}{% endif %}</p>
+  <div>{% include "_seletor_ranking.html" %}</div>
+
+  {% if estado == 'sem_votacao' %}
+  <div class="card hero calmo">
+    <h2>Nenhuma votação fechada em {{ temporada }}</h2>
+    <p>O ranking aparece depois que a primeira votação da tierlist fechar no Discord.</p>
+    <a class="botao secundario" href="{{ pre }}/projecao">Ver a projeção</a>
+  </div>
+  {% elif estado == 'aguardando_times' %}
+  <div class="card hero calmo">
+    <h2>O ranking começa quando os {{ total_clubes }} times tiverem jogado</h2>
+    <p>Os votos já fechados estão guardados e entram na conta assim que houver tabela completa.</p>
+    <a class="botao secundario" href="{{ pre }}/projecao/votos">Ver os votos</a>
+  </div>
+  {% else %}
+
+  {% if destaques %}
+  {% set soma = destaques.maior_soma %}
+  {% set previsao = destaques.melhor_previsao %}
+  <div class="metricas">
+    <div class="metrica">
+      <div class="rotulo">Maior soma</div>
+      <div class="valor">{{ nomes(soma.user_ids) }}</div>
+      <div class="detalhe">{{ soma.acertos }} de {{ soma.maximo }} acertos{{ ', empatados' if soma.user_ids | length > 1 }}</div>
+    </div>
+    <div class="metrica">
+      <div class="rotulo">Melhor previsão inicial</div>
+      <div class="valor">{{ nomes(previsao.user_ids) }}</div>
+      <div class="detalhe">{{ previsao.acertos }} de {{ previsao.maximo }} no início x fim{{ ', empatados' if previsao.user_ids | length > 1 }}</div>
+    </div>
+  </div>
+  {% elif jogos_sem_placar %}
+  <p class="aviso"><b>{{ 'Falta' if jogos_sem_placar == 1 else 'Faltam' }} {{ jogos_sem_placar }} {{ 'placar' if jogos_sem_placar == 1 else 'placares' }} para encerrar o ranking</b>Todos os jogos já têm resultado registrado. O total segue parcial e o início x fim só será somado quando os placares chegarem.</p>
+  {% else %}
+  {% set atual = ciclos | last %}
+  <p class="aviso">O ciclo da {{ nome_ciclo(atual) | lower }} é parcial: já entra no total e muda a cada jogo. O início x fim ainda não entra.</p>
+  {% endif %}
+
+  <ul class="leg">
+    <li class="baixo"><i aria-hidden="true"></i>menos de 50% de acerto</li>
+    <li class="medio"><i aria-hidden="true"></i>de 50% até menos de 75%</li>
+    <li class="alto"><i aria-hidden="true"></i>75% ou mais</li>
+  </ul>
+
+  {# Os atributos role mantêm a tabela para o leitor de tela, já que o CSS a transforma em blocos. #}
+  <table class="ordenavel" role="table" aria-label="Ranking da Tierlist">
+    <thead role="rowgroup">
+      <tr role="row">
+        {% set coluna_inicial = 3 %}
+        {% for rotulo, tipo_coluna in [('#', 'posicao'), ('Pessoa', 'texto'), ('Início x fim', 'num'), ('Total', 'num')] %}
+        <th role="columnheader" class="{{ 'ordem' if loop.index0 == coluna_inicial }}" data-tipo="{{ tipo_coluna }}"
+            tabindex="0" aria-sort="{{ 'descending' if loop.index0 == coluna_inicial else 'none' }}">{{ rotulo }}<span class="seta">{{ ' ↓' if loop.index0 == coluna_inicial else ' ↕' }}</span></th>
+        {% endfor %}
+      </tr>
+    </thead>
+    <tbody role="rowgroup">
+      {% for linha in ranking %}
+      {% set votos_url = pre ~ '/projecao/votos/' %}
+      {% set inicio = linha.inicio_fim %}
+      <tr role="row" data-posicao="{{ loop.index0 }}">
+        <td role="cell" class="lugar" data-valor="{{ linha.posicao }}">{{ {1: '👑', 2: '🥈', 3: '🥉'}.get(linha.posicao, linha.posicao) }}</td>
+        <td role="cell" data-valor="{{ linha.membro.nome }}"><a class="pessoa" href="{{ votos_url }}{{ linha.ultima_votacao_id }}/{{ linha.user_id }}">{{ avatar(linha.membro) }}<span>{{ linha.membro.nome }}</span></a></td>
+        <td role="cell" class="meio" data-valor="{{ inicio.acertos }}">
+          <div class="trilha" aria-hidden="true">
+            {%- for voto in linha.ciclos -%}
+            {%- if voto.acertos -%}
+            <i class="{{ faixa_acerto(voto.acertos, total_clubes) }} {{ 'parcial' if ciclos[loop.index0].situacao == 'parcial' }}" style="width: {{ voto.acertos / maximo * 100 }}%"></i>
+            {%- endif -%}
+            {%- endfor -%}
+            {%- if encerrada and inicio.acertos -%}
+            <i class="{{ faixa_acerto(inicio.acertos, total_clubes) }}" style="width: {{ inicio.acertos / maximo * 100 }}%"></i>
+            {%- endif -%}
+          </div>
+          <div class="linha">
+            <div class="chips">
+              {% for voto in linha.ciclos %}
+              {% set ciclo = ciclos[loop.index0] %}
+              {% set sem_tabela = ciclo.situacao == 'sem_tabela' %}
+              {% set etiqueta = 'a' if voto.votou else 'span' %}
+              <{{ etiqueta }} class="chip {{ faixa_acerto(voto.acertos, total_clubes) if not sem_tabela }}"{% if voto.votou %} href="{{ votos_url }}{{ voto.votacao_id }}/{{ linha.user_id }}"{% endif %}>
+                {{ nome_ciclo(ciclo) }}
+                <b>{% if sem_tabela %}–{% elif voto.votou %}{{ voto.acertos }}/{{ total_clubes }}{% else %}0{% endif %}</b>
+                {% if sem_tabela %}sem tabela{% elif not voto.votou %}não votou{% elif ciclo.situacao == 'parcial' %}parcial{% endif %}
+              </{{ etiqueta }}>
+              {% endfor %}
+            </div>
+            <span class="ini-caixa">
+              <button type="button" class="ini {{ 'somado ' ~ faixa_acerto(inicio.acertos, total_clubes) if encerrada }}" aria-describedby="dica-{{ loop.index }}">Início x fim <b>{{ inicio.acertos ~ '/' ~ total_clubes if inicio.votou else 0 }}</b>{{ '' if inicio.votou else ' não votou' }}</button>
+              <span class="dica" role="tooltip" id="dica-{{ loop.index }}"><b>{{ 'Somado ao total' if encerrada else 'Fora do total' }}</b>Erro (desempate): {{ linha.erro }}</span>
+            </span>
+          </div>
+        </td>
+        <td role="cell" class="soma" data-valor="{{ linha.total }}">
+          <div class="total {{ faixa_acerto(linha.total, maximo) }}"><strong>{{ linha.total }}</strong>de {{ maximo }}</div>
+        </td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+  {% endif %}
+
+  <div class="card">
+    <h2>Como funciona</h2>
+    <ol class="regras">
+      <li><b>Ciclos:</b> cada um vai de uma votação até o fechamento da seguinte. Vale 1 acerto por time no tier certo, até {{ total_clubes }}.</li>
+      <li><b>Parcial:</b> o último ciclo já entra no total e muda a cada jogo.</li>
+      <li><b>Início x fim:</b> compara a primeira votação com a tabela final. Durante o campeonato é só uma prévia; é somado quando a temporada encerrar.</li>
+      <li><b>Empate:</b> vence o menor erro, a soma de quantos tiers cada time ficou distante. Quem não votou recebe 0 acertos e erro {{ erro_maximo }}. Se o erro também empatar, a posição é dividida.</li>
+      <li>Em “Votos”, os números podem ser diferentes: lá a comparação é com a tabela atual ou a do fechamento da própria votação.</li>
+    </ol>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+{% if ranking %}
+{% include "_ordenavel.html" %}
+<script>
+  // Detalhes do início x fim: o CSS mostra no mouse e no foco. No toque, nem todo navegador
+  // foca o botão nem tira o foco ao tocar fora.
+  (() => {
+    const aberto = () => (document.activeElement.matches(".ini") ? document.activeElement : null);
+    document.querySelectorAll(".ini").forEach((botao) => botao.addEventListener("click", () => botao.focus()));
+    document.addEventListener("pointerdown", (e) => {
+      const botao = aberto();
+      if (botao && !botao.parentElement.contains(e.target)) botao.blur();
+    });
+    document.addEventListener("keydown", (e) => { if (e.key === "Escape") aberto()?.blur(); });
+  })();
+</script>
+{% endif %}
+{% endblock %}

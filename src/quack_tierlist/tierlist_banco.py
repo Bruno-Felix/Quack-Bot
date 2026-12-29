@@ -408,23 +408,61 @@ def get_dados_votacao(temporada, votacao_id):
         cursor.execute("SELECT clube_id, tier FROM tierlists WHERE votacao_id = ?", (votacao_id,))
         tiers_servidor = dict(cursor.fetchall())
 
-        colunas = (
-            "partida_id", "rodada", "partida_data", "clube_casa_id",
-            "clube_visitante_id", "placar_casa", "placar_visitante",
-        )
-        cursor.execute(f"SELECT {', '.join(colunas)} FROM partidas WHERE temporada = ?", (temporada,))
-        partidas = [dict(zip(colunas, r)) for r in cursor.fetchall()]
-
         return {
             "votacao_id": votacao[0],
             "rodada_referencia": votacao[1],
             "fechada_em": votacao[2],
             "votos": votos,
             "tiers_servidor": tiers_servidor,
-            "partidas": partidas,
+            "partidas": _ler_partidas(cursor, temporada),
         }
 
     return _ler_votos_fechados(temporada, "get_dados_votacao", leitura)
+
+
+def _ler_partidas(cursor, temporada):
+    colunas = (
+        "partida_id", "rodada", "partida_data", "clube_casa_id",
+        "clube_visitante_id", "placar_casa", "placar_visitante",
+    )
+    cursor.execute(f"SELECT {', '.join(colunas)} FROM partidas WHERE temporada = ?", (temporada,))
+    return [dict(zip(colunas, r)) for r in cursor.fetchall()]
+
+
+def get_dados_ranking(temporada):
+    """Tudo o que o Ranking da Tierlist lê do banco da tierlist.
+
+    None antes de 2027 ou sem o arquivo da temporada.
+    {"votacoes": [{"votacao_id", "rodada_referencia", "fechada_em",
+                   "votos": {user_id (str): {clube_id: tier}}}],  # só fechadas, a mais antiga primeiro
+     "partidas": [dicts de todos os jogos da temporada]}
+    """
+    def leitura(cursor):
+        cursor.execute("""
+            SELECT id, rodada_referencia, fechada_em FROM votacoes
+            WHERE temporada = ? AND status = ?
+            ORDER BY fechada_em, id
+        """, (temporada, VOTACAO_FECHADA))
+        votacoes = [
+            {"votacao_id": r[0], "rodada_referencia": r[1], "fechada_em": r[2], "votos": {}}
+            for r in cursor.fetchall()
+        ]
+        votos_por_votacao = {v["votacao_id"]: v["votos"] for v in votacoes}
+
+        cursor.execute("""
+            SELECT votos.votacao_id, votos.user_id, votos.clube_id, votos.tier
+            FROM votos
+            JOIN votacoes ON votacoes.id = votos.votacao_id
+            WHERE votacoes.temporada = ? AND votacoes.status = ?
+        """, (temporada, VOTACAO_FECHADA))
+        for votacao_id, user_id, clube_id, tier in cursor.fetchall():
+            # Votação fechada entre as duas consultas não está na lista.
+            if votacao_id in votos_por_votacao:
+                votos_por_votacao[votacao_id].setdefault(user_id, {})[clube_id] = tier
+
+        return {"votacoes": votacoes, "partidas": _ler_partidas(cursor, temporada)}
+
+    return _ler_votos_fechados(temporada, "get_dados_ranking", leitura)
 
 
 def validar_tiers(tiers, clube_ids):

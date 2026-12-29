@@ -71,6 +71,8 @@ palpites (
 | 3 | Finalizado (resultado registrado e pontuado) |
 | 4 | Arquivado (sem resultado, encerrado de vez; `quack_banco.STATUS_ARQUIVADO`) |
 
+Os status também decidem o encerramento do [Ranking da Tierlist](quack_tierlist.md#ranking-da-tierlist): a temporada só encerra com os jogos em 3 (`STATUS_FINALIZADO`) ou 4, com até 10 confrontos fora do banco. `quack_banco.get_status_por_confronto(temporada)` os lê em somente leitura.
+
 ```mermaid
 stateDiagram-v2
     [*] --> 0: sincronização (rotina ou /catalogar_jogos)
