@@ -103,7 +103,7 @@ Cada um devolve os arquivos alterados, o que mudou e como verificar. Se um dev p
 
 Chame os três **na mesma mensagem**. Nenhum deles altera o projeto:
 
-- `guardiao-dados` (diff): plano, veredito anterior, autorizações do usuário e arquivos alterados.
+- `guardiao-dados` (diff): plano, veredito anterior, autorizações do usuário e arquivos alterados. Faça uma chamada nova com `model: "sonnet"`, sem continuar a do plano, que é em Opus. Vale também para as repetições.
 - `analista-qualidade`: plano e arquivos alterados.
 - `testador`: plano, arquivos alterados e o "como verificar" dos devs.
 
@@ -161,6 +161,16 @@ Closes #<nº>   <!-- só se houver issue -->
 
 Se o push ou o PR falhar, mostre o erro e pare. Não force push.
 
+### Conflito com a `develop`
+
+Quando o PR tiver conflito, ou o usuário pedir para atualizar a branch:
+
+1. Rode `git fetch` e `git merge origin/develop` na branch da task (a regra de nunca fazer merge é sobre o PR). Liste os arquivos em conflito com `git diff --name-only --diff-filter=U`. Sem conflito, siga para o item 3.
+2. **Um agente por área em conflito, sem repetir a esteira:** `dev-bot` ou `dev-site` para código e `documentador` para docs, porque cada um só pode escrever na sua área. Resolva você mesmo, com `Edit`, os conflitos de docs em que basta manter os dois lados. Passe ao agente só os arquivos em conflito e o que cada lado mudou, e peça que leia os trechos, não os arquivos inteiros.
+3. **Confira só o que o merge afetou:** compile o projeto e procure marcadores de conflito. Se houve conflito em código, ou se os dois lados mudaram o mesmo arquivo `.py` ou template, chame o `testador` com os casos que passam por esses trechos, dizendo que os outros já passaram. Bateria completa só se o conflito tocar em consulta, conexão, schema ou regra de pontuação.
+4. O `guardiao-dados` (diff) só entra se o conflito tocar em código que lê ou grava dados. O `revisor` só entra se houve conflito em código, e confere apenas a resolução. Conflito só em docs não chama nenhum dos dois.
+5. Faça o commit do merge, envie para a mesma branch e registre em "Testes" o que foi e o que não foi repetido.
+
 ## 8. Resultado e pendências
 
 Mostre o link do PR, o que foi feito, o que passou nos testes, o que não foi testado, as sugestões de qualidade aplicadas e o que falta: revisar e fazer o merge, as condições de deploy e os critérios de aceitação da issue que só dá para conferir depois do merge.
@@ -171,7 +181,7 @@ Depois, cuide dos achados **desta execução**:
 2. **Pergunte** com `AskUserQuestion`: "Encontrei N pendências nesta implementação (x altas, y médias, z baixas). Quer conversar sobre elas agora?" Mostre antes os títulos, por gravidade.
    - **Agora não:** documente todas.
    - **Conversar:** pergunte sobre quais e siga as seções 2 e 3 de `.claude/skills/pendencias/SKILL.md`. Fale só das pendências desta execução. Cada uma vira task, é documentada ou é descartada. As que o usuário não quiser discutir são documentadas.
-3. **Documentar** é com o `documentador`: numa chamada só, passe os blocos completos, a origem (issue ou título, e a data) e peça os arquivos em `docs/pendencias/`.
+3. **Documentar** é com o `documentador`: numa chamada nova e única, com `model: "haiku"`, passe os blocos completos, a origem (issue ou título, e a data) e peça os arquivos em `docs/pendencias/`.
 4. Atualize o `Destino` de cada achado no registro: `task #<nº>`, `documentada em docs/pendencias/<arquivo>` ou `descartada: <motivo>`.
 5. Faça um commit `docs:` só com o registro e as pendências. Veja o PR com `gh pr view --json state`: se estiver aberto, envie para a mesma branch; se já foi mergeado, crie `docs/pendencias-<slug>` a partir de `origin/develop` e abra outro PR.
 
