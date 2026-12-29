@@ -2,7 +2,7 @@
 
 ### Funcionalidades
 
-- **Quack Bet (Brasileirão):** palpites de vitória, empate ou derrota, feitos por reação na mensagem de cada jogo. Quem acerta ganha mais pontos quanto menos gente acertou. Se um jogo com palpites for adiado em mais de 5 dias, ou ficar sem data, os palpites são apagados e o jogo é postado de novo quando tiver nova data.
+- **Quack Bet (Brasileirão):** palpites de vitória, empate ou derrota, feitos por reação na mensagem de cada jogo. Quem acerta ganha mais pontos quanto menos gente acertou. Se um jogo com palpites for adiado em mais de 5 dias, ou ficar sem data, os palpites são apagados e o jogo é postado de novo quando tiver nova data. O bot e o site mostram a rodada de cada jogo (tabela da CBF, a partir de 2027).
   - `/proximos_jogos`: próximos jogos cadastrados.
   - `/ranking_quack_bet`: ranking por pontos, por acertos ou da Tierlist.
 - **Quack Bet da Copa 2026:** encerrado, só para consulta.

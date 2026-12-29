@@ -7,11 +7,15 @@ paths:
     - 'src/utils/datas.py'
     - 'src/data/times_br.json'
     - 'src/data/times_br_2027.json'
+    - 'src/utils/rodadas_br.py'
+    - 'src/data/rodadas_br_2027.json'
     - 'src/utils/triples_colors.py'
     - 'src/data/triples_colors.json'
     - 'src/quack_tierlist/ranking.py'
     - 'src/quack_tierlist/ranking_consulta.py'
     - 'src/quack_tierlist/tierlist_banco.py'
+    - 'src/quack_tierlist/projecao.py'
+    - 'src/quack_tierlist/marcas.py'
     - 'src/utils/links_site.py'
     - 'src/utils/texto.py'
 ---
@@ -25,7 +29,7 @@ Este Cog expõe os comandos de **consulta** do Quack Bet. A operação (cataloga
 
 ## Inicialização
 
-`QuackBet.__init__` chama `quack_banco.setup_quack_bet_database()`, que cria (se não existirem) as tabelas `usuarios`, `jogos` e `palpites`. Por isso o Cog `QuackBetApostas` depende deste ter sido carregado.
+`QuackBet.__init__` chama `quack_banco.setup_quack_bet_database()`, que cria (se não existirem) as tabelas `usuarios`, `jogos` e `palpites`, e acrescenta a coluna `jogos.rodada` se ela faltar (ver [quack_bet_aposta.md](quack_bet_aposta.md#schema-quack_bet_ano_brdb)). Por isso o Cog `QuackBetApostas` depende deste ter sido carregado.
 
 ---
 
@@ -40,7 +44,7 @@ Mostra os próximos jogos cadastrados.
 
 1. `quack_banco.get_proximos_jogos(limite=15)`:
    ```sql
-   SELECT partida_id, partida_data, clube_casa, clube_visitante, status
+   SELECT partida_id, partida_data, clube_casa, clube_visitante, status, rodada
    FROM jogos
    WHERE partida_data >= :agora
    ORDER BY partida_data ASC
@@ -51,7 +55,7 @@ Mostra os próximos jogos cadastrados.
 3. Para cada jogo, a temporada é o ano de `partida_data` (`temporada_do_jogo`), e o título vem de `clubes_br.titulo_confronto` (cadastro daquela temporada; clube ausente vira `Clube {id}` e emoji vazio é omitido).
 4. Monta um embed `Quack Bet • Próximos Jogos <:brasileirao:…>` com cor aleatória; um campo por jogo:
    - nome: `{emoji} {Casa} x {Visitante} {emoji}`
-   - valor: `datas.formatar_data(partida_data, horario_confirmado)` (`src/utils/datas.py`) → `27/01/2027 16:00`, ou `27/01/2027 · horário a definir`.
+   - valor: `datas.formatar_data(partida_data, horario_confirmado)` (`src/utils/datas.py`) → `27/01/2027 16:00`, ou `27/01/2027 · horário a definir`. Com rodada gravada no jogo, `Rodada 5 · ` vem antes (`texto_com_rodada`; ver [quack_bet_aposta.md](quack_bet_aposta.md#rodada-do-jogo)).
 5. Sem jogos → campo "Sem jogos agendados".
 
 ### Horário confirmado

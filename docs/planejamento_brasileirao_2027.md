@@ -99,6 +99,23 @@ Detalhes em [.claude/rules/quack_bet_aposta.md](../.claude/rules/quack_bet_apost
 5. Ligar e acompanhar no log as linhas `[adiamento]` e `[sincronizacao] jogo id=...`.
 6. Incluir o `.jsonl` no backup periódico, junto com `quack_bet_2027_br.db`.
 
+## Rodada dos jogos (issue #60)
+
+Decisões (28/12/2026): a rodada vem da tabela da CBF (`src/data/rodadas_br_2027.json`), fica na coluna nova `jogos.rodada` de `quack_bet_2027_br.db` e aparece no bot e no site. A sincronização grava a rodada só em jogo inserido ou recadastrado. Os jogos já cadastrados são preenchidos pelo comando temporário `/sincronizar_rodadas` ([.claude/rules/sincronizar_rodadas.md](../.claude/rules/sincronizar_rodadas.md)).
+
+### Roteiro de deploy
+
+1. Parar o bot e, **antes do primeiro start**, copiar `quack_bet_2027_br.db` e o `.jsonl`, se existirem, para fora do servidor. O primeiro start cria a coluna.
+2. Prévia: numa cópia recente do banco de produção, rodar a criação da coluna e a gravação, e conferir (ver [como_testar.md](como_testar.md)).
+3. Enviar o código **sem** a `data/` da raiz e sem `*.db`, mas **com** a `src/data/`, onde está o JSON das rodadas.
+4. Ligar e conferir no log "Schedule Sincronizado!!", a lista "Comandos sincronizados:" completa e a falta de `[rodadas] AVISO`.
+5. Usar `/sincronizar_rodadas` (cargo `quack mod`), de preferência antes de 22/01/2027, quando começam as primeiras postagens.
+6. Conferir a rodada em `/jogos` e em `/proximos_jogos`. Depois, abrir a task para remover o comando.
+
+Se o banco de 2027 ainda não existir em produção (virada feita junto com este deploy), não há o que copiar nem preencher: os jogos já entram com a rodada.
+
+**Caminho de volta:** o código anterior funciona com a coluna a mais.
+
 ## Pendências antes do início de 2027
 
 ### 1. Virada de temporada (obrigatório)

@@ -75,11 +75,14 @@
     <span class="mostrando">Mostrando {{ jogos | length }} jogos</span>
   </form>
 
+    {# Sem jogos na lista não há coluna "Rod.", então o colspan do aviso vazio não muda. #}
+    {% set com_rodada = jogos | rejectattr('rodada', 'none') | list | length > 0 %}
     <div class="tabela-wrap">
       <table>
         <thead>
           <tr>
             <th>Data</th>
+            {% if com_rodada %}<th class="num">Rod.</th>{% endif %}
             <th>Jogo</th>
             <th>Resultado</th>
             <th class="num">1</th>
@@ -92,6 +95,7 @@
           {% for jogo in jogos %}
           <tr>
             <td>{{ jogo.partida_data | data }}</td>
+            {% if com_rodada %}<td class="num">{{ jogo.rodada or '-' }}</td>{% endif %}
             <td>{{ confronto(jogo, pre) }}</td>
             <td>{{ resultado(jogo) }}</td>
             <td class="num">{{ jogo.palpites['1'] }}</td>

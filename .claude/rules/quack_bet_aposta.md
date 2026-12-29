@@ -9,6 +9,8 @@ paths:
     - 'src/utils/clubes_br.py'
     - 'src/data/times_br.json'
     - 'src/data/times_br_2027.json'
+    - 'src/utils/rodadas_br.py'
+    - 'src/data/rodadas_br_2027.json'
     - 'src/schedule.py'
     - 'src/utils/triples_colors.py'
     - 'src/data/triples_colors.json'
@@ -48,7 +50,8 @@ jogos (
   palpites_empate           INTEGER DEFAULT 0,
   palpites_clube_visitante  INTEGER DEFAULT 0,
   resultado                 TEXT,     -- '1' | 'E' | '2'
-  message_id                TEXT      -- mensagem do Discord com as reações
+  message_id                TEXT,     -- mensagem do Discord com as reações
+  rodada                    INTEGER   -- rodada da CBF; NULL se não houver
 )
 
 palpites (
@@ -60,6 +63,28 @@ palpites (
 ```
 
 > Há dois identificadores de jogo: `jogos.id` (interno, usado em `palpites.jogo_id`; não muda na linha, mas um jogo apagado por adiamento e recadastrado ganha outro) e `jogos.partida_id` (da API, exibido nos rodapés `ID: …` e usado em `/registrar_resultado`; pode mudar na sincronização enquanto o jogo está em status 0 ou 1).
+
+A coluna `rodada` é criada no start por `setup_quack_bet_database()`: no `CREATE TABLE` de banco novo, ou por `ALTER TABLE jogos ADD COLUMN rodada INTEGER` se o banco já existir sem ela (os jogos ficam sem rodada). Só o banco da temporada ativa é alterado. Se o `ALTER` falhar (ex.: banco travado), o erro sobe, o Cog `QuackBet` não carrega e `load_commands` para ali: os Cogs seguintes, a sincronização dos comandos e o agendador também não iniciam (ver [arquitetura.md](arquitetura.md#pontos-de-atenção-gerais)).
+
+## Rodada do jogo
+
+A ESPN não informa a rodada. Ela vem de `src/data/rodadas_br_2027.json` (tabela da CBF, `"rodada": [[mandante, visitante], …]`, IDs da ESPN), lida por `src/utils/rodadas_br.py` (usado pelo bot e pelo site). O mapa `RODADAS_POR_TEMPORADA` só tem 2027.
+
+- A sincronização grava a rodada **ao inserir** um jogo, novo ou recadastrado por adiamento (volta com a mesma rodada). Ela **nunca muda nem preenche** a rodada de um jogo existente.
+- Confronto fora do JSON ou temporada sem arquivo → `NULL`. JSON ausente ou inválido → `[rodadas] AVISO` no log (um por jogo consultado) e o jogo entra sem rodada.
+- Jogos cadastrados antes da coluna são preenchidos pelo comando temporário [`/sincronizar_rodadas`](sincronizar_rodadas.md).
+- A cópia `.jsonl` dos jogos apagados guarda a rodada.
+
+**Nas mensagens** (`texto_com_rodada`), jogo sem rodada sai sem nada a mais:
+
+| Onde | Como aparece |
+|---|---|
+| Mensagem de palpites | `Rodada 5 · {partida_data}` |
+| Jogo adiado | `Rodada 5 · Nova data: …`, ou só `Rodada 5`, abaixo do aviso |
+| Aviso de encerramento, `/registrar_resultado`, `/arquivar_jogo` | linha `Rodada 5` acima do texto da descrição |
+| `/listar_jogos` | `📅 Rodada 5 · {data} \| 🆔 …` |
+| `/listar_palpites` | título `Palpites do jogo {id} · Rodada 5` |
+| `/proximos_jogos` | ver [quack_bet.md](quack_bet.md#proximos_jogos) |
 
 ## Status do jogo
 
@@ -115,14 +140,14 @@ Função síncrona (chamada com `asyncio.to_thread`). Devolve `(quantidade de no
 
 | Situação no banco | O que faz |
 |---|---|
-| Confronto não existe | `INSERT` (status 0) |
+| Confronto não existe | `INSERT` (status 0), com a [rodada](#rodada-do-jogo) |
 | Um jogo com status 0 ou 1 | Atualiza `partida_id` e `partida_data`, se mudaram (`rowcount != 1` desfaz tudo) |
 | Um jogo com status 2 | Atualiza só `partida_data`, sem reabrir os palpites; o `partida_id` não muda, para continuar igual ao da mensagem de encerramento. Com confronto `duplicado`, nada muda |
 | Um jogo com status 3 ou 4 | Nada |
 | Jogo com status 1 ou 2 a apagar por adiamento | Ver [Jogos adiados](#jogos-adiados) |
 | Mais de um jogo com o confronto | Nenhum é atualizado nem apagado; `[sincronizacao] AVISO` |
 
-Se um `partida_id` gravado agora ficar em mais de um jogo → `ValueError` e nada é gravado (dois jogos podem trocar de ID entre si). A atualização nunca altera `status`, `message_id`, clubes nem contagens. Depois do `commit`, o log recebe os avisos de adiamento, os apagados e cada alteração (`[sincronizacao] jogo id=… status=… partida_id A -> B, partida_data X -> Y`). Uma falha ao escrever esse log é ignorada.
+Se um `partida_id` gravado agora ficar em mais de um jogo → `ValueError` e nada é gravado (dois jogos podem trocar de ID entre si). A atualização nunca altera `status`, `message_id`, clubes, contagens nem `rodada`. Depois do `commit`, o log recebe os avisos de adiamento, os apagados e cada alteração (`[sincronizacao] jogo id=… status=… partida_id A -> B, partida_data X -> Y`). Uma falha ao escrever esse log é ignorada.
 
 **Jogo com palpites (status 1 ou 2)** mantém a data antiga se a nova for posterior em **mais de 5 dias** de calendário (`DIAS_DE_TOLERANCIA_ADIAMENTO`). Com até 5 dias (inclusive mesmo dia e antecipação), a data é atualizada na primeira sincronização, no banco e na mensagem postada.
 
@@ -269,7 +294,7 @@ Efeitos: o jogo deixa de ser pego por `processar_palpites` (`status IN (0, 1)`),
 1. Status inválido → `❌ Status inválido. Use apenas: 0, 1, 2, 3 ou 4.`
 2. `get_jogos_por_status(status)` → `SELECT … WHERE status = ? ORDER BY partida_data ASC`.
 3. Vazio → `📭 Nenhum jogo encontrado com esse status.`
-4. Embed `Quack Bet • Jogos {Cadastrados|Postados|Palpites encerrados|Finalizados|Arquivados}` com **até 20** jogos: confronto e `📅 {data} | 🆔 {partida_id} {message_id}`. A `{data}` é a do banco, sem passar por `horario_confirmado`.
+4. Embed `Quack Bet • Jogos {Cadastrados|Postados|Palpites encerrados|Finalizados|Arquivados}` com **até 20** jogos: confronto e `📅 {data} | 🆔 {partida_id} {message_id}` (com a rodada antes da data, se houver). A `{data}` é a do banco, sem passar por `horario_confirmado`.
 
 Útil para descobrir o `partida_id` antes de `/registrar_resultado` (status 2) ou `/arquivar_jogo`, para conferir se o `message_id` foi gravado e para conferir os arquivados.
 
@@ -291,7 +316,7 @@ Efeitos: o jogo deixa de ser pego por `processar_palpites` (`status IN (0, 1)`),
 
 1. `listar_palpites_jogo(jogo_id)` → `SELECT user_id, palpite FROM palpites WHERE jogo_id = ?`.
 2. Vazio → "Nenhum palpite encontrado para este jogo."
-3. Texto: `📊 **Palpites do jogo {id}:**` + uma linha `• <@user> → \`palpite\`` por palpite.
+3. Texto: `📊 **Palpites do jogo {id}:**` (com ` · Rodada N` no título, lida por `get_jogo`, se houver) + uma linha `• <@user> → \`palpite\`` por palpite.
 
 ### `/atualizar_usuario` (desativado)
 
@@ -327,7 +352,7 @@ Mensagem inexistente ou sem permissão → desiste e avisa (`[embed] AVISO`). Ou
    - Seleciona jogos `status = 0`, `message_id IS NULL` e `partida_data` entre agora (Brasília) e agora + **5 dias** (`DIAS_ANTECEDENCIA_POSTAGEM`), ordenados por data.
    - Descarta os confrontos sem horário confirmado, com `[postagem] AVISO` no log.
 2. No canal `QUACK_BOT_CHANNEL_ID`, para cada jogo:
-   - Embed: confronto, data e rodapé `ID: {partida_id}`, mais a linha de jogo remarcado se o confronto estiver em `confrontos_remarcados`.
+   - Embed: confronto, rodada (se houver) e data, rodapé `ID: {partida_id}`, mais a linha de jogo remarcado se o confronto estiver em `confrontos_remarcados`.
    - Reações `1️⃣`, `🇪`, `2️⃣`.
    - `atualizar_message_id(partida_id, message.id)` grava o `message_id` e muda para **status 1** (filtrando por `partida_id`).
    - Erro num jogo vai para o log (`[postagem] ERRO`) e não impede os seguintes. Se o envio falhar, é tentado de novo na hora seguinte.
@@ -367,9 +392,9 @@ Função de uso único em `quack_banco.py`, com um dicionário fixo `partida_id 
 7. **Banco travado durante o fechamento:** `_fechar_jogo` abre a transação no primeiro palpite e a mantém enquanto lê as demais reações. `/registrar_resultado` ou `/arquivar_jogo` nesse intervalo podem falhar com "database is locked", sem resposta.
 8. **Mais de uma reação por usuário:** quem reage em `1️⃣` e `2️⃣` gera duas linhas em `palpites`, conta duas vezes no total e pode pontuar com qualquer um dos resultados.
 9. **Sem atomicidade:** `registrar_resultado` grava `status = 3` e fecha a conexão antes de pontuar. Se `pontuar_usuarios` falhar, o jogo fica finalizado sem pontos e não pode ser registrado de novo.
-10. **Sem permissão:** qualquer membro pode catalogar, registrar resultados e listar palpites. `/arquivar_jogo` é o único comando com checagem de cargo (`quack mod`).
+10. **Sem permissão:** qualquer membro pode catalogar, registrar resultados e listar palpites. Só `/arquivar_jogo` e o temporário [`/sincronizar_rodadas`](sincronizar_rodadas.md) checam o cargo (`quack mod`).
 11. **`resultado` é case-sensitive**: `e` minúsculo é rejeitado.
-12. **Banco por temporada depende da constante:** `usuarios.pontos`/`acertos` são acumulados e `jogos` não tem coluna de temporada. A próxima virada exige trocar `TEMPORADA_QUACK_BET` e cadastrar os clubes do ano em `clubes_br.py`. A sincronização só grava jogos do ano da constante.
+12. **Banco por temporada depende da constante:** `usuarios.pontos`/`acertos` são acumulados e `jogos` não tem coluna de temporada. A próxima virada exige trocar `TEMPORADA_QUACK_BET` e cadastrar os clubes do ano em `clubes_br.py` e, para os jogos terem rodada, o JSON do ano em `RODADAS_POR_TEMPORADA` (`src/utils/rodadas_br.py`). A sincronização só grava jogos do ano da constante.
 13. **Arquivar é irreversível pelo bot:** não há `/desarquivar_jogo`. Reverter exige editar o banco à mão, e o status anterior só está na linha `[arquivar_jogo]` do log. Fazer backup do `.db` antes de arquivar em produção.
 14. **`/proximos_jogos` lista jogos arquivados com data futura:** o status 4 não entra em `fechar_palpites`, mas `/proximos_jogos` não filtra status.
 15. **`/listar_jogos` mostra horário provisório como certo:** em status 0, a data do banco aparece sem indicar se a ESPN já confirmou o horário.

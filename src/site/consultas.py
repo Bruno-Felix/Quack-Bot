@@ -103,6 +103,8 @@ def montar_jogo(row):
         "id": row["id"],
         "partida_id": row["partida_id"],
         "partida_data": row["partida_data"],
+        # Só o banco de 2027 tem a coluna, e ele pode ainda não ter sido atualizado pelo bot.
+        "rodada": row["rodada"] if "rodada" in row.keys() else None,
         "status": row["status"],
         "status_nome": STATUS_NOMES.get(row["status"], str(row["status"])),
         "casa": montar_clube(row["clube_casa"], temporada),

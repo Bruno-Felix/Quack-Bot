@@ -5,7 +5,8 @@
 {% block conteudo %}
   {% set pre = prefixo | default('') %}
   <h1 class="confronto">{{ escudo(jogo.casa) }} {{ jogo.casa.nome }} x {{ jogo.visitante.nome }} {{ escudo(jogo.visitante) }}</h1>
-  <p class="sub">{{ jogo.partida_data | data(jogo.horario_confirmado | default(true)) }}{% if jogo.fase_nome %} · {{ jogo.fase_nome }}{% endif %} · ID {{ jogo.partida_id }}</p>
+  {# Os jogos da Copa têm "rodada" para os pontos, mas a tela dela não a mostra. #}
+  <p class="sub">{{ jogo.partida_data | data(jogo.horario_confirmado | default(true)) }}{% if jogo.fase_nome %} · {{ jogo.fase_nome }}{% elif campeonato | default('brasileirao') != 'copa' and jogo.rodada is not none %} · Rodada {{ jogo.rodada }}{% endif %} · ID {{ jogo.partida_id }}</p>
 
   <div class="metricas">
     <div class="metrica">
