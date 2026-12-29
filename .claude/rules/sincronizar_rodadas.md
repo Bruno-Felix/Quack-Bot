@@ -24,7 +24,7 @@ Comando para usar **uma vez** (issue #60): grava a rodada nos jogos que já esta
 **Resposta:** pública.
 
 1. Se o Cog `QuackBetApostas` não estiver carregado → recusa, sem gravar.
-2. Sob a trava `trava_jogos` (a da rotina e do `/catalogar_jogos`), `sincronizar_rodadas()` em `asyncio.to_thread`:
+2. Sob a trava `trava_jogos` (a da rotina, do `/catalogar_jogos`, do registro manual de resultado e do `/arquivar_jogo`), `sincronizar_rodadas()` em `asyncio.to_thread`:
    - lê o JSON de rodadas da `TEMPORADA_QUACK_BET`. Ausente, inválido, vazio ou temporada sem entrada → `ValueError`, sem gravar;
    - numa única transação (`BEGIN IMMEDIATE`; `rollback` em erro), compara **todos** os jogos, em qualquer status, pelo confronto;
    - `UPDATE jogos SET rodada = ? WHERE id = ?` só onde a rodada está vazia ou é diferente do JSON. Nenhuma outra coluna ou tabela muda;

@@ -2,7 +2,7 @@
 - Tipo: dívida técnica
 - Gravidade: baixa
 - Origem: times de 2027, 22/12/2026
-- Onde: `src/quack_tierlist/tierlist_banco.py` (`salvar_partidas` e outras) e `src/quack_bet/quack_banco.py`
+- Onde: `src/quack_bet/quack_banco.py` (`atualizar_message_id` e outras) e `src/quack_tierlist/tierlist_banco.py`
 
 **O que acontece:** Na maioria das funções, a conexão só é fechada se tudo der certo, sem `try/finally`.
 

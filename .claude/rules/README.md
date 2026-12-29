@@ -21,7 +21,7 @@ Os arquivos estão em `.claude/rules/`. Cada um tem um frontmatter `paths:` com 
 |---|---|---|
 | [arquitetura.md](arquitetura.md) | Inicialização, scheduler, bancos, utilitários, variáveis de ambiente | — |
 | [quack_bet.md](quack_bet.md) | Quack Bet (Brasileirão) — consulta | `/proximos_jogos`, `/ranking_quack_bet` |
-| [quack_bet_aposta.md](quack_bet_aposta.md) | Quack Bet (Brasileirão) — operação e pontuação | `/catalogar_jogos`, `/registrar_resultado`, `/arquivar_jogo`, `/listar_jogos`, `/listar_usuarios`, `/listar_palpites` + tarefas automáticas |
+| [quack_bet_aposta.md](quack_bet_aposta.md) | Quack Bet (Brasileirão) — operação e pontuação | `/catalogar_jogos`, `/registrar_resultado`, `/arquivar_jogo`, `/listar_jogos`, `/listar_usuarios`, `/listar_palpites` + tarefas automáticas (inclui o resultado pela ESPN) |
 | [sincronizar_rodadas.md](sincronizar_rodadas.md) | **Temporário:** grava a rodada nos jogos já cadastrados (remover depois de usar) | `/sincronizar_rodadas` |
 | [quack_bet_copa.md](quack_bet_copa.md) | Quack Bet da Copa do Mundo 2026 (encerrada, só consulta) | `/ranking_copa` |
 | [guess.md](guess.md) | Jogo de adivinhar idol de K-pop | `/guess_idol`, `!guess`, `!gs` |

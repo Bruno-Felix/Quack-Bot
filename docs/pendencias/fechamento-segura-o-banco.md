@@ -6,8 +6,8 @@
 
 **O que acontece:** A transação de escrita começa no primeiro palpite gravado e fica aberta enquanto o bot busca os demais usuários de cada reação no Discord. O comportamento é anterior à issue #28 (estava em `processar_palpites`).
 
-**Quando acontece:** Se alguém usar `/registrar_resultado` ou `/arquivar_jogo` durante a leitura das reações, na rotina das :00 ou :30.
+**Quando acontece:** Na rotina das :00 ou :30, durante a leitura das reações. Desde a issue #56, `/registrar_resultado` e `/arquivar_jogo` esperam a trava da rotina, então não gravam mais nesse intervalo.
 
-**Impacto:** Como o SQLite roda no loop do Discord, o bot pode travar por cerca de 5 segundos, e o comando falha com "database is locked", sem resposta no Discord. Nenhum dado é corrompido, e o comando pode ser repetido. O cenário vem da leitura do código e não foi reproduzido.
+**Impacto:** Pela leitura do código, nenhum comando do bot grava no banco dos palpites fora da trava, então o erro "database is locked" que motivou a pendência não deve mais ocorrer por eles. Uma escrita de fora do bot nesse intervalo ainda falharia. Não foi reproduzido.
 
 **Sugestão:** Ler todas as reações para uma lista e só depois abrir a conexão e gravar.
