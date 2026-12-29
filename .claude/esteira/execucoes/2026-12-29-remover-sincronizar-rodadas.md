@@ -17,8 +17,8 @@
 | Testador | concluída | PASSOU |
 | Documentador | concluída | 7 `.md` editados e 1 apagado; depois, 1 ajuste de texto pedido pelo revisor |
 | Revisor | concluída | APROVADO, com 1 ajuste menor |
-| PR | em andamento | |
-| Pendências | pendente | |
+| PR | concluída | https://github.com/Bruno-Felix/Quack-Bot/pull/67 |
+| Pendências | concluída | Usuário preferiu não conversar agora; 1 documentada, 2 já existiam |
 
 ## Decisões da entrevista
 | Decisão | Escolha | Origem |
@@ -125,7 +125,7 @@ APROVADO. Ajuste menor: a nota do planejamento dizia que as rodadas foram confer
 **Impacto:** alguém pode seguir um roteiro vencido. Um dos passos manda confirmar que `quack_bet_2027_br.db` ainda não existe em produção, mas ele já existe e tem os 380 jogos.
 **Sugestão:** confirmar com o usuário, marcar os dois roteiros como concluídos e manter os avisos de backup e o caminho de volta. Pode entrar na pendência `documentacao-desatualizada.md`, que já cita a seção da virada, mas não este ponto.
 - Etapa: planejador
-- Destino: a tratar
+- Destino: documentada em `docs/pendencias/documentacao-desatualizada.md`
 
 ### Um Cog que falha ao carregar impede o bot inteiro de funcionar
 - Tipo: risco
@@ -137,4 +137,4 @@ APROVADO. Ajuste menor: a nota do planejamento dizia que as rodadas foram confer
 **Impacto:** o bot fica online, mas não posta nem fecha palpites e não registra resultados. O roteiro da virada já avisa desse risco, mas o código não o trata.
 **Sugestão:** tratar o erro por Cog, registrar qual falhou e seguir com os demais. Decidir se a falta de um Cog essencial deve impedir o start.
 - Etapa: guardiao-dados (plano)
-- Destino: a tratar
+- Destino: já está em `docs/pendencias/cog-com-erro-para-o-bot.md`
