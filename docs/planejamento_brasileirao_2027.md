@@ -99,22 +99,36 @@ Detalhes em [.claude/rules/quack_bet_aposta.md](../.claude/rules/quack_bet_apost
 5. Ligar e acompanhar no log as linhas `[adiamento]` e `[sincronizacao] jogo id=...`.
 6. Incluir o `.jsonl` no backup periódico, junto com `quack_bet_2027_br.db`.
 
+## Resultado pelo placar (issue #56)
+
+Decisões (28/12/2026):
+- o placar é a única informação de resultado, usada nos palpites e na projeção, venha da ESPN ou de um `quack mod`; o primeiro registro é definitivo;
+- o bot registra sozinho após o mesmo placar final em duas consultas com 20 minutos ou mais;
+- sem resultado 2h30 após o início, avisa no canal uma vez;
+- `/registrar_resultado` passa a receber os gols, só para `quack mod`, a partir de 1h45 do início e com confirmação;
+- jogo adiado em mais de 5 dias que não foi apagado gera aviso, sem pontuar;
+- palpites e projeção são gravados juntos: se o banco da tierlist falhar, ninguém pontua até resolver.
+
+Detalhes em [.claude/rules/quack_bet_aposta.md](../.claude/rules/quack_bet_aposta.md#registro-do-resultado).
+
 ## Rodada dos jogos (issue #60)
 
 Decisões (28/12/2026): a rodada vem da tabela da CBF (`src/data/rodadas_br_2027.json`), fica na coluna nova `jogos.rodada` de `quack_bet_2027_br.db` e aparece no bot e no site. A sincronização grava a rodada só em jogo inserido ou recadastrado. Os jogos já cadastrados são preenchidos pelo comando temporário `/sincronizar_rodadas` ([.claude/rules/sincronizar_rodadas.md](../.claude/rules/sincronizar_rodadas.md)).
 
-### Roteiro de deploy
+## Roteiro de deploy das issues #56 e #60
 
-1. Parar o bot e, **antes do primeiro start**, copiar `quack_bet_2027_br.db` e o `.jsonl`, se existirem, para fora do servidor. O primeiro start cria a coluna.
-2. Prévia: numa cópia recente do banco de produção, rodar a criação da coluna e a gravação, e conferir (ver [como_testar.md](como_testar.md)).
-3. Enviar o código **sem** a `data/` da raiz e sem `*.db`, mas **com** a `src/data/`, onde está o JSON das rodadas.
-4. Ligar e conferir no log "Schedule Sincronizado!!", a lista "Comandos sincronizados:" completa e a falta de `[rodadas] AVISO`.
-5. Usar `/sincronizar_rodadas` (cargo `quack mod`), de preferência antes de 22/01/2027, quando começam as primeiras postagens.
-6. Conferir a rodada em `/jogos` e em `/proximos_jogos`. Depois, abrir a task para remover o comando.
+1. Subir **antes de 27/01/2027**, data do primeiro jogo, e de preferência antes de 22/01/2027, quando começam as primeiras postagens. Um jogo finalizado pelo comando antigo de resultado fica sem placar na projeção, porque a sincronização não grava placar em jogo finalizado.
+2. Prévia, ainda com o bot no ar: numa cópia recente do banco de produção, rodar a criação da coluna e a gravação das rodadas, e conferir (ver [como_testar.md](como_testar.md)).
+3. Parar o bot e, **antes do primeiro start**, copiar **juntos**, para fora do servidor, `quack_bet_2027_br.db`, `quack_bet_2027_br_tierlist.db` e o `.jsonl` dos jogos adiados, os que existirem (além do backup dos demais `.db`). O primeiro start cria a coluna `jogos.rodada`.
+4. Conferir que os dois bancos não têm `-journal`, `-wal` nem `-shm` ao lado, que o da tierlist existe e que `PRAGMA journal_mode` é `delete` nos dois.
+5. Enviar o código **sem** a `data/` da raiz e sem `*.db`, mas **com** a `src/data/`, onde está o JSON das rodadas.
+6. Ligar e conferir no log "Schedule Sincronizado!!", a lista "Comandos sincronizados:" completa e a falta de `[rodadas] AVISO`. Acompanhar as linhas `[resultado]`.
+7. Usar `/sincronizar_rodadas` (cargo `quack mod`), de preferência antes de 22/01/2027.
+8. Conferir a rodada em `/jogos` e em `/proximos_jogos`. Depois, abrir a task para remover o comando.
 
-Se o banco de 2027 ainda não existir em produção (virada feita junto com este deploy), não há o que copiar nem preencher: os jogos já entram com a rodada.
+Se os bancos de 2027 ainda não existirem em produção (virada feita junto com este deploy), não há o que copiar, conferir antes de ligar nem preencher: os jogos já entram com a rodada. Nesse caso, fazer a conferência do item 4 depois de ligar.
 
-**Caminho de volta:** o código anterior funciona com a coluna a mais.
+O backup e a restauração dos dois bancos são sempre feitos juntos. **Caminho de volta:** o código anterior às duas issues funciona com a coluna a mais, mas a sincronização volta a sobrescrever os placares registrados na mão.
 
 ## Pendências antes do início de 2027
 

@@ -22,6 +22,7 @@
 | Revisão (revisor) | concluída | APROVADO, com 2 ressalvas menores |
 | PR | concluída | https://github.com/Bruno-Felix/Quack-Bot/pull/65 |
 | Conflito com a `develop` (#60) | concluída | Com o OK do usuário, a `develop` foi trazida para a branch e os 4 arquivos em conflito mantiveram os dois lados. Testado numa cópia: 13 Cogs, 12 páginas, ranking em andamento e encerrado igual no comando e na API, `/proximos_jogos` e bancos do projeto com o mesmo hash |
+| Conflito com a `develop` (#56) | concluída | A `develop` foi trazida de novo e os 4 arquivos em conflito (`quack_banco.py`, `CLAUDE.md`, `arquitetura.md`, `quack_tierlist.md`) mantiveram os dois lados. Os docs do ranking foram atualizados para o registro por placar. Testado numa cópia: 13 Cogs, 9 páginas, temporada inteira registrada por `resultados.registrar` (com ID negativo e confronto repetido na projeção), ranking igual no comando e na API em andamento, encerrado e com placar faltando, e bancos do projeto com o mesmo hash |
 | Pendências | concluída | 5 já tratadas ou explicadas; 5 documentadas em `docs/pendencias/` (o usuário não quis discuti-las agora) |
 
 ## Decisões da entrevista

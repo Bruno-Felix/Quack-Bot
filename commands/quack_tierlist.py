@@ -6,6 +6,7 @@ import discord
 from discord import app_commands
 from discord.ext import commands
 
+from src.quack_bet import quack_banco
 from src.quack_tierlist import marcas, tierlist_banco
 from src.quack_tierlist.endpoints_espn import get_partidas_espn
 from src.quack_tierlist.projecao import NOMES_TIERS, TAMANHOS_TIERS, TOTAL_CLUBES
@@ -397,7 +398,9 @@ class QuackTierlist(commands.Cog):
         Só a temporada ativa (TEMPORADA_TIERLIST) é gravada; as outras ficam somente leitura.
         """
         temporada, partidas = await asyncio.to_thread(get_partidas_espn, TEMPORADA_TIERLIST)
-        await asyncio.to_thread(tierlist_banco.salvar_partidas, temporada, partidas)
+        # Lidos logo antes de gravar. Se a leitura falhar, a sincronização é cancelada.
+        controlados = await asyncio.to_thread(quack_banco.get_confrontos_controlados, temporada)
+        await asyncio.to_thread(tierlist_banco.salvar_partidas, temporada, partidas, controlados)
 
         ids_clubes = {p["clube_casa_id"] for p in partidas} | {p["clube_visitante_id"] for p in partidas}
         sem_cadastro = clubes_sem_cadastro(ids_clubes, temporada)

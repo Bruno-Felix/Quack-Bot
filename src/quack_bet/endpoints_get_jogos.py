@@ -38,6 +38,11 @@ def _montar_jogo(evento):
         "horario_confirmado": evento["competitions"][0].get("timeValid") is True,
         "iniciado": situacao.get("state") in ("in", "post") or situacao["completed"],
         "duplicado": False,
+        "placar_casa": partida["placar_casa"],
+        "placar_visitante": partida["placar_visitante"],
+        "encerrado": partida["encerrado"],
+        "finalizado_na_espn": situacao["completed"],
+        "situacao": situacao.get("name"),
     }
 
 
