@@ -20,7 +20,9 @@
 | Correções de qualidade (dev-bot e dev-site) | concluída | Q1 a Q3 aplicadas; saída idêntica à anterior |
 | Documentação (documentador) | concluída | 7 arquivos; interrompida pelo limite de uso e retomada |
 | Revisão (revisor) | concluída | APROVADO, com 2 ressalvas menores |
-| PR | em andamento | |
+| PR | concluída | https://github.com/Bruno-Felix/Quack-Bot/pull/65 |
+| Conflito com a `develop` (#60) | concluída | Com o OK do usuário, a `develop` foi trazida para a branch e os 4 arquivos em conflito mantiveram os dois lados. Testado numa cópia: 13 Cogs, 12 páginas, ranking em andamento e encerrado igual no comando e na API, `/proximos_jogos` e bancos do projeto com o mesmo hash |
+| Pendências | concluída | 5 já tratadas ou explicadas; 5 documentadas em `docs/pendencias/` (o usuário não quis discuti-las agora) |
 
 ## Decisões da entrevista
 Rodada 1:
@@ -275,7 +277,7 @@ Decisões do dev-bot: `jogos_sem_placar` só é maior que zero quando o placar �
 - Gravidade: baixa
 - Onde: `src/site/templates/ranking.html`, bloco `sem_quack_bet`
 - Etapa: revisor
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/ranking-tierlist-sem-link-sem-quack-bet.md
 
 **O que acontece:** o estado vazio "O Quack Bet ainda não começou" não mostra o seletor, então não há link para `/?tipo=tierlist`, embora esse ranking funcione sem aquele banco.
 **Quando acontece:** só se o arquivo do Quack Bet da temporada não existir ou estiver sem tabelas. O bot o cria ao iniciar, então é raro em produção. Visto só no código.
@@ -287,7 +289,7 @@ Decisões do dev-bot: `jogos_sem_placar` só é maior que zero quando o placar �
 - Gravidade: baixa
 - Onde: `C:\Users\bruno\Documents\quack\Quack-Bot\data\quack_bet\quack_bet_2027_br.db`, tabela `jogos`
 - Etapa: guardiao-dados (diff)
-- Destino: a tratar
+- Destino: descartada: a issue #64 registra que o banco atualizado pela #60, já mergeada, foi copiado e conferido em 28/12/2026
 
 **O que acontece:** o arquivo foi alterado às 17:47:55 e tem `rodada INTEGER`, preenchida nos 380 jogos. Nada mais em `jogos` mudou em relação à cópia da worktree.
 **Quando acontece:** a coluna é a mesma que o commit `8b634f4` (#60), da worktree `gravar-a-rodada-dos-jogos-de-2027-e-mostra-la-no`, cria. A origem provável é um teste local da #60, não confirmada. O código da #55 não cria essa coluna.
@@ -299,7 +301,7 @@ Decisões do dev-bot: `jogos_sem_placar` só é maior que zero quando o placar �
 - Gravidade: baixa
 - Onde: `commands/quack_bet.py`, `proximos_jogos`
 - Etapa: analista-qualidade
-- Destino: a tratar
+- Destino: já documentada em docs/pendencias/proximos-jogos-com-tipo-de-interacao-errado.md
 
 **O que acontece:** o parâmetro está anotado como `discord.Integration`, e não como `discord.Interaction`.
 **Quando acontece:** na checagem de tipos, onde o `pyright` aponta 3 erros. Sem falha vista em execução.
@@ -311,7 +313,7 @@ Decisões do dev-bot: `jogos_sem_placar` só é maior que zero quando o placar �
 - Gravidade: baixa
 - Onde: `src/site/consultas.py`, `get_liderancas` (laço sobre `trecho["lideres"]`, um `frozenset`)
 - Etapa: dev-site
-- Destino: a tratar
+- Destino: já documentada em docs/pendencias/lideranca-com-empate-muda-de-ordem.md
 
 **O que acontece:** jogadores com os mesmos dias e vezes saem em ordem diferente em `lideranca.todos`.
 **Quando acontece:** entre execuções do processo, com o mesmo banco. Visto em `/api/2026/ranking`; com a semente de hash fixa, a diferença some.
@@ -323,7 +325,7 @@ Decisões do dev-bot: `jogos_sem_placar` só é maior que zero quando o placar �
 - Gravidade: média
 - Onde: `.claude/agents/designer-site.md`, campo `tools`
 - Etapa: designer-site
-- Destino: a tratar
+- Destino: task #54 (já aberta)
 
 **O que acontece:** o agente lista `mcp__claude-artifacts__*`, mas elas não chegam à sessão, e ele não tem `Write` como alternativa.
 **Quando acontece:** nesta execução e em pelo menos três anteriores, segundo os registros.
@@ -335,7 +337,7 @@ Decisões do dev-bot: `jogos_sem_placar` só é maior que zero quando o placar �
 - Gravidade: baixa
 - Onde: `src/site/templates/votos.html`, placar da pessoa
 - Etapa: designer-site
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/votos-sem-acerto-do-fim-do-ciclo.md
 
 **O que acontece:** a página compara o voto com a tabela atual e com a do próprio fechamento (ou a tierlist do servidor), não com a do fechamento seguinte.
 **Quando acontece:** ao clicar num ciclo terminado do novo ranking.
@@ -347,7 +349,7 @@ Decisões do dev-bot: `jogos_sem_placar` só é maior que zero quando o placar �
 - Gravidade: baixa
 - Onde: `src/quack_tierlist/tierlist_banco.py`, `salvar_partidas`; `src/quack_tierlist/projecao.py`, `calcular_projecao`
 - Etapa: guardiao-dados (plano)
-- Destino: a tratar
+- Destino: já documentada em docs/pendencias/jogos-duplicados-se-espn-trocar-id.md
 
 **O que acontece:** as partidas são gravadas por `partida_id`, e a linha antiga nunca é apagada. `calcular_projecao` soma todas as linhas com placar, sem juntar as do mesmo confronto. A duplicação já está em `.claude/rules/quack_tierlist.md`, mas não a soma em dobro.
 **Quando acontece:** se a ESPN trocar o ID de um jogo que já tinha placar, ou devolver dois eventos encerrados do mesmo confronto. Visto no código, sem caso real.
@@ -359,7 +361,7 @@ Decisões do dev-bot: `jogos_sem_placar` só é maior que zero quando o placar �
 - Gravidade: média
 - Onde: `commands/quack_bet.py`, `ranking_quack_bet`
 - Etapa: planejador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/ranking-cai-com-usuario-apagado.md
 
 **O que acontece:** o comando chama `fetch_user` para cada pessoa, uma por vez e sem tratar erro. Já consta em `.claude/rules/quack_bet.md`, mas não em `docs/pendencias/`.
 **Quando acontece:** em Acertos e Pontos, se alguém do ranking não existir mais ou se o Discord falhar na busca. Não reproduzido, só lido no código.
@@ -371,7 +373,7 @@ Decisões do dev-bot: `jogos_sem_placar` só é maior que zero quando o placar �
 - Gravidade: baixa
 - Onde: `commands/quack_bet.py`, `ranking_quack_bet`
 - Etapa: planejador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/ranking-longo-nao-cabe-na-mensagem.md
 
 **O que acontece:** todos os jogadores vão numa única descrição, que o Discord limita a 4096 caracteres. Já consta em `.claude/rules/quack_bet.md`, mas não em `docs/pendencias/`.
 **Quando acontece:** em Acertos e Pontos, com cerca de 90 a 100 jogadores (estimativa pelo tamanho da linha).
@@ -383,7 +385,7 @@ Decisões do dev-bot: `jogos_sem_placar` só é maior que zero quando o placar �
 - Gravidade: baixa
 - Onde: `src/quack_bet/quack_banco.py`, `_apagar_jogo` e `arquivar_jogo`
 - Etapa: planejador
-- Destino: a tratar
+- Destino: documentada em docs/pendencias/jogo-apagado-por-adiamento-nao-arquivavel.md
 
 **O que acontece:** a rotina apaga o jogo e os palpites, e só recadastra o jogo quando há nova data. O `/arquivar_jogo` só encontra jogos cadastrados.
 **Quando acontece:** se um jogo já postado for adiado sem data e nunca for remarcado. Visto no código, sem reproduzir.
